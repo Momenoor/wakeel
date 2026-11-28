@@ -4,12 +4,15 @@ namespace App\Filament\Mms\Resources\Matters\Schemas;
 
 use App\Filament\Forms\Components\RichText;
 use App\Filament\Support\TeamsAttendanceSection;
+use App\Models\CalendarEvent;
+use App\Models\Matter;
 use App\Models\MatterMinutes;
 use App\Models\Party;
 use App\Services\MMS\Letters\LetterComposer;
 use App\Services\MMS\Letters\MinutesService;
 use App\Services\MMS\TeamsAttendance;
 use App\Support\ArabicSearch;
+use App\Support\Dates;
 use App\Support\RequestMemo;
 use Closure;
 use Filament\Actions\Action;
@@ -52,8 +55,10 @@ class MinutesRecordForm
     public static function fill(MatterMinutes $minutes): array
     {
         return [
+            'calendar_event_id' => $minutes->calendar_event_id,
             'meeting_at' => $minutes->meeting_at?->format('Y-m-d H:i:s'),
-            'meeting_link' => $minutes->meeting_link,
+            // Its own link, else its meeting's: what the minutes go by (MatterMinutes::joinUrl()).
+            'meeting_link' => $minutes->meeting_link ?: $minutes->event?->online_meeting_url,
             // Not yet recorded: as the previous meeting, else the parties.
             'attendees' => $minutes->attendees ?: MinutesService::startingAttendees($minutes),
             // Shown in the live view unless switched off (older items have no switch).
@@ -76,6 +81,7 @@ class MinutesRecordForm
                     Section::make()
                         ->columns(2)
                         ->schema([
+                            self::meetingSelect($minutes->matter)->columnSpanFull(),
                             DateTimePicker::make('meeting_at')->label(__('Meeting date and time'))->seconds(false)->required(),
                             TextInput::make('meeting_link')->label(__('Meeting link'))->url(),
                             Textarea::make('opening')
@@ -109,6 +115,57 @@ class MinutesRecordForm
                         ]),
                 ]),
         ];
+    }
+
+    /**
+     * The meeting the minutes are of, picked from the matter's calendar — its own events and those it is among —
+     * the latest first: picked, its date and time and its Teams link fill the fields beside it (still editable).
+     */
+    public static function meetingSelect(?Matter $matter): Select
+    {
+        return Select::make('calendar_event_id')
+            ->label(__('The meeting'))
+            ->helperText(__('Pick it from the matter\'s calendar: its date, time and link are filled in.'))
+            ->options(fn (): array => self::meetingOptions($matter))
+            ->searchable()
+            ->placeholder(__('Not on the calendar'))
+            ->live()
+            ->afterStateUpdated(function ($state, Set $set) use ($matter): void {
+                $event = self::meetingOf($matter, $state);
+
+                if (! $event) {
+                    return;
+                }
+
+                $set('meeting_at', $event->start_datetime?->format('Y-m-d H:i:s'));
+                $set('meeting_link', $event->online_meeting_url);
+            });
+    }
+
+    /**
+     * The matter's meetings, the latest first: "date — title · Teams".
+     *
+     * @return array<int, string>
+     */
+    public static function meetingOptions(?Matter $matter): array
+    {
+        if (! $matter) {
+            return [];
+        }
+
+        return RequestMemo::remember('minutes:meeting-options:'.$matter->getKey(), fn (): array => $matter->linkedCalendarEvents()
+            ->whereNotNull('start_datetime')
+            ->latest('start_datetime')
+            ->limit(50)
+            ->get()
+            ->mapWithKeys(fn (CalendarEvent $event): array => [$event->getKey() => $event->start_datetime->format(Dates::dateTimeFormat()).' — '.$event->title.(filled($event->online_meeting_url) ? ' · Teams' : '')])
+            ->all());
+    }
+
+    /** One of the matter's meetings — never another matter's, whatever was sent. */
+    public static function meetingOf(?Matter $matter, mixed $id): ?CalendarEvent
+    {
+        return $matter && filled($id) ? $matter->linkedCalendarEvents()->whereKey($id)->first() : null;
     }
 
     private static function attendance(MatterMinutes $minutes): Section

@@ -7,6 +7,7 @@ use App\Filament\Concerns\HasRelationManagerPermission;
 use App\Filament\Concerns\RefreshesMatterPage;
 use App\Filament\Forms\Components\RichText;
 use App\Filament\Mms\Resources\Matters\Pages\RecordMinutes;
+use App\Filament\Mms\Resources\Matters\Schemas\MinutesRecordForm;
 use App\Filament\Support\EmailSendFields;
 use App\Filament\Support\EntryTable;
 use App\Filament\Support\RegenerateFromTemplate;
@@ -227,6 +228,7 @@ class MinutesRelationManager extends RelationManager
                     'letterhead_id' => self::letterheadFor($templateId),
                     'calendar_event_id' => $event?->getKey(),
                     'meeting_at' => $event?->start_datetime?->format('Y-m-d H:i:s'),
+                    'meeting_link' => $event?->online_meeting_url,
                     'questions' => [],
                 ];
             })
@@ -243,17 +245,15 @@ class MinutesRelationManager extends RelationManager
                             // Another template: its letterhead.
                             ->afterStateUpdated(fn ($state, Set $set) => $set('letterhead_id', self::letterheadFor($state)))
                             ->columnSpanFull(),
-                        Select::make('calendar_event_id')
-                            ->label(__('The meeting'))
-                            ->options(fn () => CalendarEvent::query()->where(fn ($query) => $query->where('matter_id', $matter->getKey())->orWhereHas('matters', fn ($q) => $q->whereKey($matter->getKey())))->latest('start_datetime')->limit(50)->get()
-                                ->mapWithKeys(fn (CalendarEvent $event) => [$event->getKey() => $event->start_datetime?->format(Dates::dateTimeFormat()).' — '.$event->title]))
-                            ->placeholder(__('Not on the calendar'))
-                            ->live()
-                            ->afterStateUpdated(fn ($state, Set $set) => $set('meeting_at', CalendarEvent::find($state)?->start_datetime?->format('Y-m-d H:i:s'))),
+                        // Picked from the matter's calendar: its date, time and link filled in.
+                        MinutesRecordForm::meetingSelect($matter),
                         DateTimePicker::make('meeting_at')
                             ->label(__('Meeting date and time'))
                             ->seconds(false)
                             ->required(),
+                        TextInput::make('meeting_link')
+                            ->label(__('Meeting link'))
+                            ->url(),
                         Select::make('letterhead_id')
                             ->label(__('Letterhead'))
                             ->options(fn () => Letterhead::query()->orderBy('name')->pluck('name', 'id'))
@@ -270,7 +270,7 @@ class MinutesRelationManager extends RelationManager
                     ]),
             ])
             ->action(function (array $data) use ($matter): void {
-                $event = filled($data['calendar_event_id'] ?? null) ? CalendarEvent::find($data['calendar_event_id']) : null;
+                $event = MinutesRecordForm::meetingOf($matter, $data['calendar_event_id'] ?? null);
 
                 $minutes = $matter->minutes()->create([
                     'letter_template_id' => $data['letter_template_id'],
@@ -278,7 +278,7 @@ class MinutesRelationManager extends RelationManager
                     'calendar_event_id' => $event?->getKey(),
                     'number' => MatterMinutes::nextNumber($matter),
                     'meeting_at' => Carbon::parse($data['meeting_at']),
-                    'meeting_link' => $event?->online_meeting_url,
+                    'meeting_link' => ($data['meeting_link'] ?? null) ?: $event?->online_meeting_url,
                     'items' => collect($data['questions'] ?? [])->pluck('text')->filter(fn ($text) => filled($text))
                         ->map(fn ($text) => ['type' => 'question', 'text' => trim((string) $text), 'answer' => null])->values()->all(),
                     'status' => MatterMinutes::DRAFT,

@@ -3,6 +3,7 @@
 namespace App\Services\MMS\Letters;
 
 use App\Events\MinutesLiveUpdated;
+use App\Filament\Mms\Resources\Matters\Schemas\MinutesRecordForm;
 use App\Models\Letterhead;
 use App\Models\LetterTemplate;
 use App\Models\MatterMinutes;
@@ -107,6 +108,10 @@ class MinutesService
     private static function recordedAttributes(MatterMinutes $minutes, array $data): array
     {
         return [
+            // The meeting picked from the calendar (one of the matter's); a form without the field leaves it as it was.
+            'calendar_event_id' => array_key_exists('calendar_event_id', $data)
+                ? MinutesRecordForm::meetingOf($minutes->matter, $data['calendar_event_id'])?->getKey()
+                : $minutes->calendar_event_id,
             'meeting_at' => filled($data['meeting_at'] ?? null) ? Carbon::parse($data['meeting_at']) : $minutes->meeting_at,
             'meeting_link' => $data['meeting_link'] ?? null,
             'attendees' => array_values(array_map(fn (array $a): array => [
