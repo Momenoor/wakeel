@@ -26,6 +26,9 @@ final class PartyDuplicates
 
     private const CACHE = 'party-duplicates.groups';
 
+    /** @var array<int, Party> the parties read so far, by id (members()) */
+    private array $parties = [];
+
     /**
      * The groups of a kind, each by a key of its own.
      *
@@ -53,7 +56,34 @@ final class PartyDuplicates
      */
     public function members(array $group): Collection
     {
-        return Party::query()->findMany($group['ids'])->sortBy(fn (Party $p): array => [$p->getKey() !== $group['keep'], $p->getKey()])->values();
+        $this->load($group['ids']);
+
+        return (new Collection(array_values(array_intersect_key($this->parties, array_flip(array_map('intval', $group['ids']))))))
+            ->sortBy(fn (Party $p): array => [$p->getKey() !== $group['keep'], $p->getKey()])
+            ->values();
+    }
+
+    /**
+     * The parties of all these groups read at once — not each group's (three times over: its names, roles and
+     * phones are each a column) as the list is drawn.
+     *
+     * @param  iterable<array{ids: list<int>}>  $groups
+     */
+    public function prime(iterable $groups): void
+    {
+        $this->load(collect($groups)->flatMap(fn (array $group): array => $group['ids'])->all());
+    }
+
+    /** @param list<int|string> $ids */
+    private function load(array $ids): void
+    {
+        $missing = array_values(array_diff(array_unique(array_map('intval', $ids)), array_keys($this->parties)));
+
+        foreach (array_chunk($missing, 1000) as $chunk) {
+            foreach (Party::query()->findMany($chunk) as $party) {
+                $this->parties[(int) $party->getKey()] = $party;
+            }
+        }
     }
 
     /** A group said to be different parties: not shown again. */
@@ -80,6 +110,7 @@ final class PartyDuplicates
         }
 
         $this->forget();
+        $this->parties = [];
 
         return $result;
     }

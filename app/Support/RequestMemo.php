@@ -25,10 +25,14 @@ final class RequestMemo
         return $memo->values[$key];
     }
 
-    /** Everything forgotten — after a write that would make what was remembered stale. */
-    public static function flush(): void
+    /**
+     * Everything forgotten — after a write that would make what was remembered stale — but the values whose keys
+     * start as $keep says (what no write of rows changes: the database's own tables and keys).
+     */
+    public static function flush(?string $keep = null): void
     {
-        self::instance()->values = [];
+        $memo = self::instance();
+        $memo->values = $keep === null ? [] : array_filter($memo->values, fn (string $key): bool => str_starts_with($key, $keep), ARRAY_FILTER_USE_KEY);
     }
 
     /** The values whose keys start so forgotten — a page's own, before it is drawn again after a change. */

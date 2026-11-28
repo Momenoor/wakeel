@@ -27,6 +27,7 @@ use App\Services\WhatsAppCloud;
 use App\Support\Dates;
 use App\Support\EmailGrouping;
 use App\Support\Honorific;
+use App\Support\RequestMemo;
 use App\Support\ScreenPermissions;
 use Carbon\Carbon;
 use Closure;
@@ -355,6 +356,15 @@ class MinutesRelationManager extends RelationManager
     }
 
     /**
+     * Whom the minutes go to (MinutesSender::recipients(): the matter's parties worked out again, each one's contact
+     * looked up), once a request: the send screen asks three times as it opens, and again on every change in it.
+     */
+    private static function recipients(MatterMinutes $minutes): array
+    {
+        return RequestMemo::remember('minutes-send.recipients.'.$minutes->getKey(), fn (): array => MinutesSender::recipients($minutes));
+    }
+
+    /**
      * The recipients' addresses and parties.
      *
      * @param  list<array<string, mixed>>  $recipients
@@ -385,7 +395,7 @@ class MinutesRelationManager extends RelationManager
                 $arabic = MinutesService::composer($record)->isArabic();
                 $template = EmailTemplate::default(EmailTemplate::MINUTES_SIGNATURE, $arabic ? 'ar' : 'en');
 
-                $recipients = MinutesSender::recipients($record);
+                $recipients = self::recipients($record);
 
                 return [
                     'recipients' => $recipients,
@@ -425,9 +435,9 @@ class MinutesRelationManager extends RelationManager
                         EmailSendFields::grouping(),
                         EmailSendFields::ccEntity(),
                         EmailSendFields::cc(),
-                        EmailSendFields::contactsCc($record->matter, ...self::reached(MinutesSender::recipients($record))),
+                        EmailSendFields::contactsCc($record->matter, ...self::reached(self::recipients($record))),
                         // The matter's other contacts, to send the minutes to as well.
-                        EmailSendFields::alsoTo($record->matter, self::reached(MinutesSender::recipients($record))[0]),
+                        EmailSendFields::alsoTo($record->matter, self::reached(self::recipients($record))[0]),
                         // From Templates → Email templates ("Minutes for
                         // signature"); another one chosen starts the email again.
                         Select::make('email_template_id')

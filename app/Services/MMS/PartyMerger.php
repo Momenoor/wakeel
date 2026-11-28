@@ -23,6 +23,9 @@ use RuntimeException;
  */
 final class PartyMerger
 {
+    /** What it remembers for the request (the tables pointing at a party): kept when the rest is forgotten. */
+    private const MEMO = 'party-merger.';
+
     /**
      * @param  iterable<Party|int>  $from  the parties merged into it, by model or id
      * @return array{moved: array<string, int>, removed: int} how many rows each table's column moved, and how many parties went
@@ -98,7 +101,9 @@ final class PartyMerger
                 $party->delete();
             }
 
-            RequestMemo::flush();
+            // The tables pointing at a party kept: read from the database's own keys (a query a table), they are the
+            // same for every group merged in this request — "Merge the groups ticked" merges hundreds.
+            RequestMemo::flush(keep: self::MEMO);
 
             return ['moved' => array_filter($moved), 'removed' => $from->count()];
         });
@@ -111,7 +116,7 @@ final class PartyMerger
      */
     public static function references(): array
     {
-        return RequestMemo::remember('party-merger.references', function (): array {
+        return RequestMemo::remember(self::MEMO.'references', function (): array {
             $references = [];
 
             foreach (Schema::getTableListing(schemaQualified: false) as $table) {
@@ -134,6 +139,14 @@ final class PartyMerger
      */
     private function repoint(string $table, string $column, array $ids, int $into): int
     {
+        // All at once, in one statement — most tables have no unique key on the column, or no row of the kept
+        // party's there already. Refused (a row of the kept party's there already), only that statement is undone
+        // (its own savepoint) and they are gone through a row at a time.
+        try {
+            return DB::transaction(fn (): int => DB::table($table)->whereIn($column, $ids)->update([$column => $into]));
+        } catch (QueryException) {
+        }
+
         $moved = 0;
 
         foreach (DB::table($table)->whereIn($column, $ids)->get() as $row) {
@@ -192,29 +205,38 @@ final class PartyMerger
     {
         $moved = 0;
 
-        MatterMinutes::query()->whereNotNull('attendees')->chunkById(100, function (Collection $all) use ($ids, $into, &$moved): void {
-            foreach ($all as $minutes) {
-                $changed = false;
-                $attendees = array_map(function ($attendee) use ($ids, $into, &$changed): mixed {
-                    if (! is_array($attendee)) {
-                        return $attendee;
-                    }
-                    foreach (['party_id', 'represents'] as $key) {
-                        if (in_array((int) ($attendee[$key] ?? 0), $ids, true)) {
-                            $attendee[$key] = $into;
-                            $changed = true;
-                        }
-                    }
-
-                    return $attendee;
-                }, (array) $minutes->attendees);
-
-                if ($changed) {
-                    $minutes->forceFill(['attendees' => $attendees])->saveQuietly();
-                    $moved++;
+        // Only the minutes whose attendees could name one of them (their id written there): not every minutes
+        // there is, read again for each group merged.
+        MatterMinutes::query()
+            ->whereNotNull('attendees')
+            ->where(function ($query) use ($ids): void {
+                foreach ($ids as $id) {
+                    $query->orWhere('attendees', 'like', '%'.$id.'%');
                 }
-            }
-        });
+            })
+            ->chunkById(100, function (Collection $all) use ($ids, $into, &$moved): void {
+                foreach ($all as $minutes) {
+                    $changed = false;
+                    $attendees = array_map(function ($attendee) use ($ids, $into, &$changed): mixed {
+                        if (! is_array($attendee)) {
+                            return $attendee;
+                        }
+                        foreach (['party_id', 'represents'] as $key) {
+                            if (in_array((int) ($attendee[$key] ?? 0), $ids, true)) {
+                                $attendee[$key] = $into;
+                                $changed = true;
+                            }
+                        }
+
+                        return $attendee;
+                    }, (array) $minutes->attendees);
+
+                    if ($changed) {
+                        $minutes->forceFill(['attendees' => $attendees])->saveQuietly();
+                        $moved++;
+                    }
+                }
+            });
 
         return $moved;
     }

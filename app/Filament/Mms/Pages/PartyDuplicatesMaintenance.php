@@ -73,9 +73,12 @@ class PartyDuplicatesMaintenance extends Page implements HasTable
         return auth()->user()?->can(self::PERMISSION) ?? false;
     }
 
+    /** One for the request: the parties it has read kept for every row and column (not public: not sent to the browser). */
+    private ?PartyDuplicates $duplicates = null;
+
     private function duplicates(): PartyDuplicates
     {
-        return app(PartyDuplicates::class);
+        return $this->duplicates ??= app(PartyDuplicates::class);
     }
 
     public function content(Schema $schema): Schema
@@ -92,7 +95,14 @@ class PartyDuplicatesMaintenance extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->records(fn (?array $filters): array => $this->duplicates()->groups($filters['kind']['value'] ?? PartyDuplicates::SAME))
+            ->records(function (?array $filters, int|string|null $page, int|string|null $recordsPerPage): array {
+                $groups = $this->duplicates()->groups($filters['kind']['value'] ?? PartyDuplicates::SAME);
+                // The parties of the page shown read in one go, for every column of every row ("all": all of them).
+                $perPage = is_numeric($recordsPerPage) ? (int) $recordsPerPage : null;
+                $this->duplicates()->prime($perPage === null ? $groups : array_slice($groups, max(0, ((int) $page ?: 1) - 1) * $perPage, $perPage));
+
+                return $groups;
+            })
             ->paginated([25, 50, 100])
             ->columns([
                 TextColumn::make('names')
@@ -197,6 +207,7 @@ class PartyDuplicatesMaintenance extends Page implements HasTable
                     ->action(function (Collection $records): void {
                         $merged = 0;
 
+                        // In one request however many are ticked, the tables pointing at a party read once (PartyMerger).
                         foreach ($records as $record) {
                             $merged += $this->mergeGroup($record['keep'], $record['ids'], $record['final_name'], notify: false);
                         }
@@ -314,7 +325,10 @@ class PartyDuplicatesMaintenance extends Page implements HasTable
             $n = 0;
 
             foreach ([PartyDuplicates::SAME, PartyDuplicates::CLOSE] as $kind) {
-                foreach ($this->duplicates()->groups($kind) as $group) {
+                $groups = $this->duplicates()->groups($kind);
+                $this->duplicates()->prime($groups);
+
+                foreach ($groups as $group) {
                     $n++;
                     $action = $kind === PartyDuplicates::SAME && $group['check'] === [] ? 'merge' : 'skip';
 

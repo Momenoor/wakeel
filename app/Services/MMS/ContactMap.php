@@ -5,6 +5,7 @@ namespace App\Services\MMS;
 use App\Models\Party;
 use App\Support\PartyNames;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -26,6 +27,15 @@ use RuntimeException;
  */
 class ContactMap
 {
+    /** @var array<int, Party> the parties changed and not saved yet, each saved once, at the end of import() */
+    private array $changed = [];
+
+    /** @var array<int, Collection<int, Party>> an entity's contacts, read once (by the entity's id) */
+    private array $contacts = [];
+
+    /** @var array<int, Party> each party read, once: the same row never two models (by id) */
+    private array $read = [];
+
     /**
      * @return array{entities: int, contacts: int} how many were made new
      */
@@ -53,6 +63,7 @@ class ContactMap
         DB::transaction(function () use ($records, &$made): void {
             Party::withoutEvents(function () use ($records, &$made): void {
                 $entities = [];
+                $this->changed = $this->contacts = $this->read = [];
 
                 foreach ($records as $record) {
                     $name = trim((string) ($record['entity'] ?? ''));
@@ -78,6 +89,14 @@ class ContactMap
                         $this->addDetails($entity, (array) ($record['phones'] ?? []), (array) ($record['emails'] ?? []));
                     }
                 }
+
+                // Each saved once, with all its cards' details: not again for every card of its (an entity has dozens).
+                foreach ($this->changed as $party) {
+                    if (! $party->exists || $party->isDirty()) {
+                        $party->save();
+                    }
+                }
+                $this->changed = $this->contacts = $this->read = [];
             });
         });
 
@@ -96,6 +115,7 @@ class ContactMap
     private function entity(string $name, ?string $english, array &$made): Party
     {
         $party = $this->named(Party::query()->whereNull('parent_id'), $name, $english);
+        $party = $party === null ? null : ($this->read[(int) $party->getKey()] ??= $party);
 
         if (! $party) {
             $made['entities']++;
@@ -111,7 +131,7 @@ class ContactMap
 
     private function contact(Party $entity, string $name, ?string $english, array &$made): Party
     {
-        $party = $this->named(Party::query()->where('parent_id', $entity->getKey()), $name, $english);
+        $party = $this->namedContact($entity, $name, $english);
 
         if ($party) {
             $this->makeExternal($party);
@@ -139,6 +159,25 @@ class ContactMap
             ->first();
     }
 
+    /**
+     * The entity's contact of that name, as named() finds a party: from its contacts read once (one query an
+     * entity, not one a card), the new ones of this import among them.
+     */
+    private function namedContact(Party $entity, string $name, ?string $english): ?Party
+    {
+        $contacts = $this->contacts[(int) $entity->getKey()] ??= $entity->wasRecentlyCreated
+            ? collect()
+            : Party::query()->where('parent_id', $entity->getKey())->orderBy('id')->get()->map(fn (Party $p): Party => $this->read[(int) $p->getKey()] ??= $p);
+        $key = PartyNames::key($name);
+        $keys = array_filter([$key, PartyNames::key($english)]);
+
+        return $contacts
+            ->filter(fn (Party $p): bool => in_array((string) $p->name_key, $keys, true)
+                || ($english !== null && mb_strtolower((string) $p->name_en) === mb_strtolower($english)))
+            ->sortBy(fn (Party $p): array => [$p->name_key === $key ? 0 : 1, $p->getKey() ?? PHP_INT_MAX])
+            ->first();
+    }
+
     /** Named in both: its name in the map's (Arabic) where it had the English one, its English name where it had none. */
     private function rename(Party $party, string $name, ?string $english): void
     {
@@ -161,7 +200,16 @@ class ContactMap
         $party->role = [['role' => 'external']];
         $party->phone = [];
         $party->email = [];
-        $party->save();
+
+        // An entity at once (its contacts are under its id); a contact with the rest, at the end.
+        if ($parentId === null) {
+            $party->save();
+            $this->read[(int) $party->getKey()] = $party;
+        } else {
+            $this->contacts[$parentId] ??= collect();
+            $this->contacts[$parentId]->push($party);
+        }
+        $this->changed[spl_object_id($party)] = $party;
 
         return $party;
     }
@@ -177,7 +225,7 @@ class ContactMap
         }
 
         $party->role = [...$roles, ['role' => 'external']];
-        $party->save();
+        $this->changed[spl_object_id($party)] = $party;
     }
 
     /** What it is, where, and its title there: each only where it has none yet. */
@@ -191,7 +239,7 @@ class ContactMap
         }
 
         if ($party->isDirty()) {
-            $party->save();
+            $this->changed[spl_object_id($party)] = $party;
         }
     }
 
@@ -211,7 +259,7 @@ class ContactMap
         $party->email = $merge(array_values(array_filter((array) $party->email)), $emails, true);
 
         if ($party->isDirty()) {
-            $party->save();
+            $this->changed[spl_object_id($party)] = $party;
         }
     }
 }
