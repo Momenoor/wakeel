@@ -9,6 +9,7 @@ use App\Jobs\PushCalendarEventToOutlook;
 use App\Models\CalendarEvent;
 use App\Models\LetterTemplate;
 use App\Models\Matter;
+use App\Models\MatterMinutes;
 use App\Models\MatterParty;
 use App\Models\Party;
 use App\Models\User;
@@ -210,6 +211,46 @@ class CalendarEventDuplicatesTest extends TestCase
         $this->assertSame('outlook-1', $event->outlook_event_id);
         $this->assertFalse($event->imported_from_outlook);
         $this->assertSame($matter->id, $event->matter_id);
+    }
+
+    public function test_the_copies_already_made_are_listed_and_removed_keeping_the_one_made_here(): void
+    {
+        Http::fake([
+            'login.microsoftonline.com/*' => Http::response(['access_token' => 'token']),
+            // Outlook still has the copy sent again.
+            'graph.microsoft.com/*' => Http::response(['value' => [$this->remote('o-2', 'Session 1/2026')]]),
+        ]);
+        $matter = Matter::factory()->create();
+        $start = now()->addDays(2)->setTime(10, 0);
+
+        // Made here, and its copy brought in from Outlook by the sync — the same Outlook id.
+        $ours = $this->event(['matter_id' => $matter->id, 'title' => 'Session 1/2026', 'start_datetime' => $start, 'outlook_event_id' => 'o-1']);
+        $copy = $this->event(['title' => 'Session 1/2026', 'start_datetime' => $start, 'outlook_event_id' => 'o-1', 'imported_from_outlook' => true, 'online_meeting_url' => 'https://teams.test/o-1']);
+        $copy->matters()->syncWithoutDetaching([$other = Matter::factory()->create()->id]);
+        $minutes = MatterMinutes::forceCreate(['matter_id' => $matter->id, 'calendar_event_id' => $copy->id, 'number' => 1]);
+        // A second Outlook event from a send tried again: another id, the same title and time.
+        $retry = $this->event(['title' => 'Session  1/2026', 'start_datetime' => $start->copy()->addSeconds(20), 'outlook_event_id' => 'o-2', 'imported_from_outlook' => true]);
+        // Another meeting at that time: kept.
+        $another = $this->event(['title' => 'Another meeting', 'start_datetime' => $start]);
+
+        // Listed only, without --apply.
+        $this->artisan('calendar:remove-duplicates')->assertSuccessful();
+        $this->assertSame(4, CalendarEvent::count());
+
+        $this->artisan('calendar:remove-duplicates', ['--apply' => true])->assertSuccessful();
+
+        $this->assertEqualsCanonicalizing([$ours->id, $another->id], CalendarEvent::pluck('id')->all());
+        $this->assertSoftDeleted($copy);
+        $this->assertSoftDeleted($retry);
+        $this->assertSame($ours->id, $minutes->fresh()->calendar_event_id);
+        $this->assertContains($other, $ours->matters()->pluck('matters.id')->all());
+        $this->assertSame('https://teams.test/o-1', $ours->fresh()->online_meeting_url);
+        // In Wakeel only: nothing deleted in Outlook.
+        Http::assertNotSent(fn (Request $request) => $request->method() === 'DELETE');
+
+        // Kept deleted with their Outlook ids: the sync does not bring them back.
+        app(OutlookCalendarSync::class)->sync(now()->subDay(), now()->addMonth());
+        $this->assertSame(2, CalendarEvent::count());
     }
 
     public function test_a_session_date_on_the_calendar_among_a_bulk_sessions_matters_is_not_offered_again(): void
