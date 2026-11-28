@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -87,6 +88,45 @@ class CalendarEvent extends Model
             MatterReferenceMatcher::references($this->title),
             fn (array $ref): bool => ! in_array(MatterReferenceMatcher::key($ref), $ignored, true),
         ));
+    }
+
+    /** What every Outlook event made by Wakeel carries as its transactionId: the sync knows it for its own. */
+    public const OUTLOOK_TRANSACTION_PREFIX = 'wakeel-';
+
+    /**
+     * The transactionId this event is put on Outlook with: the same each time it is sent, so a second try (the
+     * queue trying again after Microsoft took too long to answer, two pushes at once) is the same Outlook event,
+     * not a second one; and it names this event, for the sync to find it by (OutlookCalendarSync) before its
+     * Outlook id is saved here. Signed with the app key and its creation time: another installation, or a database
+     * started again whose ids come round once more, never takes it for its own.
+     */
+    public function outlookTransactionId(): string
+    {
+        return self::OUTLOOK_TRANSACTION_PREFIX.$this->getKey().'-'.substr(hash_hmac('sha256', $this->getKey().'|'.$this->created_at?->getTimestamp(), (string) config('app.key')), 0, 16);
+    }
+
+    /** A transactionId for an Outlook event made before its row here (a letter's meeting, LetterMeeting). */
+    public static function newOutlookTransactionId(): string
+    {
+        return self::OUTLOOK_TRANSACTION_PREFIX.'new-'.Str::uuid();
+    }
+
+    /** Whether an Outlook event was made by Wakeel: its transactionId is one of ours. */
+    public static function isOursInOutlook(?string $transactionId): bool
+    {
+        return is_string($transactionId) && str_starts_with($transactionId, self::OUTLOOK_TRANSACTION_PREFIX);
+    }
+
+    /** The event here an Outlook transactionId names (outlookTransactionId()) — null for another's, or none. */
+    public static function forOutlookTransaction(?string $transactionId): ?self
+    {
+        if (! self::isOursInOutlook($transactionId) || ! preg_match('/^'.preg_quote(self::OUTLOOK_TRANSACTION_PREFIX, '/').'(\d+)-/', $transactionId, $m)) {
+            return null;
+        }
+
+        $event = self::withTrashed()->find((int) $m[1]);
+
+        return $event && hash_equals($event->outlookTransactionId(), $transactionId) ? $event : null;
     }
 
     /** Its alarms, for each person and time (App\Services\MMS\Calendar\CalendarAlarms). */

@@ -73,6 +73,26 @@ class OutlookCalendarSync
 
             $values = $this->valuesFrom($remote);
 
+            // Not found by its Outlook id: one Wakeel made, whose id is not saved here yet — sent a moment ago (the
+            // queue's push, a letter's Teams meeting still waiting on its link) — or saved since this run read them.
+            // Brought in, it was there twice: the event made and its copy from Outlook.
+            if ($local === null) {
+                $local = CalendarEvent::withTrashed()->where('outlook_event_id', $id)->first()
+                    ?? $this->ownAwaitingItsId($remote, $id);
+
+                if ($local === null && $this->madeHereJustNow($remote)) {
+                    continue;
+                }
+
+                if ($local !== null) {
+                    $locals->put($id, $local);
+
+                    if ($local->trashed()) {
+                        continue;
+                    }
+                }
+            }
+
             if ($local === null) {
                 $local = CalendarEvent::create([
                     ...$values,
@@ -134,6 +154,43 @@ class OutlookCalendarSync
         $counts['linked'] = max(0, DB::table('calendar_event_matter')->count() - $linksBefore);
 
         return $counts;
+    }
+
+    /**
+     * The event here an Outlook event of Wakeel's own was made from (its transactionId names it), still without
+     * its Outlook id: given it now — the push saves the same.
+     *
+     * @param  array<string, mixed>  $remote
+     */
+    private function ownAwaitingItsId(array $remote, string $id): ?CalendarEvent
+    {
+        $event = CalendarEvent::forOutlookTransaction($remote['transactionId'] ?? null);
+
+        if ($event === null || filled($event->outlook_event_id)) {
+            return null;
+        }
+
+        $event->forceFill(['outlook_event_id' => $id, 'synced_to_outlook' => true])->saveQuietly();
+
+        return $event;
+    }
+
+    /**
+     * Made by Wakeel within the hour, with no row here for it: its row is on its way (a letter's meeting is saved
+     * once Teams gives its link), so it is left for that. One older is brought in as any other: its row was never
+     * saved (a database started again), and it would not be on the calendar at all.
+     *
+     * @param  array<string, mixed>  $remote
+     */
+    private function madeHereJustNow(array $remote): bool
+    {
+        if (! CalendarEvent::isOursInOutlook($remote['transactionId'] ?? null)) {
+            return false;
+        }
+
+        $created = filled($remote['createdDateTime'] ?? null) ? Carbon::parse($remote['createdDateTime']) : null;
+
+        return $created === null || $created->greaterThan(now()->subHour());
     }
 
     /**

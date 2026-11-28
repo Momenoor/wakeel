@@ -109,6 +109,9 @@ class LetterMeeting
                 'location' => 'Microsoft Teams',
                 'is_teams_meeting' => true,
                 'attendees' => $attendees,
+                // Wakeel's own: the sync, run while this waits on Teams for the link, leaves it for the row saved
+                // below (it brought it in as a second event).
+                'transaction_id' => CalendarEvent::newOutlookTransactionId(),
             ]);
 
             $joinUrl = $outlookEvent['onlineMeeting']['joinUrl'] ?? null;

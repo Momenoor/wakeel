@@ -31,7 +31,9 @@ class EditMatter extends EditRecord
 
         if (! $date || ! $this->record->wasChanged('next_session_date')
             || ! auth()->user()->can('CreateSingle:CalendarEvent')
-            || $this->record->calendarEvents()->where('start_datetime', $date)->exists()) {
+            // However it is on the calendar: its own, among a bulk session's matters, or brought in from Outlook
+            // and linked by its title — only its own was looked for, and the others were made a second time.
+            || $this->record->linkedCalendarEvents()->whereBetween('start_datetime', [$date->copy()->startOfMinute(), $date->copy()->endOfMinute()])->exists()) {
             return;
         }
 

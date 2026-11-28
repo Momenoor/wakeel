@@ -125,6 +125,8 @@ class OutlookCalendarService
             'end_datetime' => $event->end_datetime,
             'location' => $event->location,
             'is_teams_meeting' => $event->is_teams_meeting,
+            // The same each time it is sent: tried again, Outlook keeps one event (CalendarEvent::outlookTransactionId()).
+            'transaction_id' => $event->outlookTransactionId(),
             // Invited, when asked for ("Send an invitation email", off unless the setting says otherwise): the
             // matter's assistant, an invitation email. The event is kept in the shared calendar; its reminders go
             // into the assistant's calendar all the same (CalendarAlarms).
@@ -187,6 +189,12 @@ class OutlookCalendarService
 
         if ($payload['isOnlineMeeting']) {
             $payload['onlineMeetingProvider'] = 'teamsForBusiness';
+        }
+
+        // Outlook's guard against a second POST of the same event (a try again after a timeout), and how the sync
+        // knows an event Wakeel made (CalendarEvent::isOursInOutlook()).
+        if (filled($eventData['transaction_id'] ?? null)) {
+            $payload['transactionId'] = $eventData['transaction_id'];
         }
 
         // Invited: Outlook emails each of them the invitation.
@@ -595,7 +603,7 @@ class OutlookCalendarService
         $query = [
             'startDateTime' => $from->copy()->utc()->format('Y-m-d\TH:i:s\Z'),
             'endDateTime' => $to->copy()->utc()->format('Y-m-d\TH:i:s\Z'),
-            '$select' => 'subject,body,start,end,location,id,isOnlineMeeting,onlineMeeting,isAllDay,isCancelled',
+            '$select' => 'subject,body,start,end,location,id,isOnlineMeeting,onlineMeeting,isAllDay,isCancelled,transactionId,createdDateTime',
             '$orderby' => 'start/dateTime',
             '$top' => 100,
         ];
