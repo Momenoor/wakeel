@@ -57,11 +57,32 @@ final class PartyNames
         return $allowed > 0 && abs(mb_strlen($a) - mb_strlen($b)) <= $allowed && self::distance($a, $b) <= $allowed;
     }
 
-    /** Levenshtein, by letter (not byte): Arabic is two bytes a letter. */
+    /**
+     * Levenshtein, by letter (not byte): Arabic is two bytes a letter. Each letter of the two written as one byte of
+     * its own, PHP's own levenshtein() counts it — the duplicates list compares thousands of names with each other,
+     * which letter by letter in PHP took seconds.
+     */
     public static function distance(string $a, string $b): int
     {
         $x = mb_str_split($a);
         $y = mb_str_split($b);
+        $letters = array_flip(array_values(array_unique([...$x, ...$y])));
+
+        if (count($letters) < 256) {
+            $bytes = fn (array $chars): string => implode('', array_map(fn (string $c): string => chr($letters[$c]), $chars));
+
+            return levenshtein($bytes($x), $bytes($y));
+        }
+
+        return self::slowDistance($x, $y);
+    }
+
+    /**
+     * @param  list<string>  $x
+     * @param  list<string>  $y
+     */
+    private static function slowDistance(array $x, array $y): int
+    {
         $previous = range(0, count($y));
 
         foreach ($x as $i => $cx) {

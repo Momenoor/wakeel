@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\MMS\ContactMap;
 use App\Services\MMS\PartyDuplicates;
 use App\Services\MMS\PartyMerger;
+use App\Support\PartyNames;
 use App\Support\RequestMemo;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
@@ -156,5 +157,27 @@ class SlowScreensQueriesTest extends TestCase
         $contactReads = collect($again)->filter(fn (string $q): bool => str_contains($q, 'where "parent_id" = ?'))->count();
         $this->assertLessThanOrEqual(1, $contactReads);
         $this->assertSame(8, Party::query()->where('parent_id', $entity->id)->count());
+    }
+
+    public function test_a_merge_reads_its_parties_in_one_query_not_one_each(): void
+    {
+        $keep = Party::factory()->create(['name' => 'دار الاختبار', 'email' => [], 'phone' => []]);
+        $others = Party::factory()->count(4)->create(['name' => 'دار الاختبار ذ.م.م', 'email' => [], 'phone' => []]);
+
+        $sql = $this->queries(fn () => app(PartyDuplicates::class)->merge($keep->id, [$keep->id, ...$others->modelKeys()]));
+
+        $this->assertSame(0, collect($sql)->filter(fn (string $q): bool => str_contains($q, 'from "parties" where "parties"."id" = ? limit 1'))->count());
+        $this->assertSame(1, Party::query()->where('name', 'like', 'دار الاختبار%')->count());
+    }
+
+    public function test_the_distance_between_names_is_counted_by_letter_as_before(): void
+    {
+        $slow = new \ReflectionMethod(PartyNames::class, 'slowDistance');
+
+        foreach ([['محمد احمد', 'محمود احمد'], ['النور للتجاره', 'النورر للتجاره'], ['abc', 'abd'], ['', 'شركه'], ['عبدالله', 'عبدالله'], ['ثقه', 'ثقة']] as [$a, $b]) {
+            $this->assertSame($slow->invoke(null, mb_str_split($a), mb_str_split($b)), PartyNames::distance($a, $b), "{$a} / {$b}");
+        }
+        $this->assertSame(1, PartyNames::distance('محمد', 'محمود'));
+        $this->assertTrue(PartyNames::close('النور للتجاره', 'النورر للتجاره'));
     }
 }

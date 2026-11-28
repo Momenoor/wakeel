@@ -6,6 +6,7 @@ use App\Models\Party;
 use App\Models\Setting;
 use App\Support\PartyNames;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -102,8 +103,10 @@ final class PartyDuplicates
      */
     public function merge(int $keep, array $ids, ?string $name = null): array
     {
-        $into = Party::query()->findOrFail($keep);
-        $result = app(PartyMerger::class)->merge($into, array_values(array_diff(array_map('intval', $ids), [$keep])));
+        // All of them read in one query, not one each.
+        $parties = Party::query()->findMany(array_values(array_unique([$keep, ...array_map('intval', $ids)])))->keyBy(fn (Party $p): int => (int) $p->getKey());
+        $into = $parties->get($keep) ?? throw (new ModelNotFoundException)->setModel(Party::class, [$keep]);
+        $result = app(PartyMerger::class)->merge($into, $parties->except([$keep])->values());
 
         if (filled($name)) {
             $into->refresh()->update(['name' => $name]);
