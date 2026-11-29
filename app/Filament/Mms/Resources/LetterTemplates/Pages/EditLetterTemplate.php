@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Resources\LetterTemplates\Pages;
 
+use App\Filament\Mms\Resources\LetterTemplates\Actions\CloneLetterTemplateAction;
 use App\Filament\Mms\Resources\LetterTemplates\Actions\PreviewLetterTemplateAction;
 use App\Filament\Mms\Resources\LetterTemplates\LetterTemplateResource;
 use Filament\Actions\DeleteAction;
@@ -17,6 +18,7 @@ class EditLetterTemplate extends EditRecord
         return [
             PreviewLetterTemplateAction::make(),
             ViewAction::make(),
+            CloneLetterTemplateAction::make(),
             DeleteAction::make(),
         ];
     }

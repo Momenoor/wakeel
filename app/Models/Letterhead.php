@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
  * The page a letter is printed on: the scanned letterhead as a full-page
@@ -99,6 +100,46 @@ class Letterhead extends Model
                 static::query()->whereKeyNot($letterhead->getKey())->where('is_default', true)->update(['is_default' => false]);
             }
         });
+    }
+
+    /** Its uploaded images (the elements' images and logos besides). */
+    public const IMAGES = ['first_page_background', 'other_pages_background', 'watermark_image', 'signature_image', 'stamp_image'];
+
+    /**
+     * Made a copy of another (its replica, not saved yet): "<name> (copy)",
+     * never the default, and its images copied to files of its own — so
+     * changing or deleting one letterhead's image leaves the other's.
+     */
+    public function prepareAsCopy(): void
+    {
+        $this->name = __(':name (copy)', ['name' => $this->name]);
+        $this->is_default = false;
+
+        foreach (self::IMAGES as $image) {
+            $this->{$image} = $this->copyFile($this->{$image});
+        }
+
+        $this->elements = collect($this->elements ?? [])
+            ->map(fn (array $element) => in_array($element['type'] ?? null, ['image', 'logo'], true)
+                ? [...$element, 'content' => $this->copyFile($element['content'] ?? null)]
+                : $element)
+            ->all();
+    }
+
+    /** A copy of an uploaded file, under a name of its own; none (or missing): as it was. */
+    private function copyFile(?string $path): ?string
+    {
+        $disk = Storage::disk(self::DISK);
+
+        if (blank($path) || ! $disk->exists($path)) {
+            return $path;
+        }
+
+        $extension = pathinfo($path, PATHINFO_EXTENSION);
+        $copy = self::DIRECTORY.'/'.Str::random(40).($extension !== '' ? ".{$extension}" : '');
+        $disk->copy($path, $copy);
+
+        return $copy;
     }
 
     public function templates(): HasMany

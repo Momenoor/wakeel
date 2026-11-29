@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 /**
  * A letter's wording, with {{placeholders}}, and the form to fill when
@@ -35,6 +36,31 @@ class LetterTemplate extends Model
             // None: for committee and individual matters both.
             'commissioning' => MatterCommissiong::class,
         ];
+    }
+
+    /**
+     * Made a copy of another (its replica, not saved yet): "<name> (copy)",
+     * a slug of its own, never the default.
+     */
+    public function prepareAsCopy(): void
+    {
+        $this->name = __(':name (copy)', ['name' => $this->name]);
+        $this->is_default = false;
+
+        $base = Str::limit((string) ($this->slug ?: Str::slug((string) $this->name) ?: Str::random(8)), 240, '').'-copy';
+        $slug = $base;
+        for ($i = 2; static::query()->where('slug', $slug)->exists(); $i++) {
+            $slug = "{$base}-{$i}";
+        }
+        $this->slug = $slug;
+    }
+
+    /** The copy is for the same matter types (and those left out), courts and entities. */
+    public function copyLinksFrom(self $original): void
+    {
+        $this->types()->sync($original->types()->get()->mapWithKeys(fn (Type $type) => [$type->getKey() => ['excluded' => (bool) $type->pivot->excluded]])->all());
+        $this->courts()->sync($original->courts()->pluck('courts.id')->all());
+        $this->entities()->sync($original->entities()->pluck('parties.id')->all());
     }
 
     public function matterLetters(): HasMany

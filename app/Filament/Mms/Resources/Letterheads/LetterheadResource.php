@@ -3,6 +3,7 @@
 namespace App\Filament\Mms\Resources\Letterheads;
 
 use App\Filament\Concerns\HasModuleGate;
+use App\Filament\Mms\Resources\Letterheads\Actions\CloneLetterheadAction;
 use App\Filament\Mms\Resources\Letterheads\Pages\CreateLetterhead;
 use App\Filament\Mms\Resources\Letterheads\Pages\DesignLetterhead;
 use App\Filament\Mms\Resources\Letterheads\Pages\EditLetterhead;
@@ -193,6 +194,7 @@ class LetterheadResource extends Resource
                     ->icon('heroicon-o-paint-brush')
                     ->url(fn (Letterhead $record) => static::getUrl('design', ['record' => $record])),
                 EditAction::make(),
+                CloneLetterheadAction::make(),
                 DeleteAction::make(),
             ]);
     }

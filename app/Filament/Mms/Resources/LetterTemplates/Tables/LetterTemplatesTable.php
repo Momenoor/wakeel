@@ -4,6 +4,7 @@ namespace App\Filament\Mms\Resources\LetterTemplates\Tables;
 
 use App\Enums\LetterTemplateCategories;
 use App\Enums\MatterCommissiong;
+use App\Filament\Mms\Resources\LetterTemplates\Actions\CloneLetterTemplateAction;
 use App\Models\Court;
 use App\Models\LetterTemplate;
 use App\Models\Type;
@@ -115,6 +116,7 @@ class LetterTemplatesTable
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make(),
+                CloneLetterTemplateAction::make(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Resources\LetterTemplates\Pages;
 
+use App\Filament\Mms\Resources\LetterTemplates\Actions\CloneLetterTemplateAction;
 use App\Filament\Mms\Resources\LetterTemplates\Actions\PreviewLetterTemplateAction;
 use App\Filament\Mms\Resources\LetterTemplates\LetterTemplateResource;
 use Filament\Actions\EditAction;
@@ -16,6 +17,7 @@ class ViewLetterTemplate extends ViewRecord
         return [
             PreviewLetterTemplateAction::make(),
             EditAction::make(),
+            CloneLetterTemplateAction::make(),
         ];
     }
 }

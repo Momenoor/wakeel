@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Resources\Letterheads\Pages;
 
+use App\Filament\Mms\Resources\Letterheads\Actions\CloneLetterheadAction;
 use App\Filament\Mms\Resources\Letterheads\LetterheadResource;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -18,6 +19,7 @@ class EditLetterhead extends EditRecord
                 ->label(__('Design'))
                 ->icon('heroicon-o-paint-brush')
                 ->url(fn () => LetterheadResource::getUrl('design', ['record' => $this->getRecord()])),
+            CloneLetterheadAction::make(),
             DeleteAction::make(),
         ];
     }
