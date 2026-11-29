@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\LetterTemplateCategories;
+use App\Enums\MatterCommissiong;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * heading}] — type is text | textarea | date | time | url | number |
  * select | items (a numbered list ticked from the item library's group).
  */
-#[Fillable('name', 'slug', 'subject', 'body', 'placeholders', 'locale', 'is_active', 'is_default', 'category', 'letterhead_id', 'inputs', 'minutes_opening', 'minutes_closing', 'email_template_id', 'sms_template', 'minutes_attendees', 'recipients_layout', 'recipients_format', 'letter_font_id', 'arabic_font_id')]
+#[Fillable('name', 'slug', 'subject', 'body', 'placeholders', 'locale', 'is_active', 'is_default', 'category', 'commissioning', 'letterhead_id', 'inputs', 'minutes_opening', 'minutes_closing', 'email_template_id', 'sms_template', 'minutes_attendees', 'recipients_layout', 'recipients_format', 'letter_font_id', 'arabic_font_id')]
 class LetterTemplate extends Model
 {
     public const INPUT_TYPES = ['text', 'textarea', 'date', 'time', 'url', 'number', 'select', 'items'];
@@ -31,6 +32,8 @@ class LetterTemplate extends Model
             'minutes_attendees' => 'array',
             'recipients_format' => 'array',
             'category' => LetterTemplateCategories::class,
+            // None: for committee and individual matters both.
+            'commissioning' => MatterCommissiong::class,
         ];
     }
 
@@ -89,11 +92,12 @@ class LetterTemplate extends Model
      * The template to start a letter to this entity from: an active one,
      * for the matter's type and court, written to it.
      */
-    public static function forEntity(int $partyId, ?int $typeId, ?int $courtId = null): ?self
+    public static function forEntity(int $partyId, ?int $typeId, ?int $courtId = null, ?MatterCommissiong $commissioning = null): ?self
     {
         return static::query()
             ->forMatterType($typeId)
             ->forCourt($courtId)
+            ->forCommissioning($commissioning)
             ->letters()
             ->whereHas('entities', fn (Builder $q) => $q->whereKey($partyId))
             ->orderByDesc('is_default')
@@ -146,14 +150,28 @@ class LetterTemplate extends Model
     }
 
     /**
-     * Active templates for this matter: its type's and its court's (or for
-     * every type, every court).
+     * Those for a matter given to a committee, or to one expert: the ones
+     * set for it, and those set for neither (both). A matter not marked
+     * either way is offered them all.
+     *
+     * @param  Builder<LetterTemplate>  $query
+     */
+    public function scopeForCommissioning(Builder $query, ?MatterCommissiong $commissioning): void
+    {
+        $query->when($commissioning, fn (Builder $q) => $q->where(fn (Builder $q) => $q
+            ->whereNull('commissioning')
+            ->orWhere('commissioning', $commissioning->value)));
+    }
+
+    /**
+     * Active templates for this matter: its type's, its court's and its
+     * committee / individual's (or for every type, every court, both).
      *
      * @param  Builder<LetterTemplate>  $query
      */
     public function scopeForMatter(Builder $query, Matter $matter): void
     {
-        $query->forMatterType($matter->type_id)->forCourt($matter->court_id);
+        $query->forMatterType($matter->type_id)->forCourt($matter->court_id)->forCommissioning($matter->commissioning);
     }
 
     /**

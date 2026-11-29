@@ -3,6 +3,7 @@
 namespace App\Filament\Mms\Resources\LetterTemplates\Schemas;
 
 use App\Enums\LetterTemplateCategories;
+use App\Enums\MatterCommissiong;
 use App\Filament\Forms\Components\RichText;
 use App\Filament\Mms\Resources\Matters\Schemas\MinutesRecordForm;
 use App\Models\EmailTemplate;
@@ -126,6 +127,12 @@ class LetterTemplateForm
                             ->label(__('Active'))
                             ->default(true)
                             ->inline(false),
+                        // Committee or individual matters; none: both.
+                        Select::make('commissioning')
+                            ->label(__('For matters'))
+                            ->options(MatterCommissiong::class)
+                            ->placeholder(__('Committee and individual'))
+                            ->helperText(__('Issuing a letter on a matter offers this template only for matters given to a committee, or only to one expert. Leave empty to offer it for both.')),
                         // The matter types are set from the matter type (Settings › Matter types).
                         Select::make('courts')
                             ->label(__('Courts'))

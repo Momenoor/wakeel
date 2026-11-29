@@ -5713,5 +5713,8 @@
     "One-word name": "اسم من كلمة واحدة",
     "Different phones or emails": "هواتف أو بريد مختلف",
     "Two assigned users": "مستخدمان مسؤولان مختلفان",
-    ":count party merged.|:count parties merged.": "تم دمج :count طرف.|تم دمج :count أطراف."
+    ":count party merged.|:count parties merged.": "تم دمج :count طرف.|تم دمج :count أطراف.",
+    "For matters": "للقضايا",
+    "Committee and individual": "لجنة خبراء وخبير فردي",
+    "Issuing a letter on a matter offers this template only for matters given to a committee, or only to one expert. Leave empty to offer it for both.": "عند إصدار خطاب على قضية يُعرض هذا القالب فقط للقضايا المسندة إلى لجنة خبراء، أو فقط لخبير فردي. اتركه فارغاً ليُعرض للنوعين."
 }

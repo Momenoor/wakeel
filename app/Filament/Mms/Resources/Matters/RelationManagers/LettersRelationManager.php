@@ -1030,7 +1030,7 @@ class LettersRelationManager extends RelationManager
 
             // An external entity added: its template, when none is chosen yet.
             self::recipientsSection($matter, onEntity: function (Party $party, Get $get, Set $set) use ($matter): void {
-                $template = blank($get('letter_template_id')) ? LetterTemplate::forEntity($party->getKey(), $matter->type_id, $matter->court_id) : null;
+                $template = blank($get('letter_template_id')) ? LetterTemplate::forEntity($party->getKey(), $matter->type_id, $matter->court_id, $matter->commissioning) : null;
 
                 if ($template) {
                     $set('letter_template_id', $template->getKey());

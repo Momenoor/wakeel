@@ -3,6 +3,7 @@
 namespace App\Filament\Mms\Resources\LetterTemplates\Tables;
 
 use App\Enums\LetterTemplateCategories;
+use App\Enums\MatterCommissiong;
 use App\Models\Court;
 use App\Models\LetterTemplate;
 use App\Models\Type;
@@ -49,6 +50,10 @@ class LetterTemplatesTable
                     ->listWithLineBreaks()
                     ->limitList(5)
                     ->expandableLimitedList(),
+                TextColumn::make('commissioning')
+                    ->label(__('For matters'))
+                    ->badge()
+                    ->placeholder(__('Committee and individual')),
                 TextColumn::make('courts.name')
                     ->label(__('Courts'))
                     ->badge()
@@ -86,6 +91,13 @@ class LetterTemplatesTable
                     ->searchable()
                     ->query(fn(Builder $query, array $data) => filled($data['value'] ?? null)
                         ? $query->offeredForType((int) $data['value'])
+                        : $query),
+                // Committee or individual: the templates for it, and those for both.
+                SelectFilter::make('commissioning')
+                    ->label(__('For matters'))
+                    ->options(MatterCommissiong::class)
+                    ->query(fn(Builder $query, array $data) => filled($data['value'] ?? null)
+                        ? $query->forCommissioning(MatterCommissiong::from($data['value']))
                         : $query),
                 SelectFilter::make('court')
                     ->label(__('Court'))
