@@ -2608,6 +2608,8 @@
     "Y %": "الموضع الرأسي %",
     "Alignment": "المحاذاة",
     "Center": "وسط",
+    "Justify": "ضبط",
+    "Wrap text within the box width": "التفاف النص داخل عرض المربع",
     "Start Align": "محاذاة البداية",
     "Center Align": "محاذاة الوسط",
     "End Align": "محاذاة النهاية",

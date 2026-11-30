@@ -369,9 +369,25 @@ class LetterDocx
     private function textBox(Header $header, array $element, float $pageWidth, float $pageHeight, bool $rtl): void
     {
         $lines = $this->textParagraphs($element);
-        // Its height: its lines at its size (a box placed from the bottom
+        $size = (float) ($element['font_size'] ?? 11);
+        // About how wide a line of it is, in mm (half the font size a letter).
+        $lineWidth = fn (string $line): float => mb_strlen($line) * $size * 0.3528 * 0.5;
+        $wraps = Letterhead::wraps($element);
+
+        // Not wrapped: its spaces don't break, and the box is as wide as its
+        // longest line. Wrapped: each line takes as many rows as it needs at
+        // the box's width.
+        if (! $wraps) {
+            $lines = array_map(fn (string $line): string => str_replace(' ', "\u{00A0}", $line), $lines);
+            $element['width'] = round(max(5, ...array_map($lineWidth, $lines)) + 2, 1);
+        }
+        $rows = $wraps
+            ? array_sum(array_map(fn (string $line): int => max(1, (int) ceil($lineWidth($line) / max(1, (float) ($element['width'] ?? 60)))), $lines))
+            : count($lines);
+
+        // Its height: its rows at its size (a box placed from the bottom
         // is placed by it).
-        $boxHeight = max(1, count($lines)) * (float) ($element['font_size'] ?? 11) * 0.3528 * 1.4 + 1;
+        $boxHeight = max(1, $rows) * $size * 0.3528 * 1.4 + 1;
         [$left, $top] = Letterhead::topLeft($element, $pageWidth, $pageHeight, $boxHeight);
         $points = fn (float $mm): float => Converter::cmToPoint($mm / 10);
 
@@ -425,6 +441,7 @@ class LetterDocx
         // Word's start/end follow the paragraph's direction.
         return match ($align) {
             'center' => 'center',
+            'justify' => 'both',
             'left' => $rtl ? 'end' : 'start',
             'right' => $rtl ? 'start' : 'end',
             default => 'start',

@@ -45,7 +45,11 @@ class DesignLetterhead extends Page
     public function mount(int|string $record): void
     {
         $this->record = $this->resolveRecord($record);
-        $this->elements = array_values($this->record->elements ?? []);
+        // A text box saved before the option wraps: its checkbox shows it.
+        $this->elements = array_map(
+            fn (array $element): array => ($element['type'] ?? null) === 'text' ? ['wrap' => Letterhead::wraps($element), ...$element] : $element,
+            array_values($this->record->elements ?? []),
+        );
     }
 
     public function getTitle(): string
@@ -76,6 +80,7 @@ class DesignLetterhead extends Page
             'bold' => false,
             'align' => 'left',
             'color' => '#111827',
+            ...($type === 'text' ? ['wrap' => true] : []),
         ];
 
         $this->selected = array_key_last($this->elements);
@@ -90,9 +95,10 @@ class DesignLetterhead extends Page
     /**
      * Dropped with its top-left corner at $left, $top (mm from the page's
      * top-left): kept as the distances from its own corner — for that, the
-     * height it is drawn at.
+     * height it is drawn at, and the width (a text box not wrapped is as
+     * wide as its text, not its width setting).
      */
-    public function moveElement(int $index, float $left, float $top, float $height = 0): void
+    public function moveElement(int $index, float $left, float $top, float $height = 0, ?float $width = null): void
     {
         if (! isset($this->elements[$index])) {
             return;
@@ -100,7 +106,7 @@ class DesignLetterhead extends Page
 
         [$pageWidth, $pageHeight] = $this->pageSize();
         [$vertical, $horizontal] = Letterhead::anchor($this->elements[$index]);
-        $width = (float) ($this->elements[$index]['width'] ?? 60);
+        $width = Letterhead::wraps($this->elements[$index]) || $width === null ? (float) ($this->elements[$index]['width'] ?? 60) : $width;
 
         $this->place($index,
             $horizontal === 'right' ? $pageWidth - $left - $width : $left,
@@ -130,17 +136,18 @@ class DesignLetterhead extends Page
     /**
      * Placed from another corner, staying where it is on the page.
      */
-    public function setAnchor(int $index, string $anchor, float $height = 0): void
+    public function setAnchor(int $index, string $anchor, float $height = 0, ?float $width = null): void
     {
         if (! isset($this->elements[$index]) || ! in_array($anchor, Letterhead::ANCHORS, true)) {
             return;
         }
 
         [$pageWidth, $pageHeight] = $this->pageSize();
-        [$left, $top] = Letterhead::topLeft($this->elements[$index], $pageWidth, $pageHeight, $height);
+        $width = Letterhead::wraps($this->elements[$index]) ? null : $width;
+        [$left, $top] = Letterhead::topLeft($this->elements[$index], $pageWidth, $pageHeight, $height, $width);
 
         $this->elements[$index]['anchor'] = $anchor;
-        $this->moveElement($index, $left, $top, $height);
+        $this->moveElement($index, $left, $top, $height, $width);
     }
 
     private function place(int $index, float $x, float $y): void

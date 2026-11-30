@@ -450,16 +450,18 @@ class LetterPdf
         // From the corner it is placed from: top or bottom, left or right.
         [$vertical, $horizontal] = Letterhead::anchor($element);
 
+        // A text box not wrapped has no width: as wide as its longest line,
+        // growing away from the side it is placed from.
         $style = sprintf(
-            'position: absolute; %s: %smm; %s: %smm; width: %smm; font-size: %spt; color: %s; text-align: %s;',
+            'position: absolute; %s: %smm; %s: %smm; %sfont-size: %spt; color: %s; text-align: %s;',
             $horizontal,
             (float) ($element['x'] ?? 0),
             $vertical,
             (float) ($element['y'] ?? 0),
-            (float) ($element['width'] ?? 60),
+            Letterhead::wraps($element) ? 'width: '.(float) ($element['width'] ?? 60).'mm; ' : '',
             (float) ($element['font_size'] ?? 11),
             e($element['color'] ?? '#111827'),
-            e($element['align'] ?? ($rtl ? 'right' : 'left')),
+            Letterhead::align($element, $rtl ? 'right' : 'left'),
         );
 
         return '<div dir="'.$this->direction($element, $rtl).'" style="'.$style.'">'.$content.'</div>';
@@ -474,7 +476,15 @@ class LetterPdf
     {
         $content = $this->content($element, $this->composer->letterhead ?? Letterhead::fallback());
 
-        return $content === '' ? '' : '<div dir="'.$this->direction($element, $rtl).'" style="font-size: '.(float) ($element['font_size'] ?? 11).'pt; color: '.e($element['color'] ?? '#111827').'; text-align: '.e($element['align'] ?? ($rtl ? 'right' : 'left')).';">'.$content.'</div>';
+        return $content === '' ? '' : '<div dir="'.$this->direction($element, $rtl).'" style="font-size: '.(float) ($element['font_size'] ?? 11).'pt; color: '.e($element['color'] ?? '#111827').'; text-align: '.Letterhead::align($element, $rtl ? 'right' : 'left').';">'.$content.'</div>';
+    }
+
+    /**
+     * Text whose spaces don't break the line, when $whole — escaped text, no tags.
+     */
+    private static function keepWhole(string $text, bool $whole): string
+    {
+        return $whole ? str_replace(' ', '&nbsp;', $text) : $text;
     }
 
     /**
@@ -504,7 +514,8 @@ class LetterPdf
             'image' => ($image = $letterhead->file($element['content'] ?? null)) ? '<img src="'.e($image).'" style="width: 100%;" />' : '',
             'line' => '<div style="border-top: '.max(0.2, (float) ($element['font_size'] ?? 1) / 10).'mm solid '.e($element['color'] ?? '#111827').';"></div>',
             default => collect(preg_split('/\{\{\s*'.preg_quote(LetterComposer::SIGNATURES, '/').'\s*\}\}/u', (string) ($element['content'] ?? '')) ?: [])
-                ->map(fn (string $text) => nl2br(BulkMailPlaceholders::apply(e($text), array_map('strip_tags', $values))))
+                // Not wrapped: its spaces don't break, so a line breaks only where one was typed.
+                ->map(fn (string $text) => nl2br(self::keepWhole(BulkMailPlaceholders::apply(e($text), array_map('strip_tags', $values)), ! Letterhead::wraps($element))))
                 // The signatures at this element's own size.
                 ->implode($this->composer->signaturesHtml((float) ($element['font_size'] ?? 11))),
         };

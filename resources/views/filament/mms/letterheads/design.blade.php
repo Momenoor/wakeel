@@ -28,6 +28,10 @@
                     const el = this.$refs.page.querySelector('[data-element=&quot;' + index + '&quot;]');
                     return el ? el.getBoundingClientRect().height / this.$refs.page.getBoundingClientRect().height * {{ $pageHeight }} : 0;
                 },
+                widthOf(index) {
+                    const el = this.$refs.page.querySelector('[data-element=&quot;' + index + '&quot;]');
+                    return el ? el.getBoundingClientRect().width / this.$refs.page.getBoundingClientRect().width * {{ $pageWidth }} : null;
+                },
                 key(event) {
                     const steps = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
                     const target = event.target;
@@ -56,7 +60,7 @@
                 },
                 end() {
                     if (this.drag && this.drag.x !== undefined) {
-                        $wire.moveElement(this.drag.index, this.drag.x, this.drag.y, this.heightOf(this.drag.index));
+                        $wire.moveElement(this.drag.index, this.drag.x, this.drag.y, this.heightOf(this.drag.index), this.widthOf(this.drag.index));
                     }
                     this.drag = null;
                 },
@@ -82,11 +86,13 @@
                 @foreach ($elements as $index => $element)
                     @continue(in_array($element['page'] ?? 'first', ['rest', \App\Models\Letterhead::AFTER_TEXT], true))
                     @php([$vertical, $horizontal] = \App\Models\Letterhead::anchor($element))
+                    {{-- A text box not wrapped: no width, each line whole — as wide as its longest. --}}
+                    @php($wraps = \App\Models\Letterhead::wraps($element))
                     <div
                         wire:key="element-{{ $index }}-{{ $element['type'] }}"
                         data-element="{{ $index }}"
                         x-on:pointerdown.prevent="start($event, {{ $index }})"
-                        style="position: absolute; cursor: move; {{ $horizontal }}: {{ $num($element['x'] ?? 0) / $pageWidth * 100 }}%; {{ $vertical }}: {{ $num($element['y'] ?? 0) / $pageHeight * 100 }}%; width: {{ $num($element['width'] ?? 60, 60) / $pageWidth * 100 }}%; font-size: {{ $num($element['font_size'] ?? 11, 11) * 0.168 }}cqw; color: {{ e($element['color'] ?? '#111827') }}; text-align: {{ e($element['align'] ?? 'left') }}; font-weight: {{ ! empty($element['bold']) ? 700 : 400 }}; outline: {{ $selected === $index ? '2px solid #2563eb' : '1px dashed rgba(107,114,128,.6)' }}; background: {{ $selected === $index ? 'rgba(37,99,235,.08)' : 'transparent' }}; line-height: 1.3; min-height: 1em;"
+                        style="position: absolute; cursor: move; {{ $horizontal }}: {{ $num($element['x'] ?? 0) / $pageWidth * 100 }}%; {{ $vertical }}: {{ $num($element['y'] ?? 0) / $pageHeight * 100 }}%; {{ $wraps ? 'width: '.($num($element['width'] ?? 60, 60) / $pageWidth * 100).'%;' : 'width: max-content;' }} font-size: {{ $num($element['font_size'] ?? 11, 11) * 0.168 }}cqw; color: {{ e($element['color'] ?? '#111827') }}; text-align: {{ \App\Models\Letterhead::align($element) }}; font-weight: {{ ! empty($element['bold']) ? 700 : 400 }}; outline: {{ $selected === $index ? '2px solid #2563eb' : '1px dashed rgba(107,114,128,.6)' }}; background: {{ $selected === $index ? 'rgba(37,99,235,.08)' : 'transparent' }}; line-height: 1.3; min-height: 1em;"
                         dir="{{ in_array($element['type'], ['reference', 'date', 'text']) ? 'rtl' : 'ltr' }}"
                     >
                         @if ($element['type'] === 'line')
@@ -95,6 +101,9 @@
                             <img src="{{ $this->record->url($element['content']) }}" style="width: 100%; display: block; pointer-events: none;" alt="">
                         @elseif ($element['type'] === 'logo')
                             <img src="{{ \App\Support\Branding::logoUrl(dark: ! empty($element['dark'])) }}" style="width: 100%; display: block; pointer-events: none;" alt="">
+                        @elseif ($element['type'] === 'text')
+                            {{-- Its lines as typed (as in the PDF), breaking at the width only when wrapped. --}}
+                            <span style="white-space: {{ $wraps ? 'pre-wrap' : 'pre' }};">{{ $this->label($element) }}</span>
                         @else
                             {{ $this->label($element) }}
                         @endif
@@ -150,7 +159,7 @@
                         @php([$vertical, $horizontal] = \App\Models\Letterhead::anchor($selectedElement))
                         <label style="grid-column: span 2; font-size: .85rem;">{{ __('Placed from') }}
                             <x-filament::input.wrapper>
-                                <x-filament::input.select x-on:change="$wire.setAnchor({{ $selected }}, $event.target.value, heightOf({{ $selected }}))">
+                                <x-filament::input.select x-on:change="$wire.setAnchor({{ $selected }}, $event.target.value, heightOf({{ $selected }}), widthOf({{ $selected }}))">
                                     @foreach (['top-left' => __('Top left'), 'top-right' => __('Top right'), 'bottom-left' => __('Bottom left'), 'bottom-right' => __('Bottom right')] as $anchor => $anchorLabel)
                                         <option value="{{ $anchor }}" @selected($vertical.'-'.$horizontal === $anchor)>{{ $anchorLabel }}</option>
                                     @endforeach
@@ -158,12 +167,13 @@
                             </x-filament::input.wrapper>
                         </label>
 
-                        @foreach (['x' => $horizontal === 'right' ? __('From right (mm)') : __('From left (mm)'), 'y' => $vertical === 'bottom' ? __('From bottom (mm)') : __('From top (mm)'), 'width' => __('Width (mm)'), 'font_size' => $selectedElement['type'] === 'line' ? __('Thickness') : __('Font size (pt)')] as $field => $label)
+                        {{-- A text box not wrapped is as wide as its text: no width to set. --}}
+                        @foreach (array_filter(['x' => $horizontal === 'right' ? __('From right (mm)') : __('From left (mm)'), 'y' => $vertical === 'bottom' ? __('From bottom (mm)') : __('From top (mm)'), 'width' => \App\Models\Letterhead::wraps($selectedElement) ? __('Width (mm)') : null, 'font_size' => $selectedElement['type'] === 'line' ? __('Thickness') : __('Font size (pt)')]) as $field => $label)
                             <x-design.number-field :label="$label" :model="'elements.'.$selected.'.'.$field" />
                         @endforeach
 
                         @if (! in_array($selectedElement['type'], ['logo', 'image', 'line']))
-                            <x-design.text-style :path="'elements.'.$selected" />
+                            <x-design.text-style :path="'elements.'.$selected" :justify="true" />
                         @endif
 
                         @if ($selectedElement['type'] !== 'image' && $selectedElement['type'] !== 'logo')
@@ -171,6 +181,10 @@
                         @endif
 
                         @if ($selectedElement['type'] === 'text')
+                            <label style="grid-column: span 2; display: flex; align-items: center; gap: .5rem; font-size: .85rem;">
+                                <input type="checkbox" wire:model.live="elements.{{ $selected }}.wrap" @checked(\App\Models\Letterhead::wraps($selectedElement))>
+                                {{ __('Wrap text within the box width') }}
+                            </label>
                             <label style="grid-column: span 2; font-size: .85rem;">{{ __('Text') }}
                                 <x-filament::input.wrapper>
                                     <textarea wire:model.live.debounce.500ms="elements.{{ $selected }}.content" rows="3" dir="auto" style="width: 100%; border: 0; background: transparent; padding: .5rem;"></textarea>

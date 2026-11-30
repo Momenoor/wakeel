@@ -16,7 +16,9 @@ use Illuminate\Support\Str;
  * top-left, a logo, text boxes, lines, the page number.
  *
  * An element: {type, page: first|all|rest, x, y, width (all mm from the
- * page's top-left), content, font_size, bold, align, color}.
+ * page's top-left), content, font_size, bold, align (left, center, right,
+ * justify), color, wrap (text boxes: lines break at the width; on unless
+ * turned off)}.
  */
 #[Fillable('name', 'is_default', 'orientation', 'margin_top', 'margin_right', 'margin_bottom', 'margin_left', 'other_margin_top', 'other_margin_bottom', 'first_page_background', 'other_pages_background', 'watermark_type', 'watermark_text', 'watermark_image', 'watermark_opacity', 'signature_image', 'signature_height', 'stamp_image', 'stamp_height', 'elements')]
 class Letterhead extends Model
@@ -41,6 +43,31 @@ class Letterhead extends Model
     /** The page corner an element's x and y are measured from. */
     public const ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 
+    /** How an element's text lines up in its box: justify spreads each full line to both edges. */
+    public const ALIGNS = ['left', 'center', 'right', 'justify'];
+
+    /**
+     * An element's alignment, or $default when it has none (or one not offered).
+     *
+     * @param  array<string, mixed>  $element
+     */
+    public static function align(array $element, string $default = 'left'): string
+    {
+        return in_array($element['align'] ?? null, self::ALIGNS, true) ? $element['align'] : $default;
+    }
+
+    /**
+     * Whether a text box's lines break at its width — as every element's
+     * did before the option, so one without it does. Not wrapped: each line
+     * typed stays whole on one line, the box as wide as its longest.
+     *
+     * @param  array<string, mixed>  $element
+     */
+    public static function wraps(array $element): bool
+    {
+        return ($element['type'] ?? 'text') !== 'text' || ! array_key_exists('wrap', $element) || (bool) $element['wrap'];
+    }
+
     /**
      * An element's corner: its x is from the left or the right edge of the
      * page, its y from the top or the bottom.
@@ -63,14 +90,14 @@ class Letterhead extends Model
      * @param  array<string, mixed>  $element
      * @return array{0: float, 1: float}
      */
-    public static function topLeft(array $element, float $pageWidth, float $pageHeight, float $height = 0): array
+    public static function topLeft(array $element, float $pageWidth, float $pageHeight, float $height = 0, ?float $width = null): array
     {
         [$vertical, $horizontal] = self::anchor($element);
         $x = (float) ($element['x'] ?? 0);
         $y = (float) ($element['y'] ?? 0);
 
         return [
-            $horizontal === 'right' ? $pageWidth - $x - (float) ($element['width'] ?? 60) : $x,
+            $horizontal === 'right' ? $pageWidth - $x - ($width ?? (float) ($element['width'] ?? 60)) : $x,
             $vertical === 'bottom' ? $pageHeight - $y - $height : $y,
         ];
     }
