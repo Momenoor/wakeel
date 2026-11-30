@@ -8,6 +8,7 @@ use App\Models\ExpertiseArea;
 use App\Models\ExpertRegistration;
 use App\Models\Matter;
 use App\Models\MatterParty;
+use App\Models\Party;
 use App\Models\Type;
 use App\Support\CompanyContact;
 use App\Support\Dates;
@@ -121,23 +122,76 @@ class BulkMailPlaceholders
     }
 
     /**
+     * What {{item.…}} gives for each expert in {{each matter.main_experts}} / {{each matter.experts}}
+     * ({{item.name}}, {{item.number}} and {{item.count}} besides), with a label for the help.
+     *
+     * @return array<string, string>
+     */
+    public static function expertItemCatalog(): array
+    {
+        return [
+            'legal_name' => __('Legal name'),
+            'name_en' => __('Name in English'),
+            'title' => __('Title'),
+            'type' => __('Expert Type'),
+            'expertise' => __('Expertise'),
+            'registration' => __('registration number at the court'),
+            'phone' => __('Phone'),
+            'email' => __('Email'),
+            'address' => __('Address'),
+        ];
+    }
+
+    /**
+     * How each of expertItemCatalog()'s values is read from an expert's row.
+     *
+     * @param  array<int, string>  $registrations  registration numbers at the matter's court, by party id
+     * @return array<string, callable(MatterParty): string>
+     */
+    private static function expertFields(array $registrations): array
+    {
+        return [
+            'legal_name' => fn (MatterParty $mp): string => (string) $mp->party?->legalName(),
+            'name_en' => fn (MatterParty $mp): string => (string) $mp->party?->name_en,
+            'title' => fn (MatterParty $mp): string => (string) $mp->party?->title,
+            'type' => fn (MatterParty $mp): string => (string) (Party::expertTypeOptions()[$mp->type] ?? $mp->type),
+            'expertise' => fn (MatterParty $mp): string => self::expertise([$mp]),
+            'registration' => fn (MatterParty $mp): string => (string) ($registrations[$mp->party_id] ?? ''),
+            'phone' => fn (MatterParty $mp): string => (string) $mp->party?->latestPhone(),
+            'email' => fn (MatterParty $mp): string => (string) $mp->party?->latestEmail(),
+            'address' => fn (MatterParty $mp): string => (string) $mp->party?->address,
+        ];
+    }
+
+    /**
      * The experts' registration numbers at a court (ExpertRegistration), in their order, commas between.
      *
      * @param  iterable<MatterParty>  $experts
      */
     public static function registrations(iterable $experts, ?int $courtId): string
     {
+        $numbers = self::registrationNumbers($experts, $courtId);
+
+        return collect($experts)->pluck('party_id')->filter()->unique()->map(fn ($id) => $numbers[$id] ?? null)->filter()->implode(', ');
+    }
+
+    /**
+     * Each expert's registration number at a court, by their party id.
+     *
+     * @param  iterable<MatterParty>  $experts
+     * @return array<int, string>
+     */
+    public static function registrationNumbers(iterable $experts, ?int $courtId): array
+    {
         $ids = collect($experts)->pluck('party_id')->filter()->unique()->values();
 
         if (! $courtId || $ids->isEmpty()) {
-            return '';
+            return [];
         }
 
         // Asked once a request: a matter's placeholders are read for each of its emails, letters, folders.
-        $numbers = RequestMemo::remember('expert-registrations:'.$courtId.':'.$ids->implode(','), fn (): array => ExpertRegistration::query()
+        return RequestMemo::remember('expert-registrations:'.$courtId.':'.$ids->implode(','), fn (): array => ExpertRegistration::query()
             ->where('court_id', $courtId)->whereIn('party_id', $ids)->pluck('number', 'party_id')->all());
-
-        return $ids->map(fn ($id) => $numbers[$id] ?? null)->filter()->implode(', ');
     }
 
     /**
@@ -230,6 +284,9 @@ class BulkMailPlaceholders
             'defendants' => 'defendant', 'defendants.representatives' => 'defendant',
             'implicate_litigants' => 'implicate-litigant',
         ];
+        // The experts' registration numbers at the matter's court: the same query as matter.experts.registration's.
+        $registrations = self::registrationNumbers($top->where('role', 'expert')->where('type', '!=', 'assistant'), $matter->court_id);
+
         foreach ([
             'plaintiffs' => $parties->where('type', 'plaintiff'),
             'defendants' => $parties->where('type', 'defendant'),
@@ -250,11 +307,11 @@ class BulkMailPlaceholders
                 $values[self::EACH_CAPACITY.'matter.'.$name] = Type::sideLabel($matter->type, $capacities[$name]);
             }
 
-            // Each expert's own area of expertise: {{each matter.main_experts}} {{item.name}} — {{item.expertise}} {{/each}}.
+            // Each expert's own details: {{each matter.main_experts}} {{item.name}} — {{item.expertise}} … {{/each}}.
             if (in_array($name, ['experts', 'main_experts'], true)) {
-                $values[self::EACH_FIELD.'matter.'.$name.'.expertise'] = $rows
-                    ->map(fn (MatterParty $mp) => self::expertise([$mp]))
-                    ->implode(self::EACH_SEPARATOR);
+                foreach (self::expertFields($registrations) as $field => $of) {
+                    $values[self::EACH_FIELD.'matter.'.$name.'.'.$field] = $rows->map($of)->implode(self::EACH_SEPARATOR);
+                }
             }
         }
 

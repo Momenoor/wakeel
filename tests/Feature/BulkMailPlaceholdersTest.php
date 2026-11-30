@@ -209,6 +209,29 @@ class BulkMailPlaceholdersTest extends TestCase
         $this->assertSame('[{{item.expertise}}]', BulkMailPlaceholders::apply('{{each matter.plaintiffs}}x{{/each}}[{{item.expertise}}]', $values));
     }
 
+    public function test_every_detail_of_an_expert_is_an_item_of_the_loop(): void
+    {
+        $court = Court::factory()->create();
+        $matter = Matter::factory()->create(['court_id' => $court->id]);
+        $party = Party::factory()->create([
+            'name' => 'Reda', 'legal_name' => 'رضا محمد', 'name_en' => 'Reda Mohamed', 'title' => 'Dr.',
+            'phone' => ['0500000001', '0500000002'], 'email' => ['old@example.com', 'reda@example.com'], 'address' => 'Dubai',
+            'role' => ['role' => 'expert', 'type' => 'certified', 'field' => 'marine_surveying'],
+        ]);
+        MatterParty::create(['matter_id' => $matter->id, 'party_id' => $party->id, 'role' => 'expert', 'type' => 'certified']);
+        DB::table('expert_registrations')->insert(['party_id' => $party->id, 'court_id' => $court->id, 'number' => 'EX-77', 'created_at' => now(), 'updated_at' => now()]);
+
+        $values = BulkMailPlaceholders::forMatter($matter->fresh());
+        $template = '{{each matter.main_experts}}'.collect(array_keys(BulkMailPlaceholders::expertItemCatalog()))->map(fn (string $field) => '{{item.'.$field.'}}')->implode('|').'{{/each}}';
+
+        $this->assertSame(
+            'رضا محمد|Reda Mohamed|Dr.|Certified Expert|Marine Surveying|EX-77|0500000002|reda@example.com|Dubai',
+            BulkMailPlaceholders::apply($template, $values),
+        );
+        // The same details in {{each matter.experts}}.
+        $this->assertSame('EX-77 reda@example.com', BulkMailPlaceholders::apply('{{each matter.experts}}{{item.registration}} {{item.email}}{{/each}}', $values));
+    }
+
     public function test_an_experts_expertise_is_filled_in_a_campaign_body(): void
     {
         $matter = $this->matter();
@@ -295,7 +318,10 @@ class BulkMailPlaceholdersTest extends TestCase
             ->fillForm(['matter_id' => $matter->id])
             ->assertSee('matter.defendants')
             ->assertSee('Defendant One, Defendant Two')
-            ->assertSee('Dubai Courts');
+            ->assertSee('Dubai Courts')
+            // Each main expert's details, for the loop.
+            ->assertSee('each matter.main_experts')
+            ->assertSee('item.registration');
     }
 
     public function test_the_editors_placeholder_menu_follows_the_form(): void

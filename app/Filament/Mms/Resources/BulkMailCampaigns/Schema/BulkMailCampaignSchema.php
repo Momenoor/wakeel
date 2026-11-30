@@ -240,6 +240,13 @@ class BulkMailCampaignSchema
             $html .= $row($key, $label.': '.($value !== '' ? $value : '—'));
         }
 
+        // Each main expert's details, between {{each matter.main_experts}} and {{/each}}.
+        $html .= '<div style="font-weight:600;margin:10px 0 4px">'.e(__('Main experts')).' — '.$code('each matter.main_experts').' … '.$code('/each').'</div>';
+
+        foreach (['item.number' => '#', 'item.name' => __('Name'), ...collect(BulkMailPlaceholders::expertItemCatalog())->mapWithKeys(fn (string $label, string $field) => ['item.'.$field => $label])->all()] as $key => $label) {
+            $html .= $row($key, $label);
+        }
+
         return new HtmlString($html);
     }
 }
