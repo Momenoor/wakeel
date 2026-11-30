@@ -876,7 +876,8 @@ class MatterInfolist
             ->schema([
                 // The matter's fees in all — deductions taken off: what they come to before VAT, the VAT, and the
                 // total billed.
-                Grid::make(['default' => 3])
+                // On a phone: the basic amount and the VAT side by side, the total under them.
+                Grid::make(['default' => 2, 'md' => 3])
                     ->visible(fn (Matter $record): bool => $record->fees->isNotEmpty())
                     ->schema([
                         TextEntry::make('fees_basic')->label(__('Basic amount'))->aed()
@@ -885,6 +886,7 @@ class MatterInfolist
                             // The VAT rows of before (FeeType::VAT) are VAT too.
                             ->state(fn (Matter $record): float => (float) $record->fees->sum(fn (Fee $fee): float => $fee->vatCharged())),
                         TextEntry::make('fees_total')->label(__('Total amount'))->aed()->weight(FontWeight::Bold)
+                            ->columnSpan(['default' => 2, 'md' => 1])
                             ->state(fn (Matter $record): float => (float) $record->fees->sum(fn (Fee $fee): float => $fee->total)),
                     ]),
                 RepeatableEntry::make('fees')
@@ -899,6 +901,8 @@ class MatterInfolist
                             ->aed()
                             ->weight(FontWeight::SemiBold)
                             ->icon('heroicon-o-banknotes')
+                            // The whole row on a phone, room for its "Basic · VAT" line.
+                            ->columnSpan(['default' => 2, 'md' => 1])
                             ->color(fn ($state, Get $get) => $get('type')?->isNegative() ? 'danger' : null)
                             // Its VAT, when it has any: "Basic ⃁ 1,000.00 · VAT ⃁ 50.00".
                             ->helperText(fn (Fee $record): ?HtmlString => match (true) {
@@ -929,7 +933,7 @@ class MatterInfolist
                             static::creditNoteAction(),
                             static::editFeeAction(),
                             static::deleteFeeAction(),
-                        ])->alignEnd(),
+                        ])->alignEnd()->columnSpan(['default' => 2, 'md' => 1]),
                         TextEntry::make('description')->label(__('Description'))
                             ->placeholder('—')->columnSpan(['default' => 2, 'md' => 2]),
                         AttachmentList::make(),
@@ -941,6 +945,7 @@ class MatterInfolist
                             ->visible(fn (Fee $record): bool => $record->creditNotes->isNotEmpty())
                             ->schema([
                                 TextEntry::make('total')->label(__('Amount'))->aed()->weight(FontWeight::SemiBold)->color('danger')
+                                    ->columnSpan(['default' => 2, 'md' => 1])
                                     ->helperText(fn (FeeCreditNote $record): ?string => (float) $record->vat !== 0.0
                                         ? __('Basic').' '.number_format((float) $record->basic, 2).' · '.__('VAT').' '.number_format((float) $record->vat, 2)
                                         : null),
@@ -1461,14 +1466,15 @@ class MatterInfolist
             ->schema([
                 RepeatableEntry::make('attachments')
                     ->hiddenLabel()
-                    ->columns(['default' => 2, 'md' => 5])
+                    // On a phone three short rows: the name; its buttons, type and extension; its size and date.
+                    ->columns(['default' => 3, 'md' => 5])
                     ->columnSpanFull()
                     ->visible(fn ($record) => $record?->attachments?->isNotEmpty())
                     ->schema([
                         TextEntry::make('name')
                             ->label(__('Name'))
                             ->weight(FontWeight::SemiBold)
-                            ->columnSpan(['default' => 2, 'md' => 4])
+                            ->columnSpan(['default' => 3, 'md' => 4])
                             ->alignStart()
                             ->icon('heroicon-o-document-text')
                             ->url(fn ($record) => $record->url())

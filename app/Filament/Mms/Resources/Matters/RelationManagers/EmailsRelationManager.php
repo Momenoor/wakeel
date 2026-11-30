@@ -101,9 +101,10 @@ class EmailsRelationManager extends RelationManager
             ->modifyQueryUsing(fn (Builder $query) => self::listed($query)->with(['reads.user', 'user']))
             ->defaultSort('at', 'desc')
             // Each column as wide as what is in it — the subject and whom it is from or to the room left, the badges
-            // only theirs — the text wrapped, the table as wide as the page, never scrolled sideways; the actions wrap
-            // within their cell rather than run over the column beside it.
-            ->extraAttributes(['class' => '[&_table]:w-full [&_.fi-ta-content]:overflow-x-hidden [&_td]:align-top [&_.fi-ta-actions]:flex-wrap'])
+            // only theirs — the text wrapped, the table as wide as the page; on a phone, where the row can't fit, it
+            // scrolls sideways (the ⋮ never cut off). The actions wrap within their cell rather than run over the
+            // column beside it.
+            ->extraAttributes(['class' => '[&_table]:w-full [&_td]:align-top [&_.fi-ta-actions]:flex-wrap'])
             ->columns([
                 // Each user's own: unread until they open it (or mark it read).
                 IconColumn::make('unread')
@@ -117,6 +118,8 @@ class EmailsRelationManager extends RelationManager
                     ->label(__('Date'))
                     ->date()
                     ->description(fn (MatterEmail $record): ?string => $record->at ? Dates::time($record->at) : null)
+                    // The date and the time each on one line, not broken.
+                    ->extraCellAttributes(['style' => 'white-space: nowrap'])
                     ->sortable(),
                 TextColumn::make('direction')->visibleFrom('md')
                     ->label(__('Direction'))
@@ -145,7 +148,10 @@ class EmailsRelationManager extends RelationManager
                     ->description(fn (MatterEmail $record): ?string => EmailJob::note($record, $this->getTableRecords()))
 
                     ->searchable()
-                    ->wrap(),
+                    ->wrap()
+                    // Room for a subject on a phone (two or three lines, not a word a line), the row still within the screen.
+                    ->extraHeaderAttributes(['style' => 'min-width: 9rem'])
+                    ->extraCellAttributes(['style' => 'min-width: 9rem']),
                 TextColumn::make('read_by')
                     ->label(__('Read by'))
                     ->state(fn (MatterEmail $record): array => self::readers($record))
@@ -185,7 +191,9 @@ class EmailsRelationManager extends RelationManager
                             default => __('Besides its attachments, it has links to documents to download, never saved by themselves — see Details.'),
                         })
                         ->visibleFrom('xl'),
-                ])->alignCenter(),
+                ])->alignCenter()
+                    // Its heading only where its columns are (wide screens): not an empty "OneDrive" over nothing.
+                    ->visibleFrom('xl'),
                 TextColumn::make('matched_by')
                     ->label(__('Matter known by'))
                     ->formatStateUsing(fn (?string $state): string => MatterEmail::matchedByLabel($state))

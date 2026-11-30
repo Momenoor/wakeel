@@ -19,7 +19,7 @@ class MatterRequestInfolist
     {
         return $schema
             ->components([
-                Grid::make(['default' => 2, 'md' => 3])
+                Grid::make(3)
                     ->schema([
                         // Left Column: Primary Request Details
                         Group::make()
@@ -38,7 +38,8 @@ class MatterRequestInfolist
                                         TextEntry::make('requestBy.display_name')
                                             ->label(__('Request By'))
                                             ->placeholder(__('The system')),
-                                        Grid::make(2)->schema([
+                                        // Two across on a phone too: short facts.
+                                        Grid::make(['default' => 2])->schema([
                                             TextEntry::make('type')
                                                 ->label(__('Request Type'))
                                                 ->badge()

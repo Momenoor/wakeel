@@ -2,16 +2,21 @@
 
 namespace Tests\Feature\Filament;
 
+use App\Filament\Mms\Resources\MatterRequests\Pages\ViewMatterRequest;
+use App\Filament\Mms\Resources\MatterRequests\Schemas\RequestHistoryEntry;
 use App\Filament\Mms\Resources\Matters\Pages\ListMatters;
 use App\Filament\Mms\Resources\Matters\Pages\ViewMatter;
+use App\Filament\Mms\Resources\Matters\RelationManagers\EmailsRelationManager;
 use App\Filament\Mms\Resources\PayrollRuns\Pages\ListPayrollRuns;
 use App\Filament\Mms\Widgets\AttentionNeededWidget;
 use App\Filament\Mms\Widgets\CalendarWidget;
 use App\Filament\Mms\Widgets\MatterStatsWidget;
 use App\Filament\Mms\Widgets\VacationCalendarWidget;
 use App\Filament\Pms\Widgets\PMSOverviewWidget;
+use App\Models\Fee;
 use App\Models\Matter;
 use App\Models\MatterParty;
+use App\Models\MatterRequest;
 use App\Models\Party;
 use App\Models\User;
 use App\Support\MobileDevice;
@@ -158,5 +163,64 @@ class MobileLayoutTest extends TestCase
         $this->assertStringContainsString('--cols-default: repeat(1, minmax(0, 1fr)); --cols-xl: repeat(2, minmax(0, 1fr))', $html);
         $this->assertStringContainsString('--cols-default: repeat(2, minmax(0, 1fr)); --cols-md: repeat(7, minmax(0, 1fr))', $html);
         $this->assertStringNotContainsString('--cols-lg: repeat(7, minmax(0, 1fr))', $html);
+    }
+
+    public function test_a_requests_page_is_one_column_on_a_phone_its_facts_two_across(): void
+    {
+        $matter = Matter::factory()->create();
+        $request = MatterRequest::create(['matter_id' => $matter->id, 'request_by' => auth()->id(), 'type' => 'review_report', 'status' => 'pending', 'comment' => 'x']);
+
+        $html = Livewire::test(ViewMatterRequest::class, ['record' => $request->getKey()])->html();
+
+        // The request beside its approval and dates on a wide screen only.
+        $this->assertStringContainsString('--cols-lg: repeat(3, minmax(0, 1fr))', $html);
+        $this->assertStringNotContainsString('--cols-default: repeat(2, minmax(0, 1fr)); --cols-md: repeat(3, minmax(0, 1fr))', $html);
+    }
+
+    public function test_the_fees_totals_and_each_fee_have_room_on_a_phone(): void
+    {
+        $matter = Matter::factory()->create();
+        Fee::factory()->create(['matter_id' => $matter->id]);
+
+        $html = Livewire::test(ViewMatter::class, ['record' => $matter->getKey()])->html();
+
+        // The basic amount and the VAT side by side, the total under them; three across from tablet width.
+        $this->assertStringContainsString('--cols-default: repeat(2, minmax(0, 1fr)); --cols-md: repeat(3, minmax(0, 1fr))', $html);
+        $this->assertStringNotContainsString('--cols-default: repeat(3, minmax(0, 1fr))', $html);
+    }
+
+    public function test_the_matters_emails_scroll_sideways_on_a_phone_with_room_for_the_subject(): void
+    {
+        $matter = Matter::factory()->create();
+        $table = Livewire::test(EmailsRelationManager::class, ['ownerRecord' => $matter, 'pageClass' => ViewMatter::class])->instance()->getTable();
+
+        $this->assertSame(['style' => 'min-width: 9rem'], $table->getColumn('subject')->getExtraHeaderAttributes());
+        $this->assertSame(['style' => 'white-space: nowrap'], $table->getColumn('at')->getExtraCellAttributes());
+        $this->assertStringNotContainsString('overflow-x-hidden', (string) ($table->getExtraAttributes()['class'] ?? ''));
+
+        // The OneDrive heading only where its columns show.
+        foreach ($table->getColumnGroups() as $group) {
+            $this->assertSame('xl', $group->getVisibleFrom());
+        }
+    }
+
+    public function test_a_matters_attachment_is_three_short_rows_on_a_phone(): void
+    {
+        $matter = Matter::factory()->create();
+        $matter->attachments()->create(['user_id' => auth()->id(), 'name' => 'a.pdf', 'path' => 'x/a.pdf', 'size' => '1234', 'extension' => 'pdf', 'type' => 'correspondence']);
+
+        $html = Livewire::test(ViewMatter::class, ['record' => $matter->getKey()])->html();
+
+        $this->assertStringContainsString('--cols-default: repeat(3, minmax(0, 1fr)); --cols-md: repeat(5, minmax(0, 1fr))', $html);
+    }
+
+    /** A request's steps, stacked on a phone: each value under the name its table heading has, not "Label" or "By". */
+    public function test_a_requests_steps_are_named_on_a_phone(): void
+    {
+        $names = collect(RequestHistoryEntry::make()->getDefaultChildComponents())
+            ->map(fn ($entry): string => (string) $entry->getLabel())
+            ->all();
+
+        $this->assertSame([__('Step'), __('By'), __('Date'), __('Note')], $names);
     }
 }

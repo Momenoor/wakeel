@@ -30,14 +30,17 @@ class RequestHistoryEntry
                 TableColumn::make(__('Date'))->width('11rem'),
                 TableColumn::make(__('Note')),
             ])
+            // Below a wide screen the table's rows stack, each value under its own name: the same names as the
+            // table's headings, in the reader's language (not "Label", "By", "At", "Comment").
             ->schema([
                 TextEntry::make('label')
+                    ->label(__('Step'))
                     ->badge()
                     ->color(fn (TextEntry $component): string => $item($component, 'color'))
                     ->icon(fn (TextEntry $component): string => $item($component, 'icon')),
-                TextEntry::make('by')->placeholder('—'),
-                TextEntry::make('at')->dateTime()->placeholder('—'),
-                TextEntry::make('comment')->placeholder('—')->wrap(),
+                TextEntry::make('by')->label(__('By'))->placeholder('—'),
+                TextEntry::make('at')->label(__('Date'))->dateTime()->placeholder('—'),
+                TextEntry::make('comment')->label(__('Note'))->placeholder('—')->wrap(),
             ])
             ->columnSpanFull();
     }
