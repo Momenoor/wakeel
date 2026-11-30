@@ -8,9 +8,10 @@ use App\Filament\Support\EmailSendFields;
 use App\Models\BulkMailCampaign;
 use App\Models\MailSender;
 use App\Models\Matter;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\MatterCreditors;
 use App\Services\MMS\SenderMailer;
+use App\Services\Placeholders\ExpertPlaceholders;
+use App\Services\Placeholders\MatterPlaceholders;
 use App\Support\CompanyContact;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
@@ -172,9 +173,9 @@ class BulkMailCampaignSchema
         $matter = filled($get('matter_id')) ? Matter::find($get('matter_id')) : null;
 
         if ($matter) {
-            $tags += BulkMailPlaceholders::matterCatalog();
+            $tags += MatterPlaceholders::catalog();
 
-            foreach (array_keys(BulkMailPlaceholders::forMatter($matter)) as $key) {
+            foreach (array_keys(MatterPlaceholders::values($matter)) as $key) {
                 $tags[$key] ??= str_replace('matter.custom.', '', $key);
             }
         }
@@ -232,10 +233,10 @@ class BulkMailCampaignSchema
             return new HtmlString($html.'<div style="margin-top:10px;opacity:0.75">'.e(__('Choose a matter to add its details as placeholders.')).'</div>');
         }
 
-        $values = BulkMailPlaceholders::forMatter($matter);
+        $values = MatterPlaceholders::values($matter);
         $html .= '<div style="font-weight:600;margin:10px 0 4px">'.e(__('Matter')).' '.e($matter->reference).'</div>';
 
-        foreach ([...BulkMailPlaceholders::matterCatalog(), ...array_fill_keys(array_keys(array_diff_key($values, BulkMailPlaceholders::matterCatalog())), __('Custom field'))] as $key => $label) {
+        foreach ([...MatterPlaceholders::catalog(), ...array_fill_keys(array_keys(array_diff_key($values, MatterPlaceholders::catalog())), __('Custom field'))] as $key => $label) {
             $value = $values[$key] ?? '';
             $html .= $row($key, $label.': '.($value !== '' ? $value : '—'));
         }
@@ -243,7 +244,7 @@ class BulkMailCampaignSchema
         // Each main expert's details, between {{each matter.main_experts}} and {{/each}}.
         $html .= '<div style="font-weight:600;margin:10px 0 4px">'.e(__('Main experts')).' — '.$code('each matter.main_experts').' … '.$code('/each').'</div>';
 
-        foreach (['item.number' => '#', 'item.name' => __('Name'), ...collect(BulkMailPlaceholders::expertItemCatalog())->mapWithKeys(fn (string $label, string $field) => ['item.'.$field => $label])->all()] as $key => $label) {
+        foreach (['item.number' => '#', 'item.name' => __('Name'), ...collect(ExpertPlaceholders::itemCatalog())->mapWithKeys(fn (string $label, string $field) => ['item.'.$field => $label])->all()] as $key => $label) {
             $html .= $row($key, $label);
         }
 

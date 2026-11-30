@@ -9,6 +9,8 @@ use App\Models\MatterContactDetail;
 use App\Models\MatterCreditorAddress;
 use App\Models\MatterEmail;
 use App\Models\Setting;
+use App\Services\Placeholders\MatterPlaceholders;
+use App\Services\Placeholders\PlaceholderRenderer;
 use App\Support\Addresses;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -53,7 +55,7 @@ final class CreditorFirstMails
         $template = self::nameTemplate($matter);
         $at = Carbon::instance($at ?? now())->setTimezone(config('app.timezone'));
         $values = [
-            ...(str_contains($template, '{{matter.') ? BulkMailPlaceholders::forMatter($matter) : []),
+            ...(str_contains($template, '{{matter.') ? MatterPlaceholders::values($matter) : []),
             'name' => Str::limit(trim((string) preg_replace('/\s+/u', ' ', $name)), self::NAME_LIMIT, '…'),
             'email' => mb_strtolower(trim($address)),
             'date' => $at->format('Y-m-d'),
@@ -61,7 +63,7 @@ final class CreditorFirstMails
             'subject' => SentEmailArchive::topic($about),
         ];
 
-        $result = (string) preg_replace('/\{\{[^{}]*\}\}/u', '', BulkMailPlaceholders::apply($template, $values));
+        $result = (string) preg_replace('/\{\{[^{}]*\}\}/u', '', PlaceholderRenderer::apply($template, $values));
         $result = trim((string) preg_replace(['/\s*(?:—\s*)+/u', '/\s+/u'], [' — ', ' '], $result), ' —-_');
 
         return SentEmailArchive::cleanBase($result !== '' ? $result : ($values['name'] ?: 'email'));

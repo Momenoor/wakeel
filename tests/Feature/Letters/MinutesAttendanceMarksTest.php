@@ -12,11 +12,13 @@ use App\Models\MatterParty;
 use App\Models\Party;
 use App\Models\Type;
 use App\Models\User;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\Letters\LetterComposer;
 use App\Services\MMS\Letters\LetterDocx;
 use App\Services\MMS\Letters\LetterPdf;
 use App\Services\MMS\Letters\MinutesService;
+use App\Services\Placeholders\ExpertPlaceholders;
+use App\Services\Placeholders\MatterPlaceholders;
+use App\Services\Placeholders\PlaceholderRenderer;
 use App\Support\Marks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
@@ -35,17 +37,17 @@ class MinutesAttendanceMarksTest extends TestCase
     {
         $values = ['input.meeting_type' => 'Online', 'input.n' => '3'];
 
-        $this->assertSame('YES', BulkMailPlaceholders::apply('{{if input.meeting_type = online ? YES : NO}}', $values));
-        $this->assertSame('NO', BulkMailPlaceholders::apply('{{if input.meeting_type = visit ? YES : NO}}', $values));
-        $this->assertSame('YES', BulkMailPlaceholders::apply('{{if input.meeting_type != visit ? YES : NO}}', $values));
-        $this->assertSame('YES', BulkMailPlaceholders::apply('{{if input.meeting_type = "Online" ? YES : NO}}', ['input.meeting_type' => 'online']));
+        $this->assertSame('YES', PlaceholderRenderer::apply('{{if input.meeting_type = online ? YES : NO}}', $values));
+        $this->assertSame('NO', PlaceholderRenderer::apply('{{if input.meeting_type = visit ? YES : NO}}', $values));
+        $this->assertSame('YES', PlaceholderRenderer::apply('{{if input.meeting_type != visit ? YES : NO}}', $values));
+        $this->assertSame('YES', PlaceholderRenderer::apply('{{if input.meeting_type = "Online" ? YES : NO}}', ['input.meeting_type' => 'online']));
         // A phrase in quotes; Arabic too.
-        $this->assertSame('YES', BulkMailPlaceholders::apply('{{if input.t = "عن بعد" ? YES : NO}}', ['input.t' => 'عن بعد']));
+        $this->assertSame('YES', PlaceholderRenderer::apply('{{if input.t = "عن بعد" ? YES : NO}}', ['input.t' => 'عن بعد']));
         // Numbers still compare as numbers.
-        $this->assertSame('YES', BulkMailPlaceholders::apply('{{if input.n > 2 ? YES : NO}}', $values));
-        $this->assertSame('YES', BulkMailPlaceholders::apply('{{if input.n = 3.0 ? YES : NO}}', $values));
+        $this->assertSame('YES', PlaceholderRenderer::apply('{{if input.n > 2 ? YES : NO}}', $values));
+        $this->assertSame('YES', PlaceholderRenderer::apply('{{if input.n = 3.0 ? YES : NO}}', $values));
         // A tag not known here is left to be decided later.
-        $this->assertSame('{{if input.later = x ? YES : NO}}', BulkMailPlaceholders::apply('{{if input.later = x ? YES : NO}}', $values));
+        $this->assertSame('{{if input.later = x ? YES : NO}}', PlaceholderRenderer::apply('{{if input.later = x ? YES : NO}}', $values));
     }
 
     public function test_box_and_radio_are_pictures_ticked_where_the_condition_holds(): void
@@ -57,15 +59,15 @@ class MinutesAttendanceMarksTest extends TestCase
         $this->assertNotSame($on, $off);
         $this->assertStringStartsWith('<img src="data:image/png;base64,', $on);
 
-        $this->assertSame($on, BulkMailPlaceholders::apply('{{box minutes.attendees.claimant.count > 0}}', $values));
+        $this->assertSame($on, PlaceholderRenderer::apply('{{box minutes.attendees.claimant.count > 0}}', $values));
         // The editor writes > as &gt;.
-        $this->assertSame($on, BulkMailPlaceholders::apply('{{box minutes.attendees.claimant.count &gt; 0}}', $values));
-        $this->assertSame($off, BulkMailPlaceholders::apply('{{box minutes.attendees.interpreter.count > 0}}', $values));
-        $this->assertSame(Marks::radio(true), BulkMailPlaceholders::apply('{{radio input.meeting_type = online}}', $values));
-        $this->assertSame(Marks::radio(false), BulkMailPlaceholders::apply('{{radio input.meeting_type = visit}}', $values));
+        $this->assertSame($on, PlaceholderRenderer::apply('{{box minutes.attendees.claimant.count &gt; 0}}', $values));
+        $this->assertSame($off, PlaceholderRenderer::apply('{{box minutes.attendees.interpreter.count > 0}}', $values));
+        $this->assertSame(Marks::radio(true), PlaceholderRenderer::apply('{{radio input.meeting_type = online}}', $values));
+        $this->assertSame(Marks::radio(false), PlaceholderRenderer::apply('{{radio input.meeting_type = visit}}', $values));
         // A tag alone: ticked when not empty. Not known yet: left as it is.
-        $this->assertSame($on, BulkMailPlaceholders::apply('{{box input.meeting_type}}', $values));
-        $this->assertSame('{{box input.later}}', BulkMailPlaceholders::apply('{{box input.later}}', $values));
+        $this->assertSame($on, PlaceholderRenderer::apply('{{box input.meeting_type}}', $values));
+        $this->assertSame('{{box input.later}}', PlaceholderRenderer::apply('{{box input.later}}', $values));
     }
 
     public function test_attendees_and_absentees_are_told_apart_by_side(): void
@@ -159,7 +161,7 @@ class MinutesAttendanceMarksTest extends TestCase
         // Each once, a comma between, in the letter's own language.
         $this->assertSame('المحاسبة, الهندسة', $make('ar'));
         $this->assertSame('Accounting, Engineering', $make('en'));
-        $this->assertSame('', BulkMailPlaceholders::expertise([]));
+        $this->assertSame('', ExpertPlaceholders::expertise([]));
         $this->assertStringContainsString('المحاسبة, الهندسة', (new LetterComposer(new LetterTemplate(['locale' => 'ar', 'subject' => 'S', 'body' => '<p>{{matter.expertise}}</p>']), $matter->fresh()))->bodyHtml());
         $this->assertArrayHasKey('matter.expertise', LetterComposer::catalog());
     }
@@ -184,7 +186,7 @@ class MinutesAttendanceMarksTest extends TestCase
         $this->assertSame('1', $values['matter.defendants.representatives.count']);
         $this->assertArrayHasKey('matter.plaintiffs.representatives', LetterComposer::catalog());
         // And one by one, for {{each …}}.
-        $this->assertSame("ريما الجرشي\u{1F}محامٍ ثانٍ", $values[BulkMailPlaceholders::EACH.'matter.plaintiffs.representatives']);
+        $this->assertSame("ريما الجرشي\u{1F}محامٍ ثانٍ", $values[PlaceholderRenderer::EACH.'matter.plaintiffs.representatives']);
     }
 
     public function test_the_templates_preview_of_minutes_has_a_sample_meeting(): void
@@ -248,12 +250,12 @@ class MinutesAttendanceMarksTest extends TestCase
         $this->party($matter, 'defendant', 'شركة ج');
         $matter = $matter->fresh();
 
-        $values = BulkMailPlaceholders::forMatter($matter);
+        $values = MatterPlaceholders::values($matter);
         $this->assertSame('المتنازع', $values['matter.plaintiff_capacity']);
         $this->assertSame(Type::sideLabel($matter->type, 'defendant'), $values['matter.defendant_capacity']);
 
         $text = '<p>{{each matter.plaintiffs}}</p><p>{{item.number}} {{item.name}} ({{item.capacity}})</p><p>{{/each}}</p>';
-        $out = BulkMailPlaceholders::each($text, $values);
+        $out = PlaceholderRenderer::each($text, $values);
         $this->assertStringContainsString('1 شركة أ (المتنازع)', $out);
         $this->assertStringContainsString('2 شركة ب (المتنازع)', $out);
     }

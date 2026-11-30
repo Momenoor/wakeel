@@ -18,9 +18,9 @@ use App\Models\MatterParty;
 use App\Models\Party;
 use App\Models\Setting;
 use App\Models\User;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\EmployeePlaceholders;
 use App\Services\MMS\Letters\LetterComposer;
+use App\Services\Placeholders\MatterPlaceholders;
 use App\Support\CompanyContact;
 use App\Support\Nationalities;
 use Filament\Facades\Filament;
@@ -129,7 +129,7 @@ class BilingualLettersTest extends TestCase
         $matter = Matter::factory()->create(['court_id' => $abuDhabi->id]);
         MatterParty::create(['matter_id' => $matter->id, 'party_id' => $expert->id, 'role' => 'expert', 'type' => 'certified']);
 
-        $this->assertSame('AUH-77', BulkMailPlaceholders::forMatter($matter->fresh())['matter.experts.registration']);
+        $this->assertSame('AUH-77', MatterPlaceholders::values($matter->fresh())['matter.experts.registration']);
 
         // Their page: the registrations, for a certified expert only.
         $this->assertTrue(ExpertRegistrationsRelationManager::canViewForRecord($expert, EditParty::class));

@@ -10,7 +10,7 @@ use App\Models\Matter;
 use App\Models\MatterFieldDefinition;
 use App\Models\Type;
 use App\Models\User;
-use App\Services\MMS\BulkMailPlaceholders;
+use App\Services\Placeholders\MatterPlaceholders;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -207,7 +207,7 @@ class SupplementaryMatterFieldsTest extends TestCase
         $unknown = Matter::factory()->create(['type_id' => $this->type->id, 'custom_fields' => ['المرحلة' => 'Fourth']]);
 
         // The label, whichever way it was saved — not the key.
-        $placeholder = fn (Matter $m): string => BulkMailPlaceholders::forMatter($m->fresh())['matter.custom.المرحلة'];
+        $placeholder = fn (Matter $m): string => MatterPlaceholders::values($m->fresh())['matter.custom.المرحلة'];
         $this->assertSame('مرحلة ثالثة', $placeholder($byKey));
         $this->assertSame('مرحلة ثانية', $placeholder($byLabel));
         $this->assertSame('Fourth', $placeholder($unknown));

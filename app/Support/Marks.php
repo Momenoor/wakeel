@@ -2,11 +2,13 @@
 
 namespace App\Support;
 
+use App\Services\Placeholders\PlaceholderRenderer;
+
 /**
  * The check box and the radio button of a form — ticked or not — as images.
  * A text symbol (☐ ☑ ○ ●) prints as an empty box in the letters' font, so a
  * letter's marks are pictures: {{box …}} and {{radio …}} in a template (see
- * BulkMailPlaceholders::marks()).
+ * PlaceholderRenderer::marks()).
  */
 class Marks
 {

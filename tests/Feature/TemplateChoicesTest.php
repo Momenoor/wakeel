@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Services\MMS\BulkMailPlaceholders;
+use App\Services\Placeholders\PlaceholderRenderer;
 use Tests\TestCase;
 
 /**
@@ -14,7 +14,7 @@ class TemplateChoicesTest extends TestCase
 {
     private function apply(string $text, array $values): string
     {
-        return BulkMailPlaceholders::apply($text, $values);
+        return PlaceholderRenderer::apply($text, $values);
     }
 
     public function test_one_attendee_or_several(): void
@@ -46,10 +46,10 @@ class TemplateChoicesTest extends TestCase
 
     public function test_a_list_is_counted_by_its_rows(): void
     {
-        $this->assertSame(3, BulkMailPlaceholders::countOf('<p>أ</p><p>ب</p><p>ج</p>'));
-        $this->assertSame(2, BulkMailPlaceholders::countOf('<table><tr><th>م</th></tr><tr><td>1</td></tr><tr><td>2</td></tr></table>'));
-        $this->assertSame(2, BulkMailPlaceholders::countOf('أ، ب'));
-        $this->assertSame(0, BulkMailPlaceholders::countOf(''));
+        $this->assertSame(3, PlaceholderRenderer::countOf('<p>أ</p><p>ب</p><p>ج</p>'));
+        $this->assertSame(2, PlaceholderRenderer::countOf('<table><tr><th>م</th></tr><tr><td>1</td></tr><tr><td>2</td></tr></table>'));
+        $this->assertSame(2, PlaceholderRenderer::countOf('أ، ب'));
+        $this->assertSame(0, PlaceholderRenderer::countOf(''));
     }
 
     public function test_an_unknown_tag_is_left_for_later(): void

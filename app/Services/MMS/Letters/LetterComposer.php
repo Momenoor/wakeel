@@ -9,9 +9,11 @@ use App\Models\LetterTemplate;
 use App\Models\Matter;
 use App\Models\MatterParty;
 use App\Models\Type;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\EmployeePlaceholders;
 use App\Services\MMS\Letters\Blocks\SignatureBlock;
+use App\Services\Placeholders\ExpertPlaceholders;
+use App\Services\Placeholders\MatterPlaceholders;
+use App\Services\Placeholders\PlaceholderRenderer;
 use App\Support\CompanyContact;
 use App\Support\Dates;
 use App\Support\EditorHtml;
@@ -170,7 +172,7 @@ class LetterComposer
         $values = [
             // The office's name and address in the letter's language.
             ...CompanyContact::values($this->isArabic()),
-            ...($this->matter ? BulkMailPlaceholders::forMatter($this->matter) : []),
+            ...($this->matter ? MatterPlaceholders::values($this->matter) : []),
             'reference' => (string) $this->reference,
             'date' => $this->date->format(Dates::dateFormat()),
             'subject' => '',
@@ -191,13 +193,13 @@ class LetterComposer
         // A letter of no matter (an employee's certificate): its own values, nothing of a matter or a meeting.
         if ($this->matter === null) {
             $values = [...$values, ...$this->extra];
-            $values['subject'] = BulkMailPlaceholders::apply((string) $this->template->subject, $values);
+            $values['subject'] = PlaceholderRenderer::apply((string) $this->template->subject, $values);
 
             return $values;
         }
 
         // The experts' areas of expertise, in the letter's own language.
-        $values['matter.expertise'] = BulkMailPlaceholders::expertise(
+        $values['matter.expertise'] = ExpertPlaceholders::expertise(
             $this->matter->loadMissing('matterParties.party')->matterParties->filter(fn (MatterParty $mp) => empty($mp->parent_id) && $mp->role === 'expert' && $mp->type !== 'assistant'),
             $this->isArabic(),
         );
@@ -235,7 +237,7 @@ class LetterComposer
         $values['minutes.closing'] = $this->paragraphsHtml((string) ($minutes['closing'] ?? ''), $values);
         $values = [...$values, ...$this->extra];
 
-        $values['subject'] = BulkMailPlaceholders::apply((string) $this->template->subject, $values);
+        $values['subject'] = PlaceholderRenderer::apply((string) $this->template->subject, $values);
 
         return $values;
     }
@@ -249,7 +251,7 @@ class LetterComposer
         $type = $input['type'] ?? 'text';
 
         if ($type === 'toggle') {
-            return ['' => filter_var($value, FILTER_VALIDATE_BOOLEAN) ? BulkMailPlaceholders::ON : ''];
+            return ['' => filter_var($value, FILTER_VALIDATE_BOOLEAN) ? PlaceholderRenderer::ON : ''];
         }
 
         // Empty, with every form it has (a date's .day too): a <<…>> part
@@ -885,7 +887,7 @@ class LetterComposer
             }
         }
 
-        $text = strtr(BulkMailPlaceholders::apply(e($format), $values, escape: true), $ltr);
+        $text = strtr(PlaceholderRenderer::apply(e($format), $values, escape: true), $ltr);
 
         return trim(preg_replace('/[ \x{00A0}]{2,}/u', ' ', $text) ?? $text);
     }
@@ -1003,7 +1005,7 @@ class LetterComposer
             ->map(fn (string $line) => '<p>'.trim($line).'</p>')
             ->implode('');
 
-        return BulkMailPlaceholders::apply($html, array_map('strip_tags', $values), escape: true);
+        return PlaceholderRenderer::apply($html, array_map('strip_tags', $values), escape: true);
     }
 
     private function attentionHtml(): string
@@ -1043,7 +1045,7 @@ class LetterComposer
             : SignatureLayouts::expand($html, $letterhead, $pageWidth - (float) $letterhead->margin_left - (float) $letterhead->margin_right);
 
         // Parts written <<…>>: in only when their placeholders are filled.
-        $html = BulkMailPlaceholders::conditionals($html, $values);
+        $html = PlaceholderRenderer::conditionals($html, $values);
 
         // A formatted field's HTML goes in as it is, never escaped.
         $rich = collect($this->template->inputs ?? [])->filter(fn ($input): bool => is_array($input) && ($input['type'] ?? null) === 'richtext' && filled($input['key'] ?? null))->map(fn (array $input): string => 'input.'.$input['key'])->flip()->all();
@@ -1076,9 +1078,9 @@ class LetterComposer
                 }
             }
         }
-        $html = BulkMailPlaceholders::apply($html, $text, escape: true);
+        $html = PlaceholderRenderer::apply($html, $text, escape: true);
 
-        return $this->physicalAlignment(BulkMailPlaceholders::apply($html, $blocks));
+        return $this->physicalAlignment(PlaceholderRenderer::apply($html, $blocks));
     }
 
     /**
@@ -1124,7 +1126,7 @@ class LetterComposer
      */
     public static function normalizeMergeTags(string $html): string
     {
-        return BulkMailPlaceholders::normalizeMergeTags(SignatureBlock::expand($html));
+        return PlaceholderRenderer::normalizeMergeTags(SignatureBlock::expand($html));
     }
 
     /**
@@ -1173,7 +1175,7 @@ class LetterComposer
             'meeting.date' => __('Meeting date'),
             'meeting.day' => __('Meeting date').' — '.__('weekday'),
             'meeting.time' => __('Meeting time'),
-            ...BulkMailPlaceholders::matterCatalog(),
+            ...MatterPlaceholders::catalog(),
             ...CompanyContact::catalog(),
         ];
 

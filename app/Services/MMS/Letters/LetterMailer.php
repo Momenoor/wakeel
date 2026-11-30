@@ -10,11 +10,11 @@ use App\Models\MatterContact;
 use App\Models\MatterEmail;
 use App\Models\MatterLetter;
 use App\Models\MatterLetterRecipient;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\MatterProgressRecorder;
 use App\Services\MMS\SenderMailer;
 use App\Services\MMS\SentEmailArchive;
 use App\Services\MMS\SentFolder;
+use App\Services\Placeholders\PlaceholderRenderer;
 use App\Support\Addresses;
 use App\Support\EmailGrouping;
 use App\Support\Honorific;
@@ -259,8 +259,8 @@ class LetterMailer
         }
 
         return [
-            'subject' => BulkMailPlaceholders::apply($template?->subject ?? '{{reference}} — {{subject}}', $values),
-            'body' => BulkMailPlaceholders::apply(LetterComposer::normalizeMergeTags($template?->body ?? self::defaultCoverNote($composer->isArabic())), $values, escape: true),
+            'subject' => PlaceholderRenderer::apply($template?->subject ?? '{{reference}} — {{subject}}', $values),
+            'body' => PlaceholderRenderer::apply(LetterComposer::normalizeMergeTags($template?->body ?? self::defaultCoverNote($composer->isArabic())), $values, escape: true),
         ];
     }
 
@@ -385,7 +385,7 @@ class LetterMailer
             [$html, $images] = $this->embeddable(SenderMailer::withSignature(SharedAttachments::withNote($header.SignatureLayouts::forEmail($own->bodyHtml()), $shared, $arabic), $sender));
 
             return new LetterEmail(
-                BulkMailPlaceholders::apply(filled($subjectOverride) ? $subjectOverride : self::bodySubject($values), array_map('strip_tags', $values)),
+                PlaceholderRenderer::apply(filled($subjectOverride) ? $subjectOverride : self::bodySubject($values), array_map('strip_tags', $values)),
                 $html,
                 $arabic,
                 $images,
@@ -404,7 +404,7 @@ class LetterMailer
         [$html, $images] = $this->embeddable(SenderMailer::withSignature(RichHtml::forOutput($html, $rtl), $sender));
 
         return new LetterEmail(
-            BulkMailPlaceholders::apply($subject, array_map('strip_tags', $values)),
+            PlaceholderRenderer::apply($subject, array_map('strip_tags', $values)),
             $html,
             $rtl,
             $images,

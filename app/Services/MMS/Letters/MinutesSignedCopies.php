@@ -7,10 +7,10 @@ use App\Filament\Mms\Resources\Matters\MatterResource;
 use App\Models\MinutesDelivery;
 use App\Models\User;
 use App\Models\WhatsAppTemplate;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\MatterOneDriveFolders;
 use App\Services\MMS\MatterPeople;
 use App\Services\Notifications\Notifier;
+use App\Services\Placeholders\PlaceholderRenderer;
 use App\Services\WhatsAppCloud;
 use App\Services\WhatsAppService;
 use App\Support\Documents;
@@ -182,7 +182,7 @@ class MinutesSignedCopies
             $values = [...$composer->values(), ...Honorific::values($delivery->name, $composer->isArabic())];
             $values = array_map(fn ($value) => trim(html_entity_decode(strip_tags((string) $value))), $values);
 
-            $this->whatsapp->sendText($delivery->address, BulkMailPlaceholders::apply($text, $values));
+            $this->whatsapp->sendText($delivery->address, PlaceholderRenderer::apply($text, $values));
 
             return true;
         } catch (\Throwable $e) {

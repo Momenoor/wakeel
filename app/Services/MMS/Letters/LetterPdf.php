@@ -4,7 +4,7 @@ namespace App\Services\MMS\Letters;
 
 use App\Models\LetterFont;
 use App\Models\Letterhead;
-use App\Services\MMS\BulkMailPlaceholders;
+use App\Services\Placeholders\PlaceholderRenderer;
 use App\Support\Branding;
 use App\Support\EditorFonts;
 use App\Support\RichHtml;
@@ -491,17 +491,17 @@ class LetterPdf
     private function textHtml(string $text, array $element, array $values): string
     {
         $values = array_map('strip_tags', $values);
-        $line = fn (string $text): string => nl2br(self::keepWhole(BulkMailPlaceholders::apply($text, $values), ! Letterhead::wraps($element)));
+        $line = fn (string $text): string => nl2br(self::keepWhole(PlaceholderRenderer::apply($text, $values), ! Letterhead::wraps($element)));
 
         if (Letterhead::align($element) !== 'justify') {
             return $line(e($text));
         }
 
-        $parts = BulkMailPlaceholders::eachParts(e($text), $values);
+        $parts = PlaceholderRenderer::eachParts(e($text), $values);
 
         return collect($parts)->map(function (string|array $part, int $i) use ($parts, $line, $values, $element): string {
             if (is_array($part)) {
-                return $this->spread(array_map(fn (string $item) => BulkMailPlaceholders::apply($item, $values), $part), $element);
+                return $this->spread(array_map(fn (string $item) => PlaceholderRenderer::apply($item, $values), $part), $element);
             }
 
             // The line break next to a loop is the loop's own line.

@@ -10,10 +10,11 @@ use App\Models\Matter;
 use App\Models\MatterParty;
 use App\Models\Party;
 use App\Models\User;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\Letters\LetterComposer;
 use App\Services\MMS\Letters\LetterDocx;
 use App\Services\MMS\Letters\LetterPdf;
+use App\Services\Placeholders\MatterPlaceholders;
+use App\Services\Placeholders\PlaceholderRenderer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -173,14 +174,14 @@ class LetterheadTextBoxWrapTest extends TestCase
 
     public function test_a_loop_is_cut_into_its_items(): void
     {
-        $values = BulkMailPlaceholders::forMatter($this->matterWithExperts('Reda', 'Hany', 'Omar'));
+        $values = MatterPlaceholders::values($this->matterWithExperts('Reda', 'Hany', 'Omar'));
 
         $this->assertSame(
             ["Experts:\n", ['1. Reda', '2. Hany', '3. Omar'], "\nEnd {{matter.number}}"],
-            BulkMailPlaceholders::eachParts("Experts:\n{{each matter.main_experts}}{{item.number}}. {{item.name}}{{/each}}\nEnd {{matter.number}}", $values),
+            PlaceholderRenderer::eachParts("Experts:\n{{each matter.main_experts}}{{item.number}}. {{item.name}}{{/each}}\nEnd {{matter.number}}", $values),
         );
         // A list not known here stays in the text, as typed.
-        $this->assertSame(['{{each nothing}}x{{/each}}'], BulkMailPlaceholders::eachParts('{{each nothing}}x{{/each}}', $values));
+        $this->assertSame(['{{each nothing}}x{{/each}}'], PlaceholderRenderer::eachParts('{{each nothing}}x{{/each}}', $values));
     }
 
     public function test_a_justified_loop_spreads_its_names_across_the_box(): void

@@ -8,8 +8,8 @@ use App\Models\BulkMailRecipient;
 use App\Models\LetterTemplate;
 use App\Models\Matter;
 use App\Models\User;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\Letters\LetterComposer;
+use App\Services\Placeholders\PlaceholderRenderer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -25,16 +25,16 @@ class ConditionalPartsTest extends TestCase
     {
         $text = 'Dear client. <<The meeting is at {{time}}.>> Regards.';
 
-        $this->assertSame('Dear client. The meeting is at 10:00. Regards.', BulkMailPlaceholders::apply($text, ['time' => '10:00']));
+        $this->assertSame('Dear client. The meeting is at 10:00. Regards.', PlaceholderRenderer::apply($text, ['time' => '10:00']));
         // One space left where the part went, not two.
-        $this->assertSame('Dear client. Regards.', BulkMailPlaceholders::apply($text, ['time' => '']));
+        $this->assertSame('Dear client. Regards.', PlaceholderRenderer::apply($text, ['time' => '']));
         // [[…]] the same; a part without placeholders is simply kept.
-        $this->assertSame('A B', BulkMailPlaceholders::apply('A [[{{x}}]]B', ['x' => '']));
-        $this->assertSame('A note.', BulkMailPlaceholders::apply('A <<note>>.', []));
+        $this->assertSame('A B', PlaceholderRenderer::apply('A [[{{x}}]]B', ['x' => '']));
+        $this->assertSame('A note.', PlaceholderRenderer::apply('A <<note>>.', []));
         // Every placeholder must be filled.
-        $this->assertSame('', BulkMailPlaceholders::apply('<<{{a}} and {{b}}>>', ['a' => '1', 'b' => ' ']));
+        $this->assertSame('', PlaceholderRenderer::apply('<<{{a}} and {{b}}>>', ['a' => '1', 'b' => ' ']));
         // Not known here yet: left for later.
-        $this->assertSame('<<Dear {{recipient.name}}>>', BulkMailPlaceholders::apply('<<Dear {{recipient.name}}>>', ['x' => '1']));
+        $this->assertSame('<<Dear {{recipient.name}}>>', PlaceholderRenderer::apply('<<Dear {{recipient.name}}>>', ['x' => '1']));
     }
 
     public function test_in_a_letter_a_paragraph_left_out_leaves_no_gap(): void

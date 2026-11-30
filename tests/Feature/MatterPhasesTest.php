@@ -10,9 +10,10 @@ use App\Models\MatterFieldDefinition;
 use App\Models\Setting;
 use App\Models\Type;
 use App\Models\User;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\MatterOneDriveFolders;
 use App\Services\MMS\MatterPhases;
+use App\Services\Placeholders\MatterPlaceholders;
+use App\Services\Placeholders\PlaceholderRenderer;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
@@ -59,9 +60,9 @@ class MatterPhasesTest extends TestCase
     {
         $matter = Matter::factory()->create(['type_id' => $this->type->id, 'phase' => 'المرحلة الثانية']);
 
-        $this->assertSame('إشعار — المرحلة الثانية', BulkMailPlaceholders::apply('إشعار — {{matter.phase}}', BulkMailPlaceholders::forMatter($matter)));
+        $this->assertSame('إشعار — المرحلة الثانية', PlaceholderRenderer::apply('إشعار — {{matter.phase}}', MatterPlaceholders::values($matter)));
         $this->assertSame('المرحلة الثانية/01 السيستم', MatterOneDriveFolders::resolvePath('{{matter.phase}}/01 السيستم', $matter));
-        $this->assertArrayHasKey('matter.phase', BulkMailPlaceholders::matterCatalog());
+        $this->assertArrayHasKey('matter.phase', MatterPlaceholders::catalog());
 
         // A matter of a type without phases: the folder of it left out.
         $other = Matter::factory()->create(['type_id' => Type::factory()->create()->id]);

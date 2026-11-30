@@ -21,6 +21,8 @@ use App\Models\Type;
 use App\Models\User;
 use App\Services\MMS\Calendar\MatterReferenceMatcher;
 use App\Services\Notifications\Notifier;
+use App\Services\Placeholders\MatterPlaceholders;
+use App\Services\Placeholders\PlaceholderRenderer;
 use App\Support\ArabicSearch;
 use App\Support\RequestMemo;
 use Carbon\CarbonInterface;
@@ -1158,7 +1160,7 @@ class MatterOneDriveFolders
      */
     public static function phaseFolders(Matter $matter): array
     {
-        $values = BulkMailPlaceholders::forMatter($matter);
+        $values = MatterPlaceholders::values($matter);
 
         return array_values(array_unique(array_filter(array_map(
             fn (string $first): string => self::resolveParts($first, $matter, $values)[0] ?? '',
@@ -1196,7 +1198,7 @@ class MatterOneDriveFolders
      */
     public function renamePhaseFolders(Matter $matter, string $fromPhase): array
     {
-        $values = BulkMailPlaceholders::forMatter($matter);
+        $values = MatterPlaceholders::values($matter);
         $before = [...$values, 'matter.phase' => $fromPhase];
         $renames = [];
 
@@ -1359,7 +1361,7 @@ class MatterOneDriveFolders
             $dates = ['day' => $at->format('Y-m-d'), 'month' => $at->format('Y-m'), 'year' => $at->format('Y')];
         }
 
-        $parts = self::resolveParts($template, $matter, [...BulkMailPlaceholders::forMatter($matter), ...$dates, ...$extra]);
+        $parts = self::resolveParts($template, $matter, [...MatterPlaceholders::values($matter), ...$dates, ...$extra]);
 
         return $parts !== [] ? implode('/', $parts) : $fallback;
     }
@@ -1376,14 +1378,14 @@ class MatterOneDriveFolders
             return [];
         }
 
-        $values = BulkMailPlaceholders::forMatter($matter);
+        $values = MatterPlaceholders::values($matter);
         if ($at !== null) {
             $at = Carbon::instance($at)->setTimezone(config('app.timezone'));
             $values = [...$values, 'day' => $at->format('Y-m-d'), 'month' => $at->format('Y-m'), 'year' => $at->format('Y')];
         }
 
         return collect($found[0])->unique()->filter(
-            fn (string $tag): bool => trim((string) preg_replace('/\{\{[^{}]*\}\}/u', '', BulkMailPlaceholders::apply($tag, $values))) === '',
+            fn (string $tag): bool => trim((string) preg_replace('/\{\{[^{}]*\}\}/u', '', PlaceholderRenderer::apply($tag, $values))) === '',
         )->values()->all();
     }
 
@@ -1391,7 +1393,7 @@ class MatterOneDriveFolders
      * The folders of a path, one by one, with the matter's placeholders filled in (see
      * resolvePath()) — those that come out empty left out.
      *
-     * @param  array<string, string>  $values  the matter's placeholders (BulkMailPlaceholders::forMatter())
+     * @param  array<string, string>  $values  the matter's placeholders (MatterPlaceholders::values())
      * @return list<string>
      */
     private static function resolveParts(string $template, Matter $matter, array $values): array
@@ -1399,7 +1401,7 @@ class MatterOneDriveFolders
         $parts = [];
 
         foreach (OneDriveClient::segments($template) as $segment) {
-            $resolved = (string) preg_replace('/\{\{[^{}]*\}\}/u', '', BulkMailPlaceholders::apply($segment, $values));
+            $resolved = (string) preg_replace('/\{\{[^{}]*\}\}/u', '', PlaceholderRenderer::apply($segment, $values));
             $resolved = self::clean($resolved);
 
             if ($resolved !== '') {
@@ -1432,7 +1434,7 @@ class MatterOneDriveFolders
                 continue;
             }
 
-            $values ??= BulkMailPlaceholders::forMatter($matter);
+            $values ??= MatterPlaceholders::values($matter);
             $path = implode('/', self::resolveParts($line, $matter, $values));
 
             if ($path !== '') {

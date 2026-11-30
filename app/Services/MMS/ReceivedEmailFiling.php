@@ -10,6 +10,8 @@ use App\Models\MatterParty;
 use App\Models\Party;
 use App\Models\Setting;
 use App\Models\Type;
+use App\Services\Placeholders\MatterPlaceholders;
+use App\Services\Placeholders\PlaceholderRenderer;
 use App\Support\ArabicSearch;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -176,7 +178,7 @@ final class ReceivedEmailFiling
 
         $at = Carbon::instance($at)->setTimezone(config('app.timezone'));
         $values = [
-            ...(str_contains($template, '{{matter.') ? BulkMailPlaceholders::forMatter($matter) : []),
+            ...(str_contains($template, '{{matter.') ? MatterPlaceholders::values($matter) : []),
             'date' => $at->format('Y-m-d'),
             'time' => $at->format('H.i'),
             'kind' => $reply ? __('Reply') : __('Incoming'),
@@ -186,7 +188,7 @@ final class ReceivedEmailFiling
             ...self::creditorValues($matter, $side, $from),
         ];
 
-        $name = (string) preg_replace('/\{\{[^{}]*\}\}/u', '', BulkMailPlaceholders::apply($template, $values));
+        $name = (string) preg_replace('/\{\{[^{}]*\}\}/u', '', PlaceholderRenderer::apply($template, $values));
         // An empty part's separator left out: "a —  — b" is "a — b".
         $name = trim((string) preg_replace(['/\s*(?:—\s*)+/u', '/\s+/u'], [' — ', ' '], $name), ' —-_');
 

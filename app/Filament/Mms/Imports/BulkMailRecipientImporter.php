@@ -5,8 +5,8 @@ namespace App\Filament\Mms\Imports;
 use App\Models\BulkMailCampaign;
 use App\Models\BulkMailRecipient;
 use App\Models\Matter;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\MatterCreditors;
+use App\Services\Placeholders\PlaceholderRenderer;
 use Filament\Actions\Imports\ImportColumn;
 use Filament\Actions\Imports\Importer;
 use Filament\Actions\Imports\Models\Import;
@@ -89,7 +89,7 @@ class BulkMailRecipientImporter extends Importer
                 $matter,
                 (string) $this->record->name,
                 (array) $this->record->email,
-                $placeholders['claim_amount'] ?? $placeholders[BulkMailPlaceholders::normalize(__('Claim amount', [], 'ar'))] ?? null,
+                $placeholders['claim_amount'] ?? $placeholders[PlaceholderRenderer::normalize(__('Claim amount', [], 'ar'))] ?? null,
                 array_map('trim', explode(',', (string) ($placeholders['phone'] ?? ''))),
                 null,
                 [],
@@ -134,7 +134,7 @@ class BulkMailRecipientImporter extends Importer
                 continue;
             }
 
-            $extra[BulkMailPlaceholders::normalize((string) $header)] = trim((string) $value);
+            $extra[PlaceholderRenderer::normalize((string) $header)] = trim((string) $value);
         }
 
         return $extra;

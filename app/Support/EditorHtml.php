@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-use App\Services\MMS\BulkMailPlaceholders;
+use App\Services\Placeholders\PlaceholderRenderer;
 use DOMDocument;
 use DOMElement;
 use DOMNode;
@@ -43,7 +43,7 @@ class EditorHtml
             return $html;
         }
 
-        $html = BulkMailPlaceholders::normalizeMergeTags((string) $html);
+        $html = PlaceholderRenderer::normalizeMergeTags((string) $html);
 
         // The text colours (CSS variables) and the palette's oklch() as colours.
         $html = RichHtml::colours($html);

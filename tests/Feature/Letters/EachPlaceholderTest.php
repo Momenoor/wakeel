@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Letters;
 
-use App\Services\MMS\BulkMailPlaceholders;
+use App\Services\Placeholders\PlaceholderRenderer;
 use Tests\TestCase;
 
 class EachPlaceholderTest extends TestCase
@@ -14,7 +14,7 @@ class EachPlaceholderTest extends TestCase
 
         $this->assertSame(
             '<p>Claimants:</p><p>(1) Ali</p><p>(2) Omar</p>',
-            BulkMailPlaceholders::apply($html, $values),
+            PlaceholderRenderer::apply($html, $values),
         );
     }
 
@@ -22,10 +22,10 @@ class EachPlaceholderTest extends TestCase
     {
         $values = ['__each.matter.defendants' => "A\u{1F}B"];
 
-        $this->assertSame('[A][B]', BulkMailPlaceholders::apply('{{each matter.defendants}}[{{item.name}}]{{/each}}', $values));
+        $this->assertSame('[A][B]', PlaceholderRenderer::apply('{{each matter.defendants}}[{{item.name}}]{{/each}}', $values));
         $this->assertSame(
             '{{each matter.nobody}}x{{/each}}',
-            BulkMailPlaceholders::apply('{{each matter.nobody}}x{{/each}}', $values),
+            PlaceholderRenderer::apply('{{each matter.nobody}}x{{/each}}', $values),
         );
     }
 
@@ -36,8 +36,8 @@ class EachPlaceholderTest extends TestCase
 
         $this->assertSame(
             '<table><tr><td>No.</td><td>Name</td></tr><tr><td><p>1</p></td><td><p>Ali</p></td></tr><tr><td><p>2</p></td><td><p>Omar</p></td></tr></table>',
-            BulkMailPlaceholders::apply($html, $values),
+            PlaceholderRenderer::apply($html, $values),
         );
-        $this->assertSame('Ali, Omar', BulkMailPlaceholders::apply('{{matter.plaintiffs}}', $values));
+        $this->assertSame('Ali, Omar', PlaceholderRenderer::apply('{{matter.plaintiffs}}', $values));
     }
 }

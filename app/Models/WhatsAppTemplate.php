@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Services\MMS\BulkMailPlaceholders;
+use App\Services\Placeholders\PlaceholderRenderer;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
@@ -77,7 +77,7 @@ class WhatsAppTemplate extends Model
     {
         return collect($this->parameters ?? [])
             ->filter(fn ($p) => is_array($p) && filled($p['name'] ?? null))
-            ->mapWithKeys(fn (array $p) => [trim($p['name']) => trim(BulkMailPlaceholders::apply((string) ($p['value'] ?? ''), array_map('strip_tags', $values))) ?: '—'])
+            ->mapWithKeys(fn (array $p) => [trim($p['name']) => trim(PlaceholderRenderer::apply((string) ($p['value'] ?? ''), array_map('strip_tags', $values))) ?: '—'])
             ->all();
     }
 

@@ -19,12 +19,12 @@ use App\Models\MatterMinutes;
 use App\Models\MatterParty;
 use App\Models\Party;
 use App\Models\User;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\Letters\LetterComposer;
 use App\Services\MMS\Letters\LetterDocx;
 use App\Services\MMS\Letters\LetterPdf;
 use App\Services\MMS\Letters\MinutesSender;
 use App\Services\MMS\Letters\MinutesService;
+use App\Services\Placeholders\PlaceholderRenderer;
 use App\Support\EmailGrouping;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
@@ -1043,7 +1043,7 @@ class MinutesTest extends TestCase
         // The date given and the switch on: both in — and no "true" printed.
         $html = $body(['documents_deadline' => '2026-10-05', 'extension' => true]);
         $this->assertSame('<p>وعليه قد تقرر، مع منح الأطراف أجلاً ينتهي يوم الاثنين الموافق 05/10/2026، وقد مُدد الأجل بناءً على طلب الأطراف، وأقفل المحضر.</p>', $html);
-        $this->assertStringNotContainsString(BulkMailPlaceholders::ON, $html);
+        $this->assertStringNotContainsString(PlaceholderRenderer::ON, $html);
     }
 
     public function test_the_signatures_can_follow_the_text_on_every_page(): void

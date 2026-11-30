@@ -8,8 +8,8 @@ use App\Models\MatterRequest;
 use App\Models\ReportReviewDelivery;
 use App\Models\User;
 use App\Models\WhatsAppTemplate;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\MatterOneDriveExplorer;
+use App\Services\Placeholders\MatterPlaceholders;
 use App\Services\WhatsAppCloud;
 use App\Services\WhatsAppService;
 use Closure;
@@ -152,7 +152,7 @@ class ReportReviewWhatsApp
     private function values(MatterRequest $request, User $reviewer, ?array $file): array
     {
         return [
-            ...BulkMailPlaceholders::forMatter($request->matter),
+            ...MatterPlaceholders::values($request->matter),
             'reviewer' => (string) ($reviewer->display_name ?: $reviewer->name),
             'assistant' => (string) ($request->requestBy?->display_name ?: $request->requestBy?->name),
             'request_type' => (string) $request->type->getLabel(),

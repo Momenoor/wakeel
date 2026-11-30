@@ -6,6 +6,7 @@ use App\Enums\BulkMailCampaignStatus;
 use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\BulkMailService;
 use App\Services\MMS\SenderMailer;
+use App\Services\Placeholders\PlaceholderRenderer;
 use App\Support\RichHtml;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -130,8 +131,8 @@ class BulkMailCampaign extends Model
             return (string) $recipient->sent_body;
         }
 
-        $body = BulkMailPlaceholders::apply(
-            BulkMailPlaceholders::normalizeMergeTags((string) $this->body),
+        $body = PlaceholderRenderer::apply(
+            PlaceholderRenderer::normalizeMergeTags((string) $this->body),
             [...BulkMailPlaceholders::for($this, $recipient), ...$recipientPlaceholders],
             escape: true,
         );
@@ -190,7 +191,7 @@ class BulkMailCampaign extends Model
             return (string) $recipient->sent_subject;
         }
 
-        return BulkMailPlaceholders::apply(
+        return PlaceholderRenderer::apply(
             (string) $this->subject,
             [...BulkMailPlaceholders::for($this, $recipient), ...$recipientPlaceholders],
         );

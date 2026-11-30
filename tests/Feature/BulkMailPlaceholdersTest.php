@@ -13,7 +13,9 @@ use App\Models\Matter;
 use App\Models\MatterParty;
 use App\Models\Party;
 use App\Models\User;
-use App\Services\MMS\BulkMailPlaceholders;
+use App\Services\Placeholders\ExpertPlaceholders;
+use App\Services\Placeholders\MatterPlaceholders;
+use App\Services\Placeholders\PlaceholderRenderer;
 use Filament\Actions\Imports\Models\Import;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -127,9 +129,9 @@ class BulkMailPlaceholdersTest extends TestCase
         $experts = [['party_id' => 11], ['party_id' => 12]];
         DB::enableQueryLog();
 
-        BulkMailPlaceholders::registrations($experts, 3);
-        BulkMailPlaceholders::registrations($experts, 3);
-        BulkMailPlaceholders::registrations($experts, 4);
+        ExpertPlaceholders::registrations($experts, 3);
+        ExpertPlaceholders::registrations($experts, 3);
+        ExpertPlaceholders::registrations($experts, 4);
 
         $this->assertCount(2, DB::getQueryLog());
     }
@@ -138,16 +140,16 @@ class BulkMailPlaceholdersTest extends TestCase
     {
         $values = ['matter.plaintiffs' => 'شركة  الخليج للتجارة العامة ذ.م.م', 'name' => 'Smith & Sons'];
 
-        $this->assertSame('شركة الخليج', BulkMailPlaceholders::apply('{{matter.plaintiffs,w:2}}', $values));
-        $this->assertSame('شركة الخ', BulkMailPlaceholders::apply('{{ Matter.Plaintiffs , C:8 }}', $values));
+        $this->assertSame('شركة الخليج', PlaceholderRenderer::apply('{{matter.plaintiffs,w:2}}', $values));
+        $this->assertSame('شركة الخ', PlaceholderRenderer::apply('{{ Matter.Plaintiffs , C:8 }}', $values));
         // The Arabic comma and digits too; a limit longer than the value changes nothing.
-        $this->assertSame('شركة الخليج للتجارة العامة ذ.م.م', BulkMailPlaceholders::apply('{{matter.plaintiffs،w:٩}}', $values));
+        $this->assertSame('شركة الخليج للتجارة العامة ذ.م.م', PlaceholderRenderer::apply('{{matter.plaintiffs،w:٩}}', $values));
         // Escaped after being cut; one that matches nothing is left as written.
-        $this->assertSame('Smith &amp;', BulkMailPlaceholders::apply('{{name,c:7}}', $values, escape: true));
-        $this->assertSame('{{other,c:3}}', BulkMailPlaceholders::apply('{{other,c:3}}', $values));
+        $this->assertSame('Smith &amp;', PlaceholderRenderer::apply('{{name,c:7}}', $values, escape: true));
+        $this->assertSame('{{other,c:3}}', PlaceholderRenderer::apply('{{other,c:3}}', $values));
         // A <<…>> part is kept by the value, cut or not.
-        $this->assertSame('x Smith y', BulkMailPlaceholders::apply('x <<{{name,w:1}}>> y', $values));
-        $this->assertSame('x y', BulkMailPlaceholders::apply('x <<{{name,w:1}}>> y', ['name' => '']));
+        $this->assertSame('x Smith y', PlaceholderRenderer::apply('x <<{{name,w:1}}>> y', $values));
+        $this->assertSame('x y', PlaceholderRenderer::apply('x <<{{name,w:1}}>> y', ['name' => '']));
     }
 
     public function test_values_are_escaped_in_the_body_but_not_the_subject(): void
@@ -162,9 +164,9 @@ class BulkMailPlaceholdersTest extends TestCase
 
     public function test_every_catalog_placeholder_resolves_for_a_matter(): void
     {
-        $values = BulkMailPlaceholders::forMatter($this->matter());
+        $values = MatterPlaceholders::values($this->matter());
 
-        foreach (array_keys(BulkMailPlaceholders::matterCatalog()) as $key) {
+        foreach (array_keys(MatterPlaceholders::catalog()) as $key) {
             $this->assertArrayHasKey($key, $values);
         }
 
@@ -188,7 +190,7 @@ class BulkMailPlaceholdersTest extends TestCase
         $expert('Mona', 'external-assistant', 'forensic_accounting');
         $expert('Omar', 'certified', null);
 
-        $values = BulkMailPlaceholders::forMatter($matter->fresh());
+        $values = MatterPlaceholders::values($matter->fresh());
 
         // Assistants of either kind are not main experts.
         $this->assertSame('Reda, Hany, Omar', $values['matter.main_experts']);
@@ -197,16 +199,16 @@ class BulkMailPlaceholdersTest extends TestCase
         // Paragraphs between the tags repeat, each expert with their own expertise (none: empty).
         $this->assertSame(
             '<p>1. Reda — Marine Surveying</p><p>2. Hany — Forensic Accounting</p><p>3. Omar — </p>',
-            BulkMailPlaceholders::apply('<p>{{each matter.main_experts}}</p><p>{{item.number}}. {{item.name}} — {{item.expertise}}</p><p>{{/each}}</p>', $values),
+            PlaceholderRenderer::apply('<p>{{each matter.main_experts}}</p><p>{{item.number}}. {{item.name}} — {{item.expertise}}</p><p>{{/each}}</p>', $values),
         );
 
         // A table row too; {{each matter.experts}} has it as well. A field a list doesn't have is left as typed.
         $this->assertSame(
             '<table><tr><td>Reda</td><td>Marine Surveying</td></tr><tr><td>Hany</td><td>Forensic Accounting</td></tr><tr><td>Omar</td><td></td></tr></table>',
-            BulkMailPlaceholders::apply('<table><tr><td>{{each matter.main_experts}}{{item.name}}</td><td>{{item.expertise}}{{/each}}</td></tr></table>', $values),
+            PlaceholderRenderer::apply('<table><tr><td>{{each matter.main_experts}}{{item.name}}</td><td>{{item.expertise}}{{/each}}</td></tr></table>', $values),
         );
-        $this->assertStringContainsString('Mona: Forensic Accounting', BulkMailPlaceholders::apply('{{each matter.experts}}{{item.name}}: {{item.expertise}};{{/each}}', $values));
-        $this->assertSame('[{{item.expertise}}]', BulkMailPlaceholders::apply('{{each matter.plaintiffs}}x{{/each}}[{{item.expertise}}]', $values));
+        $this->assertStringContainsString('Mona: Forensic Accounting', PlaceholderRenderer::apply('{{each matter.experts}}{{item.name}}: {{item.expertise}};{{/each}}', $values));
+        $this->assertSame('[{{item.expertise}}]', PlaceholderRenderer::apply('{{each matter.plaintiffs}}x{{/each}}[{{item.expertise}}]', $values));
     }
 
     public function test_every_detail_of_an_expert_is_an_item_of_the_loop(): void
@@ -221,15 +223,15 @@ class BulkMailPlaceholdersTest extends TestCase
         MatterParty::create(['matter_id' => $matter->id, 'party_id' => $party->id, 'role' => 'expert', 'type' => 'certified']);
         DB::table('expert_registrations')->insert(['party_id' => $party->id, 'court_id' => $court->id, 'number' => 'EX-77', 'created_at' => now(), 'updated_at' => now()]);
 
-        $values = BulkMailPlaceholders::forMatter($matter->fresh());
-        $template = '{{each matter.main_experts}}'.collect(array_keys(BulkMailPlaceholders::expertItemCatalog()))->map(fn (string $field) => '{{item.'.$field.'}}')->implode('|').'{{/each}}';
+        $values = MatterPlaceholders::values($matter->fresh());
+        $template = '{{each matter.main_experts}}'.collect(array_keys(ExpertPlaceholders::itemCatalog()))->map(fn (string $field) => '{{item.'.$field.'}}')->implode('|').'{{/each}}';
 
         $this->assertSame(
             'رضا محمد|Reda Mohamed|Dr.|Certified Expert|Marine Surveying|EX-77|0500000002|reda@example.com|Dubai',
-            BulkMailPlaceholders::apply($template, $values),
+            PlaceholderRenderer::apply($template, $values),
         );
         // The same details in {{each matter.experts}}.
-        $this->assertSame('EX-77 reda@example.com', BulkMailPlaceholders::apply('{{each matter.experts}}{{item.registration}} {{item.email}}{{/each}}', $values));
+        $this->assertSame('EX-77 reda@example.com', PlaceholderRenderer::apply('{{each matter.experts}}{{item.registration}} {{item.email}}{{/each}}', $values));
     }
 
     public function test_an_experts_expertise_is_filled_in_a_campaign_body(): void
@@ -251,7 +253,7 @@ class BulkMailPlaceholdersTest extends TestCase
             MatterParty::create(['matter_id' => $matter->id, 'role' => 'expert', 'type' => 'assistant', 'party_id' => $party->id]);
         }
 
-        $values = BulkMailPlaceholders::forMatter($matter->fresh());
+        $values = MatterPlaceholders::values($matter->fresh());
 
         $this->assertSame('عمرو محمد عبد الله, Nahla', $values['matter.assistants']);
         $this->assertSame('2', $values['matter.assistants.count']);
@@ -274,7 +276,7 @@ class BulkMailPlaceholdersTest extends TestCase
             'role' => 'representative', 'type' => 'lawyer', 'parent_id' => $plaintiff->id,
         ]);
 
-        $values = BulkMailPlaceholders::forMatter($matter);
+        $values = MatterPlaceholders::values($matter);
 
         $this->assertSame('Old Plaintiff', $values['matter.plaintiffs']);
         $this->assertSame('Old Plaintiff', $values['matter.parties']);

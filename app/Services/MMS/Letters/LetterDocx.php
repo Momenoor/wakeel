@@ -4,7 +4,7 @@ namespace App\Services\MMS\Letters;
 
 use App\Models\Letterhead;
 use App\Models\Setting;
-use App\Services\MMS\BulkMailPlaceholders;
+use App\Services\Placeholders\PlaceholderRenderer;
 use App\Support\Branding;
 use App\Support\RichHtml;
 use PhpOffice\PhpWord\Element\AbstractContainer;
@@ -289,7 +289,7 @@ class LetterDocx
         return match ($element['type'] ?? 'text') {
             'reference' => ($arabic ? 'المرجع: ' : 'Ref: ').$values['reference'],
             'date' => ($arabic ? 'التاريخ: ' : 'Date: ').$values['date'],
-            default => BulkMailPlaceholders::apply(
+            default => PlaceholderRenderer::apply(
                 preg_replace('/\{\{\s*'.preg_quote(LetterComposer::SIGNATURES, '/').'\s*\}\}/u', implode('          ', $this->composer->signatureNames()), (string) ($element['content'] ?? '')) ?? '',
                 array_map('strip_tags', $values),
             ),
@@ -442,7 +442,7 @@ class LetterDocx
     }
 
     /**
-     * A text box's text cut at its loops (see BulkMailPlaceholders::eachParts()),
+     * A text box's text cut at its loops (see PlaceholderRenderer::eachParts()),
      * placeholders filled: the text between them, and each loop's items.
      *
      * @param  array<string, mixed>  $element
@@ -455,9 +455,9 @@ class LetterDocx
 
         return array_map(
             fn (string|array $part): string|array => is_array($part)
-                ? array_map(fn (string $item): string => BulkMailPlaceholders::apply($item, $values), $part)
-                : BulkMailPlaceholders::apply($part, $values),
-            BulkMailPlaceholders::eachParts($content, $values),
+                ? array_map(fn (string $item): string => PlaceholderRenderer::apply($item, $values), $part)
+                : PlaceholderRenderer::apply($part, $values),
+            PlaceholderRenderer::eachParts($content, $values),
         );
     }
 

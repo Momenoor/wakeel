@@ -9,11 +9,11 @@ use App\Models\MatterMinutes;
 use App\Models\MinutesDelivery;
 use App\Models\Party;
 use App\Models\WhatsAppTemplate;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\MatterProgressRecorder;
 use App\Services\MMS\SenderMailer;
 use App\Services\MMS\SentEmailArchive;
 use App\Services\MMS\SentFolder;
+use App\Services\Placeholders\PlaceholderRenderer;
 use App\Services\WhatsAppCloud;
 use App\Services\WhatsAppService;
 use App\Support\Addresses;
@@ -375,7 +375,7 @@ class MinutesSender
     private static function letterEmail(?string $subject, ?string $body, array $greeting, bool $arabic, array $files, ?array $sender = null, ?array $shared = null): LetterEmail
     {
         return new LetterEmail(
-            BulkMailPlaceholders::apply((string) ($subject ?: self::defaultSubject($arabic)), array_map(fn ($value) => str_replace(self::LINE, $arabic ? '، ' : '; ', strip_tags((string) $value)), $greeting)),
+            PlaceholderRenderer::apply((string) ($subject ?: self::defaultSubject($arabic)), array_map(fn ($value) => str_replace(self::LINE, $arabic ? '، ' : '; ', strip_tags((string) $value)), $greeting)),
             // The mailbox's signature at its end, as every email sent from a mailbox — the link to the files sent by
             // link where the email puts it, else in a note before the signature.
             SenderMailer::withSignature(str_replace(self::LINE, '<br>', SharedAttachments::withNote(SharedAttachments::fill((string) ($body ?: self::defaultBody($arabic)), $greeting, $shared, $arabic), $shared, $arabic)), $sender),

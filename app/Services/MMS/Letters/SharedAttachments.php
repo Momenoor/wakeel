@@ -4,10 +4,10 @@ namespace App\Services\MMS\Letters;
 
 use App\Models\Matter;
 use App\Models\Setting;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\MatterOneDriveExplorer;
 use App\Services\MMS\MatterOneDriveFolders;
 use App\Services\MMS\OneDriveClient;
+use App\Services\Placeholders\PlaceholderRenderer;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
@@ -242,8 +242,8 @@ final class SharedAttachments
      */
     public static function fill(string $html, array $values, ?array $shared, bool $arabic): string
     {
-        return BulkMailPlaceholders::apply(
-            BulkMailPlaceholders::apply($html, array_diff_key($values, self::values(null, $arabic)), escape: true),
+        return PlaceholderRenderer::apply(
+            PlaceholderRenderer::apply($html, array_diff_key($values, self::values(null, $arabic)), escape: true),
             self::values($shared, $arabic),
         );
     }

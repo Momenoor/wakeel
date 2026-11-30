@@ -10,9 +10,9 @@ use App\Models\MatterLetter;
 use App\Models\Party;
 use App\Models\User;
 use App\Models\WhatsAppTemplate;
-use App\Services\MMS\BulkMailPlaceholders;
 use App\Services\MMS\MatterPeople;
 use App\Services\Notifications\Notifier;
+use App\Services\Placeholders\PlaceholderRenderer;
 use App\Services\WhatsAppCloud;
 use App\Services\WhatsAppService;
 use App\Support\CompanyContact;
@@ -130,7 +130,7 @@ class LetterSendRequests
 
         $values = [...$values, 'reference' => (string) $letter->reference, 'subject' => (string) $letter->subject];
 
-        return trim((string) preg_replace('/[ \t]+/u', ' ', strip_tags(BulkMailPlaceholders::apply($text, $values))));
+        return trim((string) preg_replace('/[ \t]+/u', ' ', strip_tags(PlaceholderRenderer::apply($text, $values))));
     }
 
     /**
