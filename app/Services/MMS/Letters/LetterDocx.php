@@ -379,7 +379,8 @@ class LetterDocx
         // the box's width.
         if (! $wraps) {
             $lines = array_map(fn (string $line): string => str_replace(' ', "\u{00A0}", $line), $lines);
-            $element['width'] = round(max(5, ...array_map($lineWidth, $lines)) + 2, 1);
+            // Justified, it keeps its width: it fills it.
+            $element['width'] = Letterhead::hasWidth($element) ? $element['width'] ?? 60 : round(max(5, ...array_map($lineWidth, $lines)) + 2, 1);
         }
         $rows = $wraps
             ? array_sum(array_map(fn (string $line): int => max(1, (int) ceil($lineWidth($line) / max(1, (float) ($element['width'] ?? 60)))), $lines))
@@ -408,13 +409,76 @@ class LetterDocx
             'innerMarginRight' => 0,
         ]);
 
+        $paragraph = ['alignment' => $this->alignment($element['align'] ?? null, $rtl), 'bidi' => $rtl, 'spaceBefore' => 0, 'spaceAfter' => 0];
+
+        // Justified: each loop's items spread across the box, as in the PDF.
+        if (($element['type'] ?? 'text') === 'text' && Letterhead::align($element) === 'justify') {
+            $parts = $this->textParts($element);
+            foreach ($parts as $i => $part) {
+                if (is_array($part)) {
+                    $this->spread($box, $part, $element, $rtl);
+
+                    continue;
+                }
+
+                // The line break next to a loop is the loop's own line.
+                $part = is_array($parts[$i - 1] ?? null) ? (preg_replace('/^\R/u', '', $part) ?? $part) : $part;
+                $part = is_array($parts[$i + 1] ?? null) ? (preg_replace('/\R$/u', '', $part) ?? $part) : $part;
+                if ($part === '' && count($parts) > 1) {
+                    continue;
+                }
+
+                foreach (preg_split('/\R/u', $part) ?: [''] as $line) {
+                    $this->mixedLine($box, $wraps ? $line : str_replace(' ', "\u{00A0}", $line), $this->font($element), $paragraph);
+                }
+            }
+
+            return;
+        }
+
         foreach ($lines as $line) {
-            $this->mixedLine($box, $line, $this->font($element), [
-                'alignment' => $this->alignment($element['align'] ?? null, $rtl),
-                'bidi' => $rtl,
-                'spaceBefore' => 0,
-                'spaceAfter' => 0,
-            ]);
+            $this->mixedLine($box, $line, $this->font($element), $paragraph);
+        }
+    }
+
+    /**
+     * A text box's text cut at its loops (see BulkMailPlaceholders::eachParts()),
+     * placeholders filled: the text between them, and each loop's items.
+     *
+     * @param  array<string, mixed>  $element
+     * @return list<string|list<string>>
+     */
+    private function textParts(array $element): array
+    {
+        $values = array_map('strip_tags', $this->composer->values());
+        $content = preg_replace('/\{\{\s*'.preg_quote(LetterComposer::SIGNATURES, '/').'\s*\}\}/u', implode('          ', $this->composer->signatureNames()), (string) ($element['content'] ?? '')) ?? '';
+
+        return array_map(
+            fn (string|array $part): string|array => is_array($part)
+                ? array_map(fn (string $item): string => BulkMailPlaceholders::apply($item, $values), $part)
+                : BulkMailPlaceholders::apply($part, $values),
+            BulkMailPlaceholders::eachParts($content, $values),
+        );
+    }
+
+    /**
+     * A loop's items across the box: a one-row table, a column each of the
+     * same width, each item centred in its own.
+     *
+     * @param  list<string>  $items
+     * @param  array<string, mixed>  $element
+     */
+    private function spread(TextBox $box, array $items, array $element, bool $rtl): void
+    {
+        if ($items === []) {
+            return;
+        }
+
+        $column = (int) round(Converter::cmToTwip((float) ($element['width'] ?? 60) / 10 / count($items)));
+        $table = $box->addTable(['borderSize' => 0, 'cellMargin' => 0, 'bidiVisual' => $rtl]);
+        $row = $table->addRow();
+        foreach ($items as $item) {
+            $this->mixedLine($row->addCell($column), $item, $this->font($element), ['alignment' => 'center', 'bidi' => $rtl, 'spaceBefore' => 0, 'spaceAfter' => 0]);
         }
     }
 

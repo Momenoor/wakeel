@@ -344,6 +344,39 @@ class BulkMailPlaceholders
     }
 
     /**
+     * Text cut at its {{each …}} … {{/each}} parts: the text between them as
+     * typed (placeholders not filled yet), and for each loop its items, one
+     * string each, filled ({{item.name}} and the rest; other placeholders as
+     * typed). A loop over a list not known here stays in the text. For a
+     * justified letterhead text box, which spreads a loop's items across it.
+     *
+     * @param  array<string, string>  $values
+     * @return list<string|list<string>>
+     */
+    public static function eachParts(string $text, array $values): array
+    {
+        preg_match_all('/\{\{\s*each\s+([^{}]+?)\s*\}\}(.*?)\{\{\s*\/each\s*\}\}/isu', $text, $loops, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+
+        $parts = [];
+        $offset = 0;
+        foreach ($loops as $loop) {
+            $mark = "\u{1E}";
+            $typed = '{{each '.$loop[1][0].'}}'.$loop[2][0].$mark.'{{/each}}';
+            $items = self::each($typed, $values);
+            if ($items === $typed) {
+                continue;
+            }
+
+            $parts[] = substr($text, $offset, $loop[0][1] - $offset);
+            $parts[] = array_values(array_filter(array_map('trim', explode($mark, $items)), fn (string $item) => $item !== ''));
+            $offset = $loop[0][1] + strlen($loop[0][0]);
+        }
+        $parts[] = substr($text, $offset);
+
+        return $parts;
+    }
+
+    /**
      * Repeats a part once per item, written
      * {{each matter.plaintiffs}} … {{item.number}} {{item.name}} … {{/each}}
      * ({{item.count}} is how many there are; an expert's {{item.expertise}} in

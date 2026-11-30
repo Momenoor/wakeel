@@ -106,7 +106,7 @@ class DesignLetterhead extends Page
 
         [$pageWidth, $pageHeight] = $this->pageSize();
         [$vertical, $horizontal] = Letterhead::anchor($this->elements[$index]);
-        $width = Letterhead::wraps($this->elements[$index]) || $width === null ? (float) ($this->elements[$index]['width'] ?? 60) : $width;
+        $width = Letterhead::hasWidth($this->elements[$index]) || $width === null ? (float) ($this->elements[$index]['width'] ?? 60) : $width;
 
         $this->place($index,
             $horizontal === 'right' ? $pageWidth - $left - $width : $left,
@@ -143,7 +143,7 @@ class DesignLetterhead extends Page
         }
 
         [$pageWidth, $pageHeight] = $this->pageSize();
-        $width = Letterhead::wraps($this->elements[$index]) ? null : $width;
+        $width = Letterhead::hasWidth($this->elements[$index]) ? null : $width;
         [$left, $top] = Letterhead::topLeft($this->elements[$index], $pageWidth, $pageHeight, $height, $width);
 
         $this->elements[$index]['anchor'] = $anchor;

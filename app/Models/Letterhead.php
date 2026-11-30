@@ -69,6 +69,18 @@ class Letterhead extends Model
     }
 
     /**
+     * Whether an element is drawn at its width: all but a text box not
+     * wrapped — unless justified, which fills the width (a loop's items
+     * spread across it).
+     *
+     * @param  array<string, mixed>  $element
+     */
+    public static function hasWidth(array $element): bool
+    {
+        return self::wraps($element) || self::align($element) === 'justify';
+    }
+
+    /**
      * An element's corner: its x is from the left or the right edge of the
      * page, its y from the top or the bottom.
      *

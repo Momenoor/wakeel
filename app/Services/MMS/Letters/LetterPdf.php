@@ -458,7 +458,7 @@ class LetterPdf
             (float) ($element['x'] ?? 0),
             $vertical,
             (float) ($element['y'] ?? 0),
-            Letterhead::wraps($element) ? 'width: '.(float) ($element['width'] ?? 60).'mm; ' : '',
+            Letterhead::hasWidth($element) ? 'width: '.(float) ($element['width'] ?? 60).'mm; ' : '',
             (float) ($element['font_size'] ?? 11),
             e($element['color'] ?? '#111827'),
             Letterhead::align($element, $rtl ? 'right' : 'left'),
@@ -477,6 +477,63 @@ class LetterPdf
         $content = $this->content($element, $this->composer->letterhead ?? Letterhead::fallback());
 
         return $content === '' ? '' : '<div dir="'.$this->direction($element, $rtl).'" style="font-size: '.(float) ($element['font_size'] ?? 11).'pt; color: '.e($element['color'] ?? '#111827').'; text-align: '.Letterhead::align($element, $rtl ? 'right' : 'left').';">'.$content.'</div>';
+    }
+
+    /**
+     * A text box's text (between signatures): placeholders filled, its lines
+     * as typed. Not wrapped: its spaces don't break, so a line breaks only
+     * where one was typed. Justified: each loop's items ({{each …}} …
+     * {{/each}}) spread across the box, side by side in equal columns.
+     *
+     * @param  array<string, mixed>  $element
+     * @param  array<string, string>  $values
+     */
+    private function textHtml(string $text, array $element, array $values): string
+    {
+        $values = array_map('strip_tags', $values);
+        $line = fn (string $text): string => nl2br(self::keepWhole(BulkMailPlaceholders::apply($text, $values), ! Letterhead::wraps($element)));
+
+        if (Letterhead::align($element) !== 'justify') {
+            return $line(e($text));
+        }
+
+        $parts = BulkMailPlaceholders::eachParts(e($text), $values);
+
+        return collect($parts)->map(function (string|array $part, int $i) use ($parts, $line, $values, $element): string {
+            if (is_array($part)) {
+                return $this->spread(array_map(fn (string $item) => BulkMailPlaceholders::apply($item, $values), $part), $element);
+            }
+
+            // The line break next to a loop is the loop's own line.
+            $part = is_array($parts[$i - 1] ?? null) ? (preg_replace('/^\R/u', '', $part) ?? $part) : $part;
+            $part = is_array($parts[$i + 1] ?? null) ? (preg_replace('/\R$/u', '', $part) ?? $part) : $part;
+
+            return $line($part);
+        })->implode('');
+    }
+
+    /**
+     * A loop's items across the whole width of a justified text box: a
+     * column each, the same width, each item centred in its own — the gaps
+     * between them even, whatever their number.
+     *
+     * @param  list<string>  $items
+     * @param  array<string, mixed>  $element
+     */
+    private function spread(array $items, array $element): string
+    {
+        if ($items === []) {
+            return '';
+        }
+
+        // On each cell: a table in the PDF doesn't take the size or colour around it.
+        $style = 'width: '.round(100 / count($items), 3).'%; border: 0; padding: 0; text-align: center; vertical-align: top;'
+            .' font-size: '.(float) ($element['font_size'] ?? 11).'pt; color: '.e($element['color'] ?? '#111827').';';
+
+        // autosize: the PDF would otherwise shrink the text to fit the row.
+        return '<table class="spread" autosize="1" style="width: 100%; border-collapse: collapse;"><tr>'
+            .collect($items)->map(fn (string $item) => '<td style="'.$style.'">'.$item.'</td>')->implode('')
+            .'</tr></table>';
     }
 
     /**
@@ -514,8 +571,7 @@ class LetterPdf
             'image' => ($image = $letterhead->file($element['content'] ?? null)) ? '<img src="'.e($image).'" style="width: 100%;" />' : '',
             'line' => '<div style="border-top: '.max(0.2, (float) ($element['font_size'] ?? 1) / 10).'mm solid '.e($element['color'] ?? '#111827').';"></div>',
             default => collect(preg_split('/\{\{\s*'.preg_quote(LetterComposer::SIGNATURES, '/').'\s*\}\}/u', (string) ($element['content'] ?? '')) ?: [])
-                // Not wrapped: its spaces don't break, so a line breaks only where one was typed.
-                ->map(fn (string $text) => nl2br(self::keepWhole(BulkMailPlaceholders::apply(e($text), array_map('strip_tags', $values)), ! Letterhead::wraps($element))))
+                ->map(fn (string $text) => $this->textHtml($text, $element, $values))
                 // The signatures at this element's own size.
                 ->implode($this->composer->signaturesHtml((float) ($element['font_size'] ?? 11))),
         };

@@ -86,13 +86,13 @@
                 @foreach ($elements as $index => $element)
                     @continue(in_array($element['page'] ?? 'first', ['rest', \App\Models\Letterhead::AFTER_TEXT], true))
                     @php([$vertical, $horizontal] = \App\Models\Letterhead::anchor($element))
-                    {{-- A text box not wrapped: no width, each line whole — as wide as its longest. --}}
+                    {{-- A text box not wrapped: each line whole; no width — as wide as its longest — unless justified. --}}
                     @php($wraps = \App\Models\Letterhead::wraps($element))
                     <div
                         wire:key="element-{{ $index }}-{{ $element['type'] }}"
                         data-element="{{ $index }}"
                         x-on:pointerdown.prevent="start($event, {{ $index }})"
-                        style="position: absolute; cursor: move; {{ $horizontal }}: {{ $num($element['x'] ?? 0) / $pageWidth * 100 }}%; {{ $vertical }}: {{ $num($element['y'] ?? 0) / $pageHeight * 100 }}%; {{ $wraps ? 'width: '.($num($element['width'] ?? 60, 60) / $pageWidth * 100).'%;' : 'width: max-content;' }} font-size: {{ $num($element['font_size'] ?? 11, 11) * 0.168 }}cqw; color: {{ e($element['color'] ?? '#111827') }}; text-align: {{ \App\Models\Letterhead::align($element) }}; font-weight: {{ ! empty($element['bold']) ? 700 : 400 }}; outline: {{ $selected === $index ? '2px solid #2563eb' : '1px dashed rgba(107,114,128,.6)' }}; background: {{ $selected === $index ? 'rgba(37,99,235,.08)' : 'transparent' }}; line-height: 1.3; min-height: 1em;"
+                        style="position: absolute; cursor: move; {{ $horizontal }}: {{ $num($element['x'] ?? 0) / $pageWidth * 100 }}%; {{ $vertical }}: {{ $num($element['y'] ?? 0) / $pageHeight * 100 }}%; {{ \App\Models\Letterhead::hasWidth($element) ? 'width: '.($num($element['width'] ?? 60, 60) / $pageWidth * 100).'%;' : 'width: max-content;' }} font-size: {{ $num($element['font_size'] ?? 11, 11) * 0.168 }}cqw; color: {{ e($element['color'] ?? '#111827') }}; text-align: {{ \App\Models\Letterhead::align($element) }}; font-weight: {{ ! empty($element['bold']) ? 700 : 400 }}; outline: {{ $selected === $index ? '2px solid #2563eb' : '1px dashed rgba(107,114,128,.6)' }}; background: {{ $selected === $index ? 'rgba(37,99,235,.08)' : 'transparent' }}; line-height: 1.3; min-height: 1em;"
                         dir="{{ in_array($element['type'], ['reference', 'date', 'text']) ? 'rtl' : 'ltr' }}"
                     >
                         @if ($element['type'] === 'line')
@@ -168,7 +168,7 @@
                         </label>
 
                         {{-- A text box not wrapped is as wide as its text: no width to set. --}}
-                        @foreach (array_filter(['x' => $horizontal === 'right' ? __('From right (mm)') : __('From left (mm)'), 'y' => $vertical === 'bottom' ? __('From bottom (mm)') : __('From top (mm)'), 'width' => \App\Models\Letterhead::wraps($selectedElement) ? __('Width (mm)') : null, 'font_size' => $selectedElement['type'] === 'line' ? __('Thickness') : __('Font size (pt)')]) as $field => $label)
+                        @foreach (array_filter(['x' => $horizontal === 'right' ? __('From right (mm)') : __('From left (mm)'), 'y' => $vertical === 'bottom' ? __('From bottom (mm)') : __('From top (mm)'), 'width' => \App\Models\Letterhead::hasWidth($selectedElement) ? __('Width (mm)') : null, 'font_size' => $selectedElement['type'] === 'line' ? __('Thickness') : __('Font size (pt)')]) as $field => $label)
                             <x-design.number-field :label="$label" :model="'elements.'.$selected.'.'.$field" />
                         @endforeach
 
