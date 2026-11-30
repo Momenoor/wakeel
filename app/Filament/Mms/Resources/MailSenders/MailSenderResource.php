@@ -239,17 +239,17 @@ class MailSenderResource extends Resource
                     ->badge()
                     ->state(fn (MailSender $record): string => $record->user ? __('Personal — :name', ['name' => $record->user->display_name ?: $record->user->name]) : __('Shared'))
                     ->color(fn (MailSender $record): string => $record->user ? 'warning' : 'success'),
-                TextColumn::make('driver')->visibleFrom('md')
+                TextColumn::make('driver')->toggledHiddenOnPhone()
                     ->label(__('Hosted on'))
                     ->badge()
                     ->formatStateUsing(fn (string $state) => $state === MailSender::MICROSOFT ? 'Microsoft 365' : 'SMTP')
                     ->color(fn (string $state) => $state === MailSender::MICROSOFT ? 'info' : 'gray'),
-                TextColumn::make('key')->visibleFrom('md')->label(__('Code')),
+                TextColumn::make('key')->toggledHiddenOnPhone()->label(__('Code')),
                 IconColumn::make('is_active')->label(__('Active'))->boolean(),
-                IconColumn::make('keep_all_inbox')->visibleFrom('md')->label(__('Keeps every email'))->boolean(),
-                IconColumn::make('files_forwards')->visibleFrom('md')->label(__('Filing mailbox'))->boolean(),
+                IconColumn::make('keep_all_inbox')->toggledHiddenOnPhone()->label(__('Keeps every email'))->boolean(),
+                IconColumn::make('files_forwards')->toggledHiddenOnPhone()->label(__('Filing mailbox'))->boolean(),
                 // Whether the automatic rounds reach it: a mailbox never read is a mailbox whose emails are never filed.
-                TextColumn::make('last_read')->visibleFrom('md')
+                TextColumn::make('last_read')->toggledHiddenOnPhone()
                     ->label(__('Last read'))
                     ->state(fn (MailSender $record): string => MatterReplyCollector::lastReadLabel($record))
                     ->color(fn (MailSender $record): ?string => MatterReplyCollector::lastReadLabel($record) === __('Never read') ? 'warning' : null),

@@ -121,21 +121,20 @@ class EmailsRelationManager extends RelationManager
                     // The date and the time each on one line, not broken.
                     ->extraCellAttributes(['style' => 'white-space: nowrap'])
                     ->sortable(),
-                TextColumn::make('direction')->visibleFrom('md')
+                TextColumn::make('direction')->toggledHiddenOnPhone()
                     ->label(__('Direction'))
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => $state === MatterEmail::SENT ? __('Sent') : __('Received'))
                     ->color(fn (string $state): string => $state === MatterEmail::SENT ? 'info' : 'success'),
                 // What became of it, sent or received, from Microsoft 365's message trace (MessageTrace): the worst of its
                 // addresses, each one's in the tooltip. Shown only while that is on.
-                TextColumn::make('delivery_status')->visibleFrom('md')
+                TextColumn::make('delivery_status')->toggledHiddenOnPhone()
                     ->label(__('Delivery'))
                     ->badge()
                     ->tooltip(fn (MatterEmail $record): ?string => self::deliveryTooltip($record))
                     ->placeholder(__('Not yet known'))
-                    ->visible(fn (): bool => MessageTrace::enabled())
-                    ->toggleable(),
-                TextColumn::make('party')->visibleFrom('md')
+                    ->visible(fn (): bool => MessageTrace::enabled()),
+                TextColumn::make('party')->toggledHiddenOnPhone()
                     ->label(__('From / To'))
                     ->state(fn (MatterEmail $record): string => $record->direction === MatterEmail::SENT
                         ? implode('، ', (array) $record->to)
@@ -160,8 +159,7 @@ class EmailsRelationManager extends RelationManager
                     ->expandableLimitedList()
                     ->placeholder(__('No one yet'))
                     ->wrap()
-                    ->visibleFrom('lg')
-                    ->toggleable(),
+                    ->toggledHiddenOnPhone(),
                 // What of an email that came in is in the matter's OneDrive: under one heading, each by a short name.
                 ColumnGroup::make(__('OneDrive'), [
                     TextColumn::make('pdf_saved')
@@ -169,14 +167,14 @@ class EmailsRelationManager extends RelationManager
                         ->badge()
                         ->state(fn (MatterEmail $record): ?string => $record->oneDriveLabel('pdf'))
                         ->color(fn (?string $state): string => self::color($state))
-                        ->visibleFrom('xl'),
+                        ->toggledHiddenOnPhone(),
                     TextColumn::make('eml_saved')
                         ->label(__('EML'))
                         ->tooltip(__('The original email, saved in the matter\'s OneDrive'))
                         ->badge()
                         ->state(fn (MatterEmail $record): ?string => $record->oneDriveLabel('eml'))
                         ->color(fn (?string $state): string => self::color($state))
-                        ->visibleFrom('xl'),
+                        ->toggledHiddenOnPhone(),
                     TextColumn::make('attachments_saved')
                         ->label(__('Attachments'))
                         ->badge()
@@ -190,10 +188,8 @@ class EmailsRelationManager extends RelationManager
                             $record->attachmentsState() === 'none' => __('Its documents came as links to download, not attached — see Details.'),
                             default => __('Besides its attachments, it has links to documents to download, never saved by themselves — see Details.'),
                         })
-                        ->visibleFrom('xl'),
-                ])->alignCenter()
-                    // Its heading only where its columns are (wide screens): not an empty "OneDrive" over nothing.
-                    ->visibleFrom('xl'),
+                        ->toggledHiddenOnPhone(),
+                ])->alignCenter(),
                 TextColumn::make('matched_by')
                     ->label(__('Matter known by'))
                     ->formatStateUsing(fn (?string $state): string => MatterEmail::matchedByLabel($state))

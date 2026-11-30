@@ -89,30 +89,29 @@ class PayslipsRelationManager extends RelationManager
                     ->label(__('Employee'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('basic_snapshot')->visibleFrom('md')
+                TextColumn::make('basic_snapshot')->toggledHiddenOnPhone()
                     ->label(__('Basic'))
                     ->aed(),
-                TextColumn::make('allowances_snapshot')->visibleFrom('md')
+                TextColumn::make('allowances_snapshot')->toggledHiddenOnPhone()
                     ->label(__('Allowances'))
                     ->aed(),
-                TextColumn::make('incentive_amount')->visibleFrom('md')
+                TextColumn::make('incentive_amount')->toggledHiddenOnPhone()
                     ->label(__('Incentive'))
                     ->aed(),
-                TextColumn::make('flight_ticket_amount')->visibleFrom('md')
+                TextColumn::make('flight_ticket_amount')->toggledHiddenOnPhone()
                     ->label(__('Flight Ticket'))
-                    ->aed()
-                    ->toggleable(),
+                    ->aed(),
                 TextColumn::make('gross')
                     ->label(__('Gross'))
                     ->aed()
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
-                TextColumn::make('unpaid_days')->visibleFrom('md')
+                TextColumn::make('unpaid_days')->toggledHiddenOnPhone()
                     ->label(__('Unpaid Days'))
                     ->numeric(decimalPlaces: 1),
-                TextColumn::make('unpaid_deduction')->visibleFrom('md')
+                TextColumn::make('unpaid_deduction')->toggledHiddenOnPhone()
                     ->label(__('Leave Deduction'))
                     ->aed(),
-                TextColumn::make('loan_deduction')->visibleFrom('md')
+                TextColumn::make('loan_deduction')->toggledHiddenOnPhone()
                     ->label(__('Loan'))
                     ->aed()
                     // One figure cannot explain two concurrent advances plus an
@@ -122,20 +121,18 @@ class PayslipsRelationManager extends RelationManager
                     ->tooltip(fn (Payslip $record): ?string => $record->installments_count > 1
                         ? __('Click for the breakdown')
                         : null),
-                TextColumn::make('manual_deduction')->visibleFrom('md')
+                TextColumn::make('manual_deduction')->toggledHiddenOnPhone()
                     ->label(__('Other Deduction'))
                     ->aed(),
                 // Incentive deductions the period's incentive did not cover.
-                TextColumn::make('incentive_deduction')->visibleFrom('md')
+                TextColumn::make('incentive_deduction')->toggledHiddenOnPhone()
                     ->label(__('Incentive deductions'))
-                    ->aed()
-                    ->toggleable(),
+                    ->aed(),
                 // What rounding the net pay up to the whole dirham added (runs made since it does).
-                TextColumn::make('rounding')->visibleFrom('md')
+                TextColumn::make('rounding')->toggledHiddenOnPhone()
                     ->label(__('Rounding'))
                     ->aed()
-                    ->summarize(Sum::make()->label(__('Total'))->aed())
-                    ->toggleable(),
+                    ->summarize(Sum::make()->label(__('Total'))->aed()),
                 TextColumn::make('net_pay')
                     ->label(__('Net Pay'))
                     ->aed()

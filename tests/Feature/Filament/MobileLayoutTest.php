@@ -67,17 +67,43 @@ class MobileLayoutTest extends TestCase
         $this->assertFalse($table->isStackedOnMobile());
     }
 
-    public function test_the_matters_table_keeps_its_main_columns_on_a_phone_and_the_rest_from_tablet_width(): void
+    /**
+     * On a phone the secondary columns start hidden — and stay in the column menu, to be turned on. Elsewhere
+     * they show, and can be turned off.
+     */
+    public function test_the_matters_secondary_columns_start_hidden_on_a_phone_and_can_be_turned_on(): void
     {
         Matter::factory()->create();
-        $table = Livewire::test(ListMatters::class)->instance()->getTable();
+
+        $table = Livewire::withHeaders(['User-Agent' => self::IPHONE])->test(ListMatters::class)->instance()->getTable();
 
         foreach (['reference', 'court.name', 'indexedParties', 'next_session_date'] as $main) {
-            $this->assertNull($table->getColumn($main)->getVisibleFrom(), "{$main} shows on a phone");
+            $this->assertFalse($table->getColumn($main)->isToggledHiddenByDefault(), "{$main} shows on a phone");
         }
 
         foreach (['level', 'indexedExperts', 'fees_summary'] as $secondary) {
-            $this->assertSame('md', $table->getColumn($secondary)->getVisibleFrom(), "{$secondary} waits for tablet width");
+            $column = $table->getColumn($secondary);
+            $this->assertTrue($column->isToggleable(), "{$secondary} is in the column menu");
+            $this->assertTrue($column->isToggledHiddenByDefault(), "{$secondary} starts hidden on a phone");
+            $this->assertNull($column->getVisibleFrom(), "{$secondary} is not cut off by width");
+        }
+
+        $table = Livewire::withHeaders(['User-Agent' => self::DESKTOP])->test(ListMatters::class)->instance()->getTable();
+
+        foreach (['level', 'indexedExperts', 'fees_summary'] as $secondary) {
+            $this->assertTrue($table->getColumn($secondary)->isToggleable());
+            $this->assertFalse($table->getColumn($secondary)->isToggledHiddenByDefault(), "{$secondary} shows on a desktop");
+        }
+    }
+
+    /** No column anywhere is cut off by screen width any more: each hidden on a phone can be turned on there. */
+    public function test_no_column_is_hidden_by_screen_width(): void
+    {
+        $files = glob(app_path('Filament/{,*/,*/*/,*/*/*/,*/*/*/*/,*/*/*/*/*/}*.php'), GLOB_BRACE);
+
+        $this->assertNotEmpty($files);
+        foreach ($files as $file) {
+            $this->assertStringNotContainsString('->visibleFrom(', file_get_contents($file), $file);
         }
     }
 
@@ -203,10 +229,8 @@ class MobileLayoutTest extends TestCase
         $this->assertSame(['style' => 'white-space: nowrap'], $table->getColumn('at')->getExtraCellAttributes());
         $this->assertStringNotContainsString('overflow-x-hidden', (string) ($table->getExtraAttributes()['class'] ?? ''));
 
-        // The OneDrive heading only where its columns show.
-        foreach ($table->getColumnGroups() as $group) {
-            $this->assertSame('xl', $group->getVisibleFrom());
-        }
+        // The OneDrive columns: hidden by default on a phone, in the column menu.
+        $this->assertTrue($table->getColumn('pdf_saved')->isToggleable());
     }
 
     public function test_a_matters_attachment_is_three_short_rows_on_a_phone(): void

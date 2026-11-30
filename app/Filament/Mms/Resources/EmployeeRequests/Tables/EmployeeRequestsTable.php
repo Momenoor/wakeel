@@ -33,7 +33,7 @@ class EmployeeRequestsTable
                     ->label(__('Request'))
                     ->badge(),
                 // What was asked: the money and its months, or the certificate and whom it is to.
-                TextColumn::make('details')->visibleFrom('md')
+                TextColumn::make('details')->toggledHiddenOnPhone()
                     ->label(__('Details'))
                     ->state(fn (EmployeeRequest $record): string => match (true) {
                         (bool) $record->type?->isRepaid() => __(':amount AED over :months months, from :month', ['amount' => number_format((float) $record->amount, 2), 'months' => $record->months, 'month' => $record->starts_on?->translatedFormat('F Y')]),
@@ -45,15 +45,14 @@ class EmployeeRequestsTable
                     ->label(__('Status'))
                     ->badge(),
                 // Money: whether the accountant paid it yet.
-                TextColumn::make('paid_on')->visibleFrom('md')
+                TextColumn::make('paid_on')->toggledHiddenOnPhone()
                     ->label(__('Paid on'))
                     ->date()
                     ->placeholder(fn (EmployeeRequest $record): ?string => $record->awaitsPayment() ? __('Not paid yet') : '—'),
-                TextColumn::make('approver.display_name')->visibleFrom('md')
+                TextColumn::make('approver.display_name')->toggledHiddenOnPhone()
                     ->label(__('Decided by'))
-                    ->placeholder('—')
-                    ->toggleable(),
-                TextColumn::make('created_at')->visibleFrom('md')
+                    ->placeholder('—'),
+                TextColumn::make('created_at')->toggledHiddenOnPhone()
                     ->label(__('Requested on'))
                     ->date()
                     ->sortable(),

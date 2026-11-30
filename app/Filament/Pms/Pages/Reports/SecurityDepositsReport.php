@@ -59,14 +59,14 @@ class SecurityDepositsReport extends PmsReport
                     ->state(fn (Lease $lease) => static::tenantOf($lease))
                     ->weight('bold')
                     ->wrap(),
-                TextColumn::make('units_label')->visibleFrom('md')
+                TextColumn::make('units_label')->toggledHiddenOnPhone()
                     ->label(__('Units'))
                     ->state(fn (Lease $lease) => static::unitsOf($lease))
                     ->wrap(),
                 TextColumn::make('status')
                     ->label(__('Lease status'))
                     ->badge(),
-                TextColumn::make('end_date')->visibleFrom('md')
+                TextColumn::make('end_date')->toggledHiddenOnPhone()
                     ->label(__('Lease end'))
                     ->date()
                     ->sortable()
@@ -77,7 +77,7 @@ class SecurityDepositsReport extends PmsReport
                     ->alignEnd()
                     ->sortable()
                     ->summarize(Sum::make()->label('')->aed()),
-                TextColumn::make('deposit_collected')->visibleFrom('md')
+                TextColumn::make('deposit_collected')->toggledHiddenOnPhone()
                     ->label(__('Collected'))
                     ->aed()
                     ->alignEnd()

@@ -31,15 +31,13 @@ class PartiesTable
                     ->description(fn (Party $record): ?string => $record->name_en)
                     ->searchable(['name', 'name_en']),
                 // A contact's title, and the entity it belongs to.
-                TextColumn::make('title')->visibleFrom('md')
+                TextColumn::make('title')->toggledHiddenOnPhone()
                     ->label(__('Position or department'))
                     ->wrap()
-                    ->searchable()
-                    ->toggleable(),
-                TextColumn::make('parent.name')->visibleFrom('md')
+                    ->searchable(),
+                TextColumn::make('parent.name')->toggledHiddenOnPhone()
                     ->label(__('Belongs to'))
-                    ->searchable()
-                    ->toggleable(),
+                    ->searchable(),
                 TextColumn::make('phone')
                     ->label(__('Phone'))
                     ->badge()
@@ -48,10 +46,10 @@ class PartiesTable
                     ->limitList(5)
                     ->expandableLimitedList()
                     ->searchable(),
-                TextColumn::make('fax')->visibleFrom('md')
+                TextColumn::make('fax')->toggledHiddenOnPhone()
                     ->label(__('Fax'))
                     ->searchable(),
-                TextColumn::make('email')->visibleFrom('md')
+                TextColumn::make('email')->toggledHiddenOnPhone()
                     ->label(__('Email address'))
                     ->badge()
                     ->listWithLineBreaks()
@@ -83,7 +81,7 @@ class PartiesTable
                             return $label;
                         })->toArray();
                     }),
-                IconColumn::make('black_list')->visibleFrom('md')
+                IconColumn::make('black_list')->toggledHiddenOnPhone()
                     ->label(__('Black List')),
                 TextColumn::make('created_at')
                     ->label(__('Created'))

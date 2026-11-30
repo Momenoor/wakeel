@@ -400,7 +400,7 @@ class MyIncentiveReport extends Page implements HasTable
                     ->weight('bold')
                     ->wrap(),
 
-                TextColumn::make('case_info')->visibleFrom('md')
+                TextColumn::make('case_info')->toggledHiddenOnPhone()
                     ->label(__('Court / Type'))
                     // getAttribute again: Matter::type() and ::court() carry no
                     // generic annotation either, so both read as a bare Model.
@@ -409,11 +409,10 @@ class MyIncentiveReport extends Page implements HasTable
                     ->placeholder('—')
                     ->wrap(),
 
-                TextColumn::make('incentiveLine.completion_days')->visibleFrom('md')
+                TextColumn::make('incentiveLine.completion_days')->toggledHiddenOnPhone()
                     ->label(__('Days'))
                     ->alignEnd()
-                    ->placeholder('—')
-                    ->toggleable(),
+                    ->placeholder('—'),
 
                 TextColumn::make('fee_amount')
                     ->label(__('Fee'))
@@ -421,13 +420,13 @@ class MyIncentiveReport extends Page implements HasTable
                     ->aed()
                     ->alignEnd(),
 
-                TextColumn::make('incentiveLine.effective_percentage')->visibleFrom('md')
+                TextColumn::make('incentiveLine.effective_percentage')->toggledHiddenOnPhone()
                     ->label(__('Rate %'))
                     ->suffix('%')
                     ->description(fn (IncentiveAssistantLine $record) => $this->describeRate($record))
                     ->alignEnd(),
 
-                TextColumn::make('incentiveLine.total_deduction_pct')->visibleFrom('md')
+                TextColumn::make('incentiveLine.total_deduction_pct')->toggledHiddenOnPhone()
                     ->label(__('Deductions'))
                     ->suffix('%')
                     ->color('danger')
@@ -437,14 +436,14 @@ class MyIncentiveReport extends Page implements HasTable
                         ->implode(' · ') ?: null)
                     ->alignEnd(),
 
-                TextColumn::make('share_amount')->visibleFrom('md')
+                TextColumn::make('share_amount')->toggledHiddenOnPhone()
                     ->label(__('Share'))
                     ->aed()
                     ->alignEnd()
                     ->sortable()
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
 
-                TextColumn::make('extra_amount')->visibleFrom('md')
+                TextColumn::make('extra_amount')->toggledHiddenOnPhone()
                     ->label(__('Extra'))
                     ->aed()
                     ->color('success')
@@ -453,7 +452,7 @@ class MyIncentiveReport extends Page implements HasTable
                         ->describeExtraReason((float) $record->extra_percentage))
                     ->alignEnd(),
 
-                TextColumn::make('minimum_penalty_amount')->visibleFrom('md')
+                TextColumn::make('minimum_penalty_amount')->toggledHiddenOnPhone()
                     ->label(__('Penalty'))
                     ->aed()
                     ->color('danger')
@@ -469,7 +468,7 @@ class MyIncentiveReport extends Page implements HasTable
                     ->sortable()
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
 
-                TextColumn::make('fixed_deduction')->visibleFrom('md')
+                TextColumn::make('fixed_deduction')->toggledHiddenOnPhone()
                     ->label(__('Fixed Deduction'))
                     ->getStateUsing(fn (IncentiveAssistantLine $record) => $this->fixedDeductionFor($record) ?: null)
                     ->aed()

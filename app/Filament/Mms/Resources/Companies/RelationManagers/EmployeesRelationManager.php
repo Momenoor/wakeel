@@ -66,17 +66,16 @@ class EmployeesRelationManager extends RelationManager
                     ->searchable()
                     ->sortable()
                     ->url(fn (EmployeeProfile $record): ?string => auth()->user()?->can('update', $record) ? EmployeeProfileResource::getUrl('edit', ['record' => $record]) : null),
-                TextColumn::make('employee_no')->visibleFrom('md')
+                TextColumn::make('employee_no')->toggledHiddenOnPhone()
                     ->label(__('Employee Number'))
                     ->searchable()
                     ->placeholder('—'),
                 TextColumn::make('designation')
                     ->label(__('Designation'))
                     ->placeholder('—'),
-                TextColumn::make('residency_visa_no')->visibleFrom('md')
+                TextColumn::make('residency_visa_no')->toggledHiddenOnPhone()
                     ->label(__('Visa No'))
-                    ->placeholder('—')
-                    ->toggleable(),
+                    ->placeholder('—'),
                 TextColumn::make('residency_expiry')
                     ->label(__('Residency Expiry'))
                     ->date()

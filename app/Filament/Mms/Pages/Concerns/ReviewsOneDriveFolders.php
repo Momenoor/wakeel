@@ -90,13 +90,13 @@ trait ReviewsOneDriveFolders
                         default => 'gray',
                     })
                     ->description(fn (Review $r): ?string => $r->status === Review::FAILED ? $r->error : null),
-                TextColumn::make('candidates')->visibleFrom('md')
+                TextColumn::make('candidates')->toggledHiddenOnPhone()
                     ->label(__('In OneDrive'))
                     ->state(fn (Review $r): HtmlString => new HtmlString(collect($r->candidates ?? [])
                         ->map(fn (array $f): string => '<div dir="auto"><a href="'.e($f['webUrl']).'" target="_blank" style="text-decoration: underline;">'.e($f['name']).'</a></div>')
                         ->implode('') ?: '—'))
                     ->html(),
-                TextColumn::make('standard_name')->visibleFrom('md')
+                TextColumn::make('standard_name')->toggledHiddenOnPhone()
                     ->label(__('Standard name'))
                     ->extraAttributes(['dir' => 'auto'])
                     ->wrap(),

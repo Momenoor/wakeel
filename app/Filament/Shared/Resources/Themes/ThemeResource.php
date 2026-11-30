@@ -240,13 +240,13 @@ class ThemeResource extends Resource
                 TextColumn::make('name')->label(__('Name'))->weight('bold')->searchable(),
                 ColorColumn::make('primary_swatch')->label(self::colorLabel('primary'))
                     ->state(fn (Theme $record): ?string => ThemeOptions::css($record->colors['primary'] ?? null)),
-                ColorColumn::make('gray_swatch')->visibleFrom('md')->label(self::colorLabel('gray'))
+                ColorColumn::make('gray_swatch')->toggledHiddenOnPhone()->label(self::colorLabel('gray'))
                     ->state(fn (Theme $record): ?string => ThemeOptions::css($record->colors['gray'] ?? null)),
-                TextColumn::make('navigation')->visibleFrom('md')->label(__('Navigation'))
+                TextColumn::make('navigation')->toggledHiddenOnPhone()->label(__('Navigation'))
                     ->state(fn (Theme $record): string => ThemeOptions::all()['navigation']['options'][$record->option('navigation')] ?? '')
                     ->badge()->color('gray'),
-                TextColumn::make('radius')->visibleFrom('md')->label(__('Corners'))->badge()->color('gray'),
-                IconColumn::make('office')->visibleFrom('md')
+                TextColumn::make('radius')->toggledHiddenOnPhone()->label(__('Corners'))->badge()->color('gray'),
+                IconColumn::make('office')->toggledHiddenOnPhone()
                     ->label(__('Office theme'))
                     ->state(fn (Theme $record): bool => self::isOffice($record))
                     ->boolean(),

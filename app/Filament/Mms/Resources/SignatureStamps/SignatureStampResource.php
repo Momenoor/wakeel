@@ -195,12 +195,12 @@ class SignatureStampResource extends Resource
                     ->searchable()
                     ->sortable()
                     ->weight('bold'),
-                TextColumn::make('kind')->visibleFrom('md')
+                TextColumn::make('kind')->toggledHiddenOnPhone()
                     ->label(__('Kind'))
                     ->badge()
                     ->formatStateUsing(fn (?SignatureStampKind $state): ?string => $state?->label())
                     ->color(fn (?SignatureStampKind $state): string => $state?->color() ?? 'gray'),
-                TextColumn::make('user.name')->visibleFrom('md')
+                TextColumn::make('user.name')->toggledHiddenOnPhone()
                     ->label(__('Owner'))
                     ->placeholder('—'),
                 IconColumn::make('is_shared')

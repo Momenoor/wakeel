@@ -25,6 +25,7 @@ use App\Support\Database\SQLiteGrammar;
 use App\Support\Dates;
 use App\Support\Integrations;
 use App\Support\InterfaceFont;
+use App\Support\MobileDevice;
 use App\Support\ModelLabels;
 use App\Support\ThemeManager;
 use Carbon\Carbon;
@@ -241,6 +242,12 @@ class AppServiceProvider extends ServiceProvider
             ->beforeLast('.')->afterLast('.')->kebab()->replace(['-', '_'], ' ')->ucfirst())));
         BaseFilter::configureUsing(fn (BaseFilter $filter) => $filter->label(fn (BaseFilter $filter): string => __((string) str($filter->getName())
             ->before('.')->kebab()->replace(['-', '_'], ' ')->ucfirst())));
+        // A table's secondary column (a level, a fee, a date …): hidden by default on a phone, where the table is
+        // narrow, shown elsewhere — and on either, in the table's column menu to be turned on or off.
+        Column::macro('toggledHiddenOnPhone', function (): Column {
+            /** @var Column $this */
+            return $this->toggleable(isToggledHiddenByDefault: fn (): bool => MobileDevice::is());
+        });
         Entry::configureUsing(fn (Entry $entry) => $entry->translateLabel());
         Field::configureUsing(fn (Field $field) => $field->translateLabel());
 

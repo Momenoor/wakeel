@@ -162,10 +162,10 @@ class RecipientsRelationManager extends RelationManager
                 TextColumn::make('status')
                     ->label(__('bulk_mail.fields.status'))
                     ->badge(),
-                TextColumn::make('sent_at')->visibleFrom('md')
+                TextColumn::make('sent_at')->toggledHiddenOnPhone()
                     ->label(__('bulk_mail.fields.sent_at'))
                     ->dateTime(),
-                TextColumn::make('failed_at')->visibleFrom('md')
+                TextColumn::make('failed_at')->toggledHiddenOnPhone()
                     ->label(__('bulk_mail.fields.failed_at'))
                     ->dateTime(),
                 // Their reply, collected from the inbox of the mailbox it went from.

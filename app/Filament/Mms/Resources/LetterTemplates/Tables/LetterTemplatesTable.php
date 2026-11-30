@@ -30,19 +30,19 @@ class LetterTemplatesTable
                 TextColumn::make('slug')
                     ->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('subject')->visibleFrom('md')
+                TextColumn::make('subject')->toggledHiddenOnPhone()
                     ->searchable()
                     ->limit(40),
-                TextColumn::make('locale')->visibleFrom('md')
+                TextColumn::make('locale')->toggledHiddenOnPhone()
                     ->searchable(),
                 IconColumn::make('is_active')
                     ->boolean(),
-                IconColumn::make('is_default')->visibleFrom('md')
+                IconColumn::make('is_default')->toggledHiddenOnPhone()
                     ->boolean(),
-                TextColumn::make('category')->visibleFrom('md')
+                TextColumn::make('category')->toggledHiddenOnPhone()
                     ->badge()
                     ->searchable(),
-                TextColumn::make('types.name')->visibleFrom('md')
+                TextColumn::make('types.name')->toggledHiddenOnPhone()
                     ->label(__('Matter types'))
                     ->badge()
                     // A type it is left out of says so: "All except: Civil".
@@ -52,11 +52,11 @@ class LetterTemplatesTable
                     ->listWithLineBreaks()
                     ->limitList(5)
                     ->expandableLimitedList(),
-                TextColumn::make('commissioning')->visibleFrom('md')
+                TextColumn::make('commissioning')->toggledHiddenOnPhone()
                     ->label(__('For matters'))
                     ->badge()
                     ->placeholder(__('Committee and individual')),
-                TextColumn::make('courts.name')->visibleFrom('md')
+                TextColumn::make('courts.name')->toggledHiddenOnPhone()
                     ->label(__('Courts'))
                     ->badge()
                     ->color('gray')
@@ -64,14 +64,13 @@ class LetterTemplatesTable
                     ->placeholder(__('All courts'))
                     ->limitList(5)
                     ->expandableLimitedList(),
-                TextColumn::make('entities.name')->visibleFrom('md')
+                TextColumn::make('entities.name')->toggledHiddenOnPhone()
                     ->label(__('External entities'))
                     ->badge()
                     ->color('warning')
                     ->placeholder('—')
                     ->limitList(5)
-                    ->expandableLimitedList()
-                    ->toggleable(),
+                    ->expandableLimitedList(),
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()

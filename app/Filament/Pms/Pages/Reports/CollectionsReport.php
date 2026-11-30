@@ -67,11 +67,11 @@ class CollectionsReport extends PmsReport
                     ->formatStateUsing(fn (string $state) => Carbon::createFromFormat('Y-m', $state)->translatedFormat('F Y'))
                     ->weight('bold')
                     ->sortable(),
-                TextColumn::make('installments_count')->visibleFrom('md')
+                TextColumn::make('installments_count')->toggledHiddenOnPhone()
                     ->label(__('Instalments'))
                     ->alignCenter()
                     ->summarize(Sum::make()->label('')),
-                TextColumn::make('due_amount')->visibleFrom('md')
+                TextColumn::make('due_amount')->toggledHiddenOnPhone()
                     ->label(__('Due'))
                     ->aed()
                     ->alignEnd()

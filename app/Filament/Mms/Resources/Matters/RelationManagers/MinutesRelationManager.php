@@ -104,11 +104,11 @@ class MinutesRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('number')->label(__('No.'))->formatStateUsing(fn ($state) => '('.$state.')')->weight('bold')->sortable(),
                 TextColumn::make('meeting_at')->label(__('Meeting'))->dateTime()->sortable(),
-                TextColumn::make('template.name')->visibleFrom('md')->label(__('Template'))->wrap(),
-                TextColumn::make('answered')->visibleFrom('md')
+                TextColumn::make('template.name')->toggledHiddenOnPhone()->label(__('Template'))->wrap(),
+                TextColumn::make('answered')->toggledHiddenOnPhone()
                     ->label(__('Answered'))
                     ->state(fn (MatterMinutes $record) => $record->progress()['answered'].' / '.$record->progress()['total']),
-                TextColumn::make('present')->visibleFrom('md')
+                TextColumn::make('present')->toggledHiddenOnPhone()
                     ->label(__('Attended'))
                     ->state(fn (MatterMinutes $record) => collect($record->attendees ?? [])->where('present', true)->count()),
                 TextColumn::make('status')
@@ -116,7 +116,7 @@ class MinutesRelationManager extends RelationManager
                     ->badge()
                     ->formatStateUsing(fn (string $state) => $state === MatterMinutes::FINAL ? __('Final') : __('Draft'))
                     ->color(fn (string $state) => $state === MatterMinutes::FINAL ? 'success' : 'warning'),
-                TextColumn::make('signed')->visibleFrom('md')
+                TextColumn::make('signed')->toggledHiddenOnPhone()
                     ->label(__('Signed'))
                     ->state(fn (MatterMinutes $record) => self::signedCount($record))
                     ->placeholder('—'),

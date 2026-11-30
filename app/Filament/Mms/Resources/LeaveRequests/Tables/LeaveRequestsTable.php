@@ -35,7 +35,7 @@ class LeaveRequestsTable
                     ->label(__('From'))
                     ->date()
                     ->sortable(),
-                TextColumn::make('end_date')->visibleFrom('md')
+                TextColumn::make('end_date')->toggledHiddenOnPhone()
                     ->label(__('To'))
                     ->date()
                     ->sortable(),
@@ -45,7 +45,7 @@ class LeaveRequestsTable
                 // A pending request has no breakdown yet — classifying it is the
                 // approver's job, done on the approval form. Until then this
                 // column says so rather than showing a misleading blank.
-                TextColumn::make('breakdown')->visibleFrom('md')
+                TextColumn::make('breakdown')->toggledHiddenOnPhone()
                     ->label(__('Breakdown'))
                     ->badge()
                     ->color('gray')
@@ -59,7 +59,7 @@ class LeaveRequestsTable
                     ->placeholder(fn (LeaveRequest $record): string => $record->isPending()
                         ? __('Set on approval')
                         : '—'),
-                TextColumn::make('unpaid')->visibleFrom('md')
+                TextColumn::make('unpaid')->toggledHiddenOnPhone()
                     ->label(__('Unpaid Days'))
                     ->badge()
                     ->color(fn (float $state): string => $state > 0 ? 'danger' : 'success')
@@ -68,7 +68,7 @@ class LeaveRequestsTable
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge(),
-                TextColumn::make('created_at')->visibleFrom('md')
+                TextColumn::make('created_at')->toggledHiddenOnPhone()
                     ->label(__('Submitted'))
                     ->dateTime()
                     ->since()

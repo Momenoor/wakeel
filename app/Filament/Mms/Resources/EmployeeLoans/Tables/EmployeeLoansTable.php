@@ -30,14 +30,14 @@ class EmployeeLoansTable
                     ->label(__('Employee'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('kind')->visibleFrom('md')
+                TextColumn::make('kind')->toggledHiddenOnPhone()
                     ->label(__('Type'))
                     ->badge(),
                 TextColumn::make('principal')
                     ->label(Currency::label(__('Amount (AED)')))
                     ->numeric(decimalPlaces: 2)
                     ->sortable(),
-                TextColumn::make('months')->visibleFrom('md')
+                TextColumn::make('months')->toggledHiddenOnPhone()
                     ->label(__('Months')),
                 TextColumn::make('outstanding')
                     ->label(Currency::label(__('Outstanding (AED)')))
@@ -47,7 +47,7 @@ class EmployeeLoansTable
                     ->state(fn (EmployeeLoan $record): float => (float) $record->installments
                         ->whereNull('payslip_id')->sum('amount'))
                     ->numeric(decimalPlaces: 2),
-                TextColumn::make('starts_on')->visibleFrom('md')
+                TextColumn::make('starts_on')->toggledHiddenOnPhone()
                     ->label(__('First Instalment'))
                     ->date()
                     ->sortable(),

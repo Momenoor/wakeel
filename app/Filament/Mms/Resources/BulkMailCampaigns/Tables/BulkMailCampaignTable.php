@@ -23,7 +23,7 @@ class BulkMailCampaignTable
                     ->label(__('bulk_mail.fields.name'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('from_sender_key')->visibleFrom('md')
+                TextColumn::make('from_sender_key')->toggledHiddenOnPhone()
                     ->label(__('bulk_mail.fields.from_sender'))
                     ->badge(),
                 TextColumn::make('status')
@@ -33,7 +33,7 @@ class BulkMailCampaignTable
                 TextColumn::make('stats')
                     ->label(__('bulk_mail.fields.progress'))
                     ->getStateUsing(fn ($record) => "{$record->sent_count} / {$record->total_recipients} (".__('bulk_mail.fields.failed').": {$record->failed_count})"),
-                TextColumn::make('scheduled_at')->visibleFrom('md')
+                TextColumn::make('scheduled_at')->toggledHiddenOnPhone()
                     ->label(__('bulk_mail.fields.scheduled_at'))
                     ->dateTime()
                     ->sortable(),

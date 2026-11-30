@@ -116,7 +116,7 @@ class MatterQualityReport extends Page implements HasTable
                     ->label(__('Difficulty'))
                     ->badge(),
 
-                TextColumn::make('review_count')->visibleFrom('md')
+                TextColumn::make('review_count')->toggledHiddenOnPhone()
                     ->label(__('Reviews'))
                     ->badge()
                     ->color(fn ($state) => match (true) {
@@ -127,7 +127,7 @@ class MatterQualityReport extends Page implements HasTable
                     ->sortable()
                     ->summarize(Sum::make()->label(__('Total'))),
 
-                IconColumn::make('has_substantive_changes')->visibleFrom('md')
+                IconColumn::make('has_substantive_changes')->toggledHiddenOnPhone()
                     ->label(__('Substantive Changes'))
                     ->boolean()
                     ->sortable(),
@@ -151,7 +151,7 @@ class MatterQualityReport extends Page implements HasTable
                     })
                     ->alignEnd(),
 
-                TextColumn::make('final_report_at')->visibleFrom('md')
+                TextColumn::make('final_report_at')->toggledHiddenOnPhone()
                     ->label(__('Final Report'))
                     ->date()
                     ->placeholder('—')

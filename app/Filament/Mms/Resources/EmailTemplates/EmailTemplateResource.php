@@ -142,8 +142,8 @@ class EmailTemplateResource extends Resource
                     ->label(__('Used for'))
                     ->formatStateUsing(fn (?string $state): string => EmailTemplate::purposes()[$state] ?? (string) $state)
                     ->badge(),
-                TextColumn::make('subject')->visibleFrom('md')->label(__('Subject'))->wrap(),
-                IconColumn::make('is_default')->visibleFrom('md')->label(__('Default'))->boolean(),
+                TextColumn::make('subject')->toggledHiddenOnPhone()->label(__('Subject'))->wrap(),
+                IconColumn::make('is_default')->toggledHiddenOnPhone()->label(__('Default'))->boolean(),
                 IconColumn::make('is_active')->label(__('Active'))->boolean(),
             ])
             ->filters([

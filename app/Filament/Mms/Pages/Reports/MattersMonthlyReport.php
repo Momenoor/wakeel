@@ -64,11 +64,11 @@ class MattersMonthlyReport extends Page implements HasTable
                     ->label(__('New Matters'))
                     ->alignCenter()
                     ->summarize(Sum::make()->label(__('Total'))),
-                TextColumn::make('initial_reports')->visibleFrom('md')
+                TextColumn::make('initial_reports')->toggledHiddenOnPhone()
                     ->label(__('Initial Reports'))
                     ->alignCenter()
                     ->summarize(Sum::make()->label(__('Total'))),
-                TextColumn::make('final_reports')->visibleFrom('md')
+                TextColumn::make('final_reports')->toggledHiddenOnPhone()
                     ->label(__('Final Reports'))
                     ->alignCenter()
                     ->summarize(Sum::make()->label(__('Total'))),

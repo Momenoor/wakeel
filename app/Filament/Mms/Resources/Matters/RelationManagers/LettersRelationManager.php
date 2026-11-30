@@ -104,9 +104,9 @@ class LettersRelationManager extends RelationManager
             ->modifyQueryUsing(fn (Builder $query) => $query->with('sendRequest'))
             ->columns([
                 TextColumn::make('reference')->label(__('Reference'))->weight('bold')->searchable(),
-                TextColumn::make('letter_date')->visibleFrom('md')->label(__('Date'))->date()->sortable(),
+                TextColumn::make('letter_date')->toggledHiddenOnPhone()->label(__('Date'))->date()->sortable(),
                 TextColumn::make('subject')->label(__('Subject'))->wrap()->searchable(),
-                TextColumn::make('recipients.name')->visibleFrom('md')->label(__('To'))->listWithLineBreaks()->limitList(3)->expandableLimitedList(),
+                TextColumn::make('recipients.name')->toggledHiddenOnPhone()->label(__('To'))->listWithLineBreaks()->limitList(3)->expandableLimitedList(),
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge()

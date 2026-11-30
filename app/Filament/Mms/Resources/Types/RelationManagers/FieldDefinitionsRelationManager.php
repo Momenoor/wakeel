@@ -133,7 +133,7 @@ class FieldDefinitionsRelationManager extends RelationManager
                     ->label(__('Label'))
                     ->searchable(),
                 // A field is one, shared: changed here, it changes on each of these types too.
-                TextColumn::make('shared_with')->visibleFrom('md')
+                TextColumn::make('shared_with')->toggledHiddenOnPhone()
                     ->label(__('Also on'))
                     ->state(fn ($record): string => $record->types->reject(fn ($type) => $type->is($this->getOwnerRecord()))->pluck('name')->implode('، '))
                     ->placeholder(__('This type only'))
@@ -146,11 +146,11 @@ class FieldDefinitionsRelationManager extends RelationManager
                 IconColumn::make('required')
                     ->label(__('Required'))
                     ->boolean(),
-                IconColumn::make('show_in_supplementary')->visibleFrom('md')
+                IconColumn::make('show_in_supplementary')->toggledHiddenOnPhone()
                     ->label(__('Supplementary matter'))
                     ->tooltip(__('Shown when adding a supplementary matter'))
                     ->boolean(),
-                IconColumn::make('show_with_number')->visibleFrom('md')
+                IconColumn::make('show_with_number')->toggledHiddenOnPhone()
                     ->label(__('With the number'))
                     ->tooltip(__('Shown beside the matter\'s number where matters are picked or searched'))
                     ->boolean(),

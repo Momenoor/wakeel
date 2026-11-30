@@ -37,7 +37,7 @@ class EmployeeProfilesTable
                 ->withSum('leaveBalanceEntries as leave_balance', 'days'))
             ->columns([
                 // Their latest personal picture (Documents), opened through the permission check.
-                ImageColumn::make('photo')->visibleFrom('md')
+                ImageColumn::make('photo')->toggledHiddenOnPhone()
                     ->label('')
                     ->circular()
                     ->imageSize(36)
@@ -49,7 +49,7 @@ class EmployeeProfilesTable
                     ->label(__('Employee'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('employee_no')->visibleFrom('md')
+                TextColumn::make('employee_no')->toggledHiddenOnPhone()
                     ->label(__('Employee Number'))
                     ->searchable()
                     ->sortable()
@@ -58,20 +58,19 @@ class EmployeeProfilesTable
                     ->label(__('Designation'))
                     ->searchable()
                     ->placeholder('—'),
-                TextColumn::make('date_of_joining')->visibleFrom('md')
+                TextColumn::make('date_of_joining')->toggledHiddenOnPhone()
                     ->label(__('Date of Joining'))
                     ->date()
                     ->sortable(),
                 // The company sponsoring them, else the sponsor typed.
-                TextColumn::make('sponsor')->visibleFrom('md')
+                TextColumn::make('sponsor')->toggledHiddenOnPhone()
                     ->label(__('Sponsor'))
                     ->state(fn (EmployeeProfile $record): ?string => $record->company?->displayName() ?? $record->sponsor_name)
                     ->icon(fn (EmployeeProfile $record): ?string => $record->company ? 'heroicon-o-building-office-2' : null)
                     ->url(fn (EmployeeProfile $record): ?string => $record->company && (auth()->user()?->can('update', $record->company) ?? false)
                         ? CompanyResource::getUrl('edit', ['record' => $record->company])
                         : null)
-                    ->placeholder('—')
-                    ->toggleable(),
+                    ->placeholder('—'),
                 // One column for the four expiry dates: a badge each for one expired (red) or due soon (amber).
                 ExpiringDocuments::column(EmployeeProfile::EXPIRING),
                 TextColumn::make('date_of_leaving')

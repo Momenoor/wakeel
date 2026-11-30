@@ -193,7 +193,7 @@ class IncentiveSummaryTableWidget extends TableWidget
                     ->extraHeaderAttributes(['style' => 'min-width: 11rem'])
                     ->wrap()
                     ->weight('bold'),
-                TextColumn::make('difficulty')->visibleFrom('md')
+                TextColumn::make('difficulty')->toggledHiddenOnPhone()
                     ->label(__('Difficulty'))
                     ->getStateUsing(fn ($record) => collect([
                         $record->incentiveLine?->matter?->difficulty,
@@ -225,7 +225,7 @@ class IncentiveSummaryTableWidget extends TableWidget
                         });
                     }),
                 // The type, its court beneath it: wrapped, not a second badge that cannot be.
-                TextColumn::make('case_info')->visibleFrom('md')
+                TextColumn::make('case_info')->toggledHiddenOnPhone()
                     ->label(__('Court / Type'))
                     ->getStateUsing(fn ($record) => $record->incentiveLine?->matter?->type?->name)
                     ->description(fn ($record) => $record->incentiveLine?->matter?->court?->name)
@@ -250,7 +250,7 @@ class IncentiveSummaryTableWidget extends TableWidget
                         ? __(':days days', ['days' => $record->incentiveLine->completion_days])
                         : null)
                     ->placeholder('—'),
-                TextColumn::make('incentiveLine.fee_amount_excl_vat')->visibleFrom('md')
+                TextColumn::make('incentiveLine.fee_amount_excl_vat')->toggledHiddenOnPhone()
                     ->label(__('Fee'))
                     // A share taken back has no fee of its own here, whatever else of the matter's is; an amount
                     // entered by hand has none at all.
@@ -258,20 +258,20 @@ class IncentiveSummaryTableWidget extends TableWidget
                         ?? $record->incentiveLine?->fee_amount_excl_vat))
                     ->aed()
                     ->searchable(),
-                TextColumn::make('incentiveLine.effective_percentage')->visibleFrom('md')
+                TextColumn::make('incentiveLine.effective_percentage')->toggledHiddenOnPhone()
                     ->label(__('Rate %'))
                     ->suffix('%')
                     ->description(fn ($record) => $this->describeAssistantRate($record))
                     ->extraHeaderAttributes(['style' => 'min-width: 6rem'])
                     ->wrap()
                     ->searchable(),
-                TextColumn::make('incentiveLine.base_amount')->visibleFrom('md')
+                TextColumn::make('incentiveLine.base_amount')->toggledHiddenOnPhone()
                     ->label(__('Base Amount'))
                     ->getStateUsing(fn ($record) => ! $record->isMatterShare() ? 0 : ($this->matterFeeTotals()->get($record->incentiveLine?->matter_id)?->total_base_amount
                         ?? $record->incentiveLine?->base_amount))
                     ->aed()
                     ->searchable(),
-                TextColumn::make('incentiveLine.total_deduction_pct')->visibleFrom('md')
+                TextColumn::make('incentiveLine.total_deduction_pct')->toggledHiddenOnPhone()
                     ->label(__('Deductions'))
                     ->suffix('%')
                     ->extraHeaderAttributes(['style' => 'min-width: 7rem'])
@@ -279,11 +279,11 @@ class IncentiveSummaryTableWidget extends TableWidget
                     ->placeholder('0%')
                     ->description(fn ($record) => $this->describeDeductions($record))
                     ->wrap(),
-                TextColumn::make('share_amount')->visibleFrom('md')
+                TextColumn::make('share_amount')->toggledHiddenOnPhone()
                     ->label(__('Share'))
                     ->aed()
                     ->searchable(),
-                TextColumn::make('extra_amount')->visibleFrom('md')
+                TextColumn::make('extra_amount')->toggledHiddenOnPhone()
                     ->label(__('Extra'))
                     ->aed()
                     ->placeholder('—')
@@ -292,7 +292,7 @@ class IncentiveSummaryTableWidget extends TableWidget
                         ->describeExtraReason((float) $record->extra_percentage))
                     ->wrap()
                     ->searchable(),
-                TextColumn::make('minimum_penalty_amount')->visibleFrom('md')
+                TextColumn::make('minimum_penalty_amount')->toggledHiddenOnPhone()
                     ->label(__('Penalty'))
                     ->aed()
                     ->placeholder('—')

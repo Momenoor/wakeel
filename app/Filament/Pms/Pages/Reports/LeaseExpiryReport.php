@@ -44,11 +44,11 @@ class LeaseExpiryReport extends PmsReport
                     ->state(fn (Lease $lease) => static::tenantOf($lease))
                     ->weight('bold')
                     ->wrap(),
-                TextColumn::make('units_label')->visibleFrom('md')
+                TextColumn::make('units_label')->toggledHiddenOnPhone()
                     ->label(__('Units'))
                     ->state(fn (Lease $lease) => static::unitsOf($lease))
                     ->wrap(),
-                TextColumn::make('start_date')->visibleFrom('md')
+                TextColumn::make('start_date')->toggledHiddenOnPhone()
                     ->label(__('Start'))
                     ->date()
                     ->sortable()
@@ -70,22 +70,21 @@ class LeaseExpiryReport extends PmsReport
                         $state <= 60 => 'warning',
                         default => 'info',
                     }),
-                TextColumn::make('annual_rent')->visibleFrom('md')
+                TextColumn::make('annual_rent')->toggledHiddenOnPhone()
                     ->label(__('Annual rent'))
                     ->aed()
                     ->alignEnd()
                     ->sortable()
                     ->summarize(Sum::make()->label('')->aed()),
-                TextColumn::make('renewal')->visibleFrom('md')
+                TextColumn::make('renewal')->toggledHiddenOnPhone()
                     ->label(__('Renewal'))
                     ->state(fn (Lease $lease) => $lease->renewals_count > 0 ? __('Started') : __('Not started'))
                     ->badge()
                     ->color(fn (Lease $lease) => $lease->renewals_count > 0 ? 'success' : 'gray'),
-                TextColumn::make('dispute_status')->visibleFrom('md')
+                TextColumn::make('dispute_status')->toggledHiddenOnPhone()
                     ->label(__('Dispute'))
                     ->badge()
-                    ->placeholder('—')
-                    ->toggleable(),
+                    ->placeholder('—'),
             ])
             ->filters([
                 ...$this->portfolioFilters(fn (Builder $query, ?int $group, ?int $property) => PortfolioScope::leases($query, $group, $property)),

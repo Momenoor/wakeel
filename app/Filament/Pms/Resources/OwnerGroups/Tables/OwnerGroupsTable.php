@@ -20,12 +20,12 @@ class OwnerGroupsTable
                     ->label(__('Group Name'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('owner_profiles_count')->visibleFrom('md')
+                TextColumn::make('owner_profiles_count')->toggledHiddenOnPhone()
                     ->label(__('Members')),
-                TextColumn::make('trn')->visibleFrom('md')
+                TextColumn::make('trn')->toggledHiddenOnPhone()
                     ->label(__('TRN'))
                     ->placeholder('—'),
-                TextColumn::make('bank_accounts_count')->visibleFrom('md')
+                TextColumn::make('bank_accounts_count')->toggledHiddenOnPhone()
                     ->label(__('Bank Accounts')),
                 TextColumn::make('properties_count')
                     ->label(__('Properties')),

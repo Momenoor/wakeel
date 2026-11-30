@@ -129,19 +129,17 @@ class ProgressRelationManager extends RelationManager
                     ->description(fn (MatterProgress $record): ?string => $record->details)
                     ->wrap()
                     ->searchable(['title', 'details']),
-                TextColumn::make('user.name')->visibleFrom('md')
+                TextColumn::make('user.name')->toggledHiddenOnPhone()
                     ->label(__('By'))
-                    ->placeholder('—')
-                    ->toggleable(),
-                IconColumn::make('automatic')->visibleFrom('md')
+                    ->placeholder('—'),
+                IconColumn::make('automatic')->toggledHiddenOnPhone()
                     ->label(__('Automatic'))
                     ->state(fn (MatterProgress $record): bool => $record->isAutomatic())
                     ->boolean()
                     ->trueIcon('heroicon-o-bolt')
                     ->falseIcon('heroicon-o-pencil')
-                    ->tooltip(fn (MatterProgress $record): string => $record->isAutomatic() ? __('Recorded by Wakeel as it happened') : __('Added by hand'))
-                    ->toggleable(),
-                TextColumn::make('periodicReport.number')->visibleFrom('md')
+                    ->tooltip(fn (MatterProgress $record): string => $record->isAutomatic() ? __('Recorded by Wakeel as it happened') : __('Added by hand')),
+                TextColumn::make('periodicReport.number')->toggledHiddenOnPhone()
                     ->label(__('Periodic report'))
                     ->formatStateUsing(fn ($state): string => __('Report no. :number', ['number' => $state]))
                     ->badge()

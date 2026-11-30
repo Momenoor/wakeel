@@ -62,7 +62,7 @@ class RentRollReport extends PmsReport
                     ->searchable()
                     ->sortable()
                     ->summarize(Count::make()->label(__('Units'))),
-                TextColumn::make('unit_type')->visibleFrom('md')
+                TextColumn::make('unit_type')->toggledHiddenOnPhone()
                     ->label(__('Type')),
                 TextColumn::make('status')
                     ->label(__('Status'))
@@ -72,12 +72,12 @@ class RentRollReport extends PmsReport
                     ->state(fn (Unit $unit) => static::tenantOf($this->lease($unit)))
                     ->placeholder('—')
                     ->wrap(),
-                TextColumn::make('lease_start')->visibleFrom('md')
+                TextColumn::make('lease_start')->toggledHiddenOnPhone()
                     ->label(__('Lease start'))
                     ->state(fn (Unit $unit) => $this->lease($unit)?->start_date)
                     ->date()
                     ->placeholder('—'),
-                TextColumn::make('lease_end')->visibleFrom('md')
+                TextColumn::make('lease_end')->toggledHiddenOnPhone()
                     ->label(__('Lease end'))
                     ->state(fn (Unit $unit) => $this->lease($unit)?->end_date)
                     ->date()
@@ -94,13 +94,13 @@ class RentRollReport extends PmsReport
                     ->alignEnd()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-                TextColumn::make('deposit')->visibleFrom('md')
+                TextColumn::make('deposit')->toggledHiddenOnPhone()
                     ->label(__('Deposit'))
                     ->state(fn (Unit $unit) => $this->lease($unit)?->security_deposit_amount)
                     ->aed()
                     ->alignEnd()
                     ->placeholder('—'),
-                TextColumn::make('days_vacant')->visibleFrom('md')
+                TextColumn::make('days_vacant')->toggledHiddenOnPhone()
                     ->label(__('Vacant for'))
                     ->state(fn (Unit $unit) => $unit->status === UnitStatus::VACANT && $unit->last_lease_end
                         ? max(0, (int) Carbon::parse($unit->last_lease_end)->startOfDay()->diffInDays(now()->startOfDay()))

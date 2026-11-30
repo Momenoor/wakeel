@@ -95,7 +95,7 @@ class LeaveBalanceRelationManager extends RelationManager
                     ->label(__('Date'))
                     ->date()
                     ->sortable(),
-                TextColumn::make('kind')->visibleFrom('md')
+                TextColumn::make('kind')->toggledHiddenOnPhone()
                     ->label(__('Type'))
                     ->badge(),
                 // The leave's own type, whether or not it takes days off the balance (those show no days).
@@ -115,12 +115,12 @@ class LeaveBalanceRelationManager extends RelationManager
                     ->weight('bold'),
                 // The balance once this entry was made: in the order they count — the opening balance first, then
                 // by date.
-                TextColumn::make('balance_after')->visibleFrom('md')
+                TextColumn::make('balance_after')->toggledHiddenOnPhone()
                     ->label(__('Balance'))
                     ->state(fn (LeaveBalanceEntry $record): ?float => $this->balances()[$record->getKey()] ?? null)
                     ->numeric(decimalPlaces: 1)
                     ->color(fn (?float $state): ?string => $state !== null && $state < 0 ? 'danger' : null),
-                TextColumn::make('note')->visibleFrom('md')
+                TextColumn::make('note')->toggledHiddenOnPhone()
                     ->label(__('Note'))
                     ->placeholder('—')
                     ->state(function (LeaveBalanceEntry $record): ?string {

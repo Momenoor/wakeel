@@ -75,13 +75,13 @@ class CalendarEventsTable
                         return "{$state->number}/{$state->year}";
                     }),
 
-                TextColumn::make('type')->visibleFrom('md')
+                TextColumn::make('type')->toggledHiddenOnPhone()
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
                         'single' => 'primary',
                         'bulk' => 'warning',
                     }),
-                TextColumn::make('matter.number')->visibleFrom('md')
+                TextColumn::make('matter.number')->toggledHiddenOnPhone()
                     ->label(__('Matter'))
                     ->getStateUsing(fn ($record) => $record->matter
                         ? $record->matter->year.'/'.$record->matter->number
@@ -95,24 +95,23 @@ class CalendarEventsTable
                     ->timezone(config('app.timezone'))
                     ->dateTime()
                     ->sortable(),
-                TextColumn::make('end_datetime')->visibleFrom('md')
+                TextColumn::make('end_datetime')->toggledHiddenOnPhone()
                     ->label(__('End At'))
                     ->timezone(config('app.timezone'))
                     ->dateTime()
                     ->sortable(),
                 // Made in the system, or outside it (Outlook, Teams, a phone).
-                TextColumn::make('source')->visibleFrom('md')
+                TextColumn::make('source')->toggledHiddenOnPhone()
                     ->label(__('Made in'))
                     ->state(fn (CalendarEvent $record): CalendarEventSource => $record->source())
-                    ->badge()
-                    ->toggleable(),
-                IconColumn::make('synced_to_outlook')->visibleFrom('md')
+                    ->badge(),
+                IconColumn::make('synced_to_outlook')->toggledHiddenOnPhone()
                     ->boolean()
                     ->label(__('Synced')),
-                IconColumn::make('is_teams_meeting')->visibleFrom('md')
+                IconColumn::make('is_teams_meeting')->toggledHiddenOnPhone()
                     ->boolean()
                     ->label(__('Teams')),
-                TextColumn::make('online_meeting_url')->visibleFrom('md')
+                TextColumn::make('online_meeting_url')->toggledHiddenOnPhone()
                     ->label(__('Link'))
                     ->icon(Heroicon::VideoCamera)
                     ->formatStateUsing(fn ($state) => $state ? __('Join') : '—')

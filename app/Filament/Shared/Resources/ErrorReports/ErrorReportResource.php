@@ -158,7 +158,7 @@ class ErrorReportResource extends Resource
                         ? __('Last seen :when', ['when' => $record->lastSeen()?->diffForHumans()])
                         : $record->created_at?->diffForHumans())
                     ->sortable(),
-                TextColumn::make('user.name')->visibleFrom('md')
+                TextColumn::make('user.name')->toggledHiddenOnPhone()
                     ->label(__('User'))
                     ->placeholder(__('Nobody signed in'))
                     ->searchable(),
@@ -170,7 +170,7 @@ class ErrorReportResource extends Resource
                     ->limit(90)
                     ->wrap()
                     ->searchable(['message', 'exception', 'file']),
-                TextColumn::make('source')->visibleFrom('md')
+                TextColumn::make('source')->toggledHiddenOnPhone()
                     ->label(__('Source'))
                     ->badge()
                     ->color('gray')
@@ -180,7 +180,7 @@ class ErrorReportResource extends Resource
                     ->badge()
                     ->color(fn (int $state): string => $state > 1 ? 'warning' : 'gray')
                     ->sortable(),
-                TextColumn::make('resolved_at')->visibleFrom('md')
+                TextColumn::make('resolved_at')->toggledHiddenOnPhone()
                     ->label(__('Status'))
                     ->badge()
                     ->state(fn (ErrorReport $record): string => $record->resolved_at ? __('Resolved') : __('Unresolved'))

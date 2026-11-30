@@ -34,7 +34,7 @@ class TypesTable
                     ->label(__('Name'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('incentiveConfig.name')->visibleFrom('md')
+                TextColumn::make('incentiveConfig.name')->toggledHiddenOnPhone()
                     ->label(__('Incentive Config'))
                     ->placeholder(__('No Config'))
                     ->sortable(),
@@ -42,25 +42,22 @@ class TypesTable
                     ->label(__('Active'))
                     ->boolean()
                     ->sortable(),
-                IconColumn::make('allow_current_status_import')->visibleFrom('md')
+                IconColumn::make('allow_current_status_import')->toggledHiddenOnPhone()
                     ->label(__('Allow Current Status'))
                     ->boolean()
-                    ->sortable()
-                    ->toggleable(),
-                IconColumn::make('exclude_from_incentive_count')->visibleFrom('md')
+                    ->sortable(),
+                IconColumn::make('exclude_from_incentive_count')->toggledHiddenOnPhone()
                     ->label(__('Exclude Count'))
                     ->boolean()
-                    ->sortable()
-                    ->toggleable(),
-                TextColumn::make('incentive_trigger_type')->visibleFrom('md')
+                    ->sortable(),
+                TextColumn::make('incentive_trigger_type')->toggledHiddenOnPhone()
                     ->label(__('Incentive Trigger Type'))
                     ->sortable()
                     ->formatStateUsing(fn ($state) => match ($state) {
                         'final_report_date' => __('Matter Final Reported'),
                         'fees_registered_date' => __('Fee Registered'),
                         default => $state ? __($state) : '-',
-                    })
-                    ->toggleable(),
+                    }),
                 TextColumn::make('matters_count')
                     ->counts('matters')
                     ->label(__('Matters')),

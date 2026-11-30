@@ -36,26 +36,26 @@ class MatterRequestsTable
                     ->label(__('Type'))
                     ->badge()
                     ->searchable(),
-                TextColumn::make('comment')->visibleFrom('md')
+                TextColumn::make('comment')->toggledHiddenOnPhone()
                     ->label(__('Comment'))
                     ->markdown()
                     ->wrap()
                     ->searchable(),
-                TextColumn::make('created_at')->visibleFrom('md')
+                TextColumn::make('created_at')->toggledHiddenOnPhone()
                     ->label(__('Created'))
                     ->dateTime()
                     ->since()
                     ->sortable(),
-                TextColumn::make('approvedBy.display_name')->visibleFrom('md')
+                TextColumn::make('approvedBy.display_name')->toggledHiddenOnPhone()
                     ->numeric()
                     ->label(__('Handled By'))
                     ->sortable(),
-                TextColumn::make('approved_at')->visibleFrom('md')
+                TextColumn::make('approved_at')->toggledHiddenOnPhone()
                     ->label(__('Handled At'))
                     ->dateTime()
                     ->since()
                     ->sortable(),
-                TextColumn::make('approved_comment')->visibleFrom('md')
+                TextColumn::make('approved_comment')->toggledHiddenOnPhone()
                     ->label(__('Handling Note'))
                     ->wrap()
                     ->searchable(),

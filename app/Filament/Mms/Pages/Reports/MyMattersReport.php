@@ -113,12 +113,12 @@ class MyMattersReport extends Page implements HasTable
                     ->placeholder('—')
                     ->sortable(),
 
-                TextColumn::make('distributed_at')->visibleFrom('md')
+                TextColumn::make('distributed_at')->toggledHiddenOnPhone()
                     ->label(__('Assigned'))
                     ->date()
                     ->sortable(),
 
-                TextColumn::make('days_open')->visibleFrom('md')
+                TextColumn::make('days_open')->toggledHiddenOnPhone()
                     ->label(__('Days Open'))
                     // Only a matter that is still open has an age. The SQL
                     // counts from the assignment date to today regardless, so a
@@ -140,19 +140,17 @@ class MyMattersReport extends Page implements HasTable
                     ->alignEnd()
                     ->sortable(),
 
-                TextColumn::make('initial_report_at')->visibleFrom('md')
+                TextColumn::make('initial_report_at')->toggledHiddenOnPhone()
                     ->label(__('Initial Report'))
                     ->date()
                     ->placeholder(__('Not submitted'))
-                    ->sortable()
-                    ->toggleable(),
+                    ->sortable(),
 
-                TextColumn::make('final_report_at')->visibleFrom('md')
+                TextColumn::make('final_report_at')->toggledHiddenOnPhone()
                     ->label(__('Final Report'))
                     ->date()
                     ->placeholder(__('Not submitted'))
-                    ->sortable()
-                    ->toggleable(),
+                    ->sortable(),
             ])
             ->filters([
                 Filter::make('open_only')

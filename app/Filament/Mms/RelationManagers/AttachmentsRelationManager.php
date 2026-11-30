@@ -88,35 +88,33 @@ class AttachmentsRelationManager extends RelationManager
                     ->badge()
                     ->formatStateUsing(fn (?AttachmentCategory $state): ?string => $state?->label())
                     ->color(fn (?AttachmentCategory $state): string => $state?->keepsEvidence() ? 'warning' : 'gray'),
-                TextColumn::make('size_bytes')->visibleFrom('md')
+                TextColumn::make('size_bytes')->toggledHiddenOnPhone()
                     ->label(__('Size'))
                     ->formatStateUsing(fn (?int $state, Attachment $record): ?string => ($bytes = $state ?? (ctype_digit((string) $record->size) ? (int) $record->size : null)) !== null
                         ? Number::fileSize($bytes, maxPrecision: 1)
                         : null)
                     ->placeholder('—')
                     ->sortable(),
-                TextColumn::make('user.name')->visibleFrom('md')
+                TextColumn::make('user.name')->toggledHiddenOnPhone()
                     ->label(__('Uploaded by'))
                     ->placeholder('—'),
                 // Where the file is, once Azure is set: there, or still on this server.
-                TextColumn::make('disk')->visibleFrom('md')
+                TextColumn::make('disk')->toggledHiddenOnPhone()
                     ->label(__('Kept in'))
                     ->badge()
                     ->state(fn (Attachment $record): string => $record->keptIn())
                     ->color(fn (Attachment $record): string => $record->isInAzure() ? 'info' : 'gray')
                     ->icon(fn (Attachment $record): string => $record->isInAzure() ? 'heroicon-o-cloud' : 'heroicon-o-server')
-                    ->visible(fn (): bool => Integrations::azureOn())
-                    ->toggleable(),
+                    ->visible(fn (): bool => Integrations::azureOn()),
                 TextColumn::make('created_at')
                     ->label(__('Created At'))
                     ->dateTime()
                     ->sortable(),
-                TextColumn::make('description')->visibleFrom('md')
+                TextColumn::make('description')->toggledHiddenOnPhone()
                     ->label(__('Description'))
                     ->wrap()
                     ->limit(80)
-                    ->placeholder('—')
-                    ->toggleable(),
+                    ->placeholder('—'),
                 TextColumn::make('source')
                     ->label(__('Source'))
                     ->badge()

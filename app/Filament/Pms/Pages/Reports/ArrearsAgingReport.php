@@ -64,22 +64,22 @@ class ArrearsAgingReport extends PmsReport
                     ->state(fn (Lease $lease) => static::tenantOf($lease))
                     ->weight('bold')
                     ->wrap(),
-                TextColumn::make('units_label')->visibleFrom('md')
+                TextColumn::make('units_label')->toggledHiddenOnPhone()
                     ->label(__('Units'))
                     ->state(fn (Lease $lease) => static::unitsOf($lease))
                     ->wrap(),
-                TextColumn::make('oldest_due')->visibleFrom('md')
+                TextColumn::make('oldest_due')->toggledHiddenOnPhone()
                     ->label(__('Oldest due'))
                     ->date()
                     ->description(fn (Lease $lease) => __(':days days', ['days' => (int) $lease->oldest_days]))
                     ->sortable(),
-                TextColumn::make('bucket_30')->visibleFrom('md')->label(__('0–30 days'))->aed()->alignEnd()->sortable()
+                TextColumn::make('bucket_30')->toggledHiddenOnPhone()->label(__('0–30 days'))->aed()->alignEnd()->sortable()
                     ->summarize(Sum::make()->label('')->aed()),
-                TextColumn::make('bucket_60')->visibleFrom('md')->label(__('31–60 days'))->aed()->alignEnd()->sortable()
+                TextColumn::make('bucket_60')->toggledHiddenOnPhone()->label(__('31–60 days'))->aed()->alignEnd()->sortable()
                     ->summarize(Sum::make()->label('')->aed()),
-                TextColumn::make('bucket_90')->visibleFrom('md')->label(__('61–90 days'))->aed()->alignEnd()->sortable()
+                TextColumn::make('bucket_90')->toggledHiddenOnPhone()->label(__('61–90 days'))->aed()->alignEnd()->sortable()
                     ->summarize(Sum::make()->label('')->aed()),
-                TextColumn::make('bucket_over')->visibleFrom('md')->label(__('90+ days'))->aed()->alignEnd()->sortable()
+                TextColumn::make('bucket_over')->toggledHiddenOnPhone()->label(__('90+ days'))->aed()->alignEnd()->sortable()
                     ->color(fn ($state) => (float) $state > 0 ? 'danger' : null)
                     ->summarize(Sum::make()->label('')->aed()),
                 TextColumn::make('total_overdue')

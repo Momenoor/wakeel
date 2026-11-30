@@ -86,12 +86,12 @@ class LettersToSendWidget extends TableWidget
                     ->label(__('Letter'))
                     ->description(fn (LetterSendRequest $record): ?string => $record->letter?->subject)
                     ->wrap(),
-                TextColumn::make('letter.recipients.name')->visibleFrom('md')
+                TextColumn::make('letter.recipients.name')->toggledHiddenOnPhone()
                     ->label(__('To'))
                     ->listWithLineBreaks()
                     ->limitList(3)
                     ->expandableLimitedList(),
-                TextColumn::make('requester.name')->visibleFrom('md')
+                TextColumn::make('requester.name')->toggledHiddenOnPhone()
                     ->label(__('Asked by'))
                     ->description(fn (LetterSendRequest $record): ?string => $record->created_at?->format(Dates::dateTimeFormat())),
                 TextColumn::make('pending')
@@ -99,7 +99,7 @@ class LettersToSendWidget extends TableWidget
                     ->state(fn (LetterSendRequest $record): array => $labels($record->pendingChannels()))
                     ->badge()
                     ->color('warning'),
-                TextColumn::make('sent')->visibleFrom('md')
+                TextColumn::make('sent')->toggledHiddenOnPhone()
                     ->label(__('Sent by'))
                     ->state(fn (LetterSendRequest $record): array => $labels($record->doneChannels()))
                     ->badge()

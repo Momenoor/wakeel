@@ -86,14 +86,14 @@ class AssistantMatterCountTableWidget extends TableWidget
                         : null
                     )
                     ->openUrlInNewTab(),
-                TextColumn::make('matter.distributed_at')->visibleFrom('md')
+                TextColumn::make('matter.distributed_at')->toggledHiddenOnPhone()
                     ->label(__('Distributed At'))
                     ->date(),
-                TextColumn::make('matter.court.name')->visibleFrom('md')
+                TextColumn::make('matter.court.name')->toggledHiddenOnPhone()
                     ->label(__('Court'))
                     ->placeholder(__('—')),
 
-                TextColumn::make('matter.type.name')->visibleFrom('md')
+                TextColumn::make('matter.type.name')->toggledHiddenOnPhone()
                     ->label(__('Type'))
                     ->badge()
                     ->placeholder(__('—')),

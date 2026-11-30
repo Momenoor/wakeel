@@ -140,10 +140,10 @@ class WhatsAppTemplateResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('name')->label(__('Name'))->weight('bold')->searchable(),
-                TextColumn::make('meta_name')->visibleFrom('md')->label(__('Template name in Meta'))->fontFamily('mono'),
+                TextColumn::make('meta_name')->toggledHiddenOnPhone()->label(__('Template name in Meta'))->fontFamily('mono'),
                 TextColumn::make('purpose')->label(__('Used for'))->formatStateUsing(fn (string $state) => WhatsAppTemplate::purposes()[$state] ?? $state),
-                TextColumn::make('language')->visibleFrom('md')->label(__('Language code')),
-                IconColumn::make('is_default')->visibleFrom('md')->label(__('Default'))->boolean(),
+                TextColumn::make('language')->toggledHiddenOnPhone()->label(__('Language code')),
+                IconColumn::make('is_default')->toggledHiddenOnPhone()->label(__('Default'))->boolean(),
                 IconColumn::make('is_active')->label(__('Active'))->boolean(),
             ])
             ->recordActions([

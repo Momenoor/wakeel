@@ -84,35 +84,33 @@ class InstallmentsRelationManager extends RelationManager
                     ->label(__('Due Date'))
                     ->date()
                     ->sortable(),
-                TextColumn::make('net_amount')->visibleFrom('md')
+                TextColumn::make('net_amount')->toggledHiddenOnPhone()
                     ->label(__('Net'))
                     ->aed(),
-                TextColumn::make('vat_amount')->visibleFrom('md')
+                TextColumn::make('vat_amount')->toggledHiddenOnPhone()
                     ->label(__('VAT'))
                     ->aed(),
                 TextColumn::make('total_due_amount')
                     ->label(__('Total Due'))
                     ->aed()
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
-                TextColumn::make('paid_amount')->visibleFrom('md')
+                TextColumn::make('paid_amount')->toggledHiddenOnPhone()
                     ->label(__('Paid'))
                     ->aed(),
                 TextColumn::make('balance_due')
                     ->label(__('Balance'))
                     ->aed()
                     ->weight('bold'),
-                TextColumn::make('payment_method')->visibleFrom('md')
+                TextColumn::make('payment_method')->toggledHiddenOnPhone()
                     ->label(__('Method'))
                     ->badge()
                     ->placeholder('—'),
-                TextColumn::make('transaction_reference')->visibleFrom('md')
+                TextColumn::make('transaction_reference')->toggledHiddenOnPhone()
                     ->label(__('Cheque / Ref.'))
-                    ->placeholder('—')
-                    ->toggleable(),
-                TextColumn::make('bank_name')->visibleFrom('md')
+                    ->placeholder('—'),
+                TextColumn::make('bank_name')->toggledHiddenOnPhone()
                     ->label(__('Bank'))
-                    ->placeholder('—')
-                    ->toggleable(),
+                    ->placeholder('—'),
                 TextColumn::make('payment_status')
                     ->label(__('Status'))
                     ->badge(),

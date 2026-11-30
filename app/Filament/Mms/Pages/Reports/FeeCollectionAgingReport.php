@@ -134,7 +134,7 @@ class FeeCollectionAgingReport extends Page implements HasTable
 
                 ReportMatterColumns::assistants(),
 
-                TextColumn::make('first_billed')->visibleFrom('md')
+                TextColumn::make('first_billed')->toggledHiddenOnPhone()
                     ->label(__('First Billed'))
                     ->date()
                     ->sortable(),
@@ -151,14 +151,14 @@ class FeeCollectionAgingReport extends Page implements HasTable
                     })
                     ->sortable(),
 
-                TextColumn::make('owed_amount')->visibleFrom('md')
+                TextColumn::make('owed_amount')->toggledHiddenOnPhone()
                     ->label(__('Net Billed'))
                     ->aed()
                     ->alignEnd()
                     ->sortable()
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
 
-                TextColumn::make('received_amount')->visibleFrom('md')
+                TextColumn::make('received_amount')->toggledHiddenOnPhone()
                     ->label(__('Collected'))
                     ->aed()
                     ->alignEnd()

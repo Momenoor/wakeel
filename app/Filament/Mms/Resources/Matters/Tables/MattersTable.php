@@ -104,7 +104,7 @@ class MattersTable
                     ->width('12%'),
 
                 // ── Level ──────────────────────────────────────────────────────
-                TextColumn::make('level')->visibleFrom('md')
+                TextColumn::make('level')->toggledHiddenOnPhone()
                     ->label(__('Level'))
                     ->badge()
                     ->description(fn ($record) => collect([
@@ -114,7 +114,6 @@ class MattersTable
                     ->searchable(query: fn (Builder $query, string $search) => static::applyMultiWordSearch($query, $search, ['level', 'difficulty', 'commissioning'])
                     )
                     ->sortable()
-                    ->toggleable()
                     ->grow(false)
                     ->width('10%'),
 
@@ -158,7 +157,7 @@ class MattersTable
                     ->toggleable(),
 
                 // ── Experts ────────────────────────────────────────────────────
-                TextColumn::make('indexedExperts')->visibleFrom('md')
+                TextColumn::make('indexedExperts')->toggledHiddenOnPhone()
                     ->label(__('Experts'))
                     ->getStateUsing(fn ($record) => $record->indexedExperts
                         ->map(fn ($mp) => [
@@ -186,12 +185,11 @@ class MattersTable
                         return $query;
                     })
                     ->wrap()
-                    ->width('20%')
-                    ->toggleable(),
+                    ->width('20%'),
 
                 // ── Fees ───────────────────────────────────────────────────────
                 // What is billed, VAT included (Fee::total) — the collected under it.
-                TextColumn::make('fees_summary')->visibleFrom('md')
+                TextColumn::make('fees_summary')->toggledHiddenOnPhone()
                     ->label(__('Fees (incl. VAT)'))
                     ->getStateUsing(fn ($record) => number_format($record->fees->sum('total'), 2))
                     ->description(fn ($record) => number_format(
@@ -212,8 +210,7 @@ class MattersTable
                     ->tooltip(fn ($record) => self::feesBreakdown($record))
                     ->searchable(false)
                     ->grow(false)
-                    ->width('10%')
-                    ->toggleable(),
+                    ->width('10%'),
 
                 // ── Next Session ───────────────────────────────────────────────
                 TextColumn::make('next_session_date')
