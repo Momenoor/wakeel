@@ -173,6 +173,52 @@ class BulkMailPlaceholdersTest extends TestCase
         $this->assertNotSame('', $values['matter.status']);
     }
 
+    public function test_the_main_experts_repeat_each_with_their_name_and_expertise(): void
+    {
+        $matter = Matter::factory()->create();
+        $expert = fn (string $name, string $type, ?string $field) => MatterParty::create([
+            'matter_id' => $matter->id,
+            'party_id' => Party::factory()->create(['name' => $name, 'role' => ['role' => 'expert', 'type' => $type, 'field' => $field]])->id,
+            'role' => 'expert',
+            'type' => $type,
+        ]);
+        $expert('Reda', 'certified', 'marine_surveying');
+        $expert('Hany', 'external', 'forensic_accounting');
+        $expert('Sara', 'assistant', 'marine_surveying');
+        $expert('Mona', 'external-assistant', 'forensic_accounting');
+        $expert('Omar', 'certified', null);
+
+        $values = BulkMailPlaceholders::forMatter($matter->fresh());
+
+        // Assistants of either kind are not main experts.
+        $this->assertSame('Reda, Hany, Omar', $values['matter.main_experts']);
+        $this->assertSame('3', $values['matter.main_experts.count']);
+
+        // Paragraphs between the tags repeat, each expert with their own expertise (none: empty).
+        $this->assertSame(
+            '<p>1. Reda — Marine Surveying</p><p>2. Hany — Forensic Accounting</p><p>3. Omar — </p>',
+            BulkMailPlaceholders::apply('<p>{{each matter.main_experts}}</p><p>{{item.number}}. {{item.name}} — {{item.expertise}}</p><p>{{/each}}</p>', $values),
+        );
+
+        // A table row too; {{each matter.experts}} has it as well. A field a list doesn't have is left as typed.
+        $this->assertSame(
+            '<table><tr><td>Reda</td><td>Marine Surveying</td></tr><tr><td>Hany</td><td>Forensic Accounting</td></tr><tr><td>Omar</td><td></td></tr></table>',
+            BulkMailPlaceholders::apply('<table><tr><td>{{each matter.main_experts}}{{item.name}}</td><td>{{item.expertise}}{{/each}}</td></tr></table>', $values),
+        );
+        $this->assertStringContainsString('Mona: Forensic Accounting', BulkMailPlaceholders::apply('{{each matter.experts}}{{item.name}}: {{item.expertise}};{{/each}}', $values));
+        $this->assertSame('[{{item.expertise}}]', BulkMailPlaceholders::apply('{{each matter.plaintiffs}}x{{/each}}[{{item.expertise}}]', $values));
+    }
+
+    public function test_an_experts_expertise_is_filled_in_a_campaign_body(): void
+    {
+        $matter = $this->matter();
+        MatterParty::where('matter_id', $matter->id)->where('type', 'certified')->sole()->party
+            ->update(['role' => ['role' => 'expert', 'type' => 'certified', 'field' => 'marine_surveying']]);
+        $campaign = $this->campaign($matter, 'Notice', '<p>Experts:</p><p>{{each matter.main_experts}}</p><p>{{item.name}} ({{item.expertise}})</p><p>{{/each}}</p>');
+
+        $this->assertStringContainsString('<p>Experts:</p><p>Expert Reda (Marine Surveying)</p>', $campaign->renderBody($this->recipient($campaign)));
+    }
+
     public function test_assistants_are_named_by_their_legal_name_else_their_name(): void
     {
         $matter = Matter::factory()->create();

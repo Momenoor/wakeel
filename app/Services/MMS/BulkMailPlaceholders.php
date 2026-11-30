@@ -42,6 +42,9 @@ class BulkMailPlaceholders
 
     public const EACH_SEPARATOR = "\u{1F}";
 
+    /** Prefix of an item's own values, one per item in the list's order: {{item.expertise}} reads __item.<list>.expertise. */
+    public const EACH_FIELD = '__item.';
+
     /**
      * Every matter placeholder with a readable label, for the campaign form.
      *
@@ -79,6 +82,7 @@ class BulkMailPlaceholders
             'matter.defendants.representatives' => __('Defendants\' representatives'),
             'matter.experts' => __('Experts'),
             'matter.experts.registration' => __('Experts').' — '.__('registration number at the court'),
+            'matter.main_experts' => __('Main experts'),
             'matter.expertise' => __('Expertise areas'),
             'matter.assistants' => __('Assistants'),
             'matter.parties.count' => __('All parties').' — '.__('how many'),
@@ -88,6 +92,7 @@ class BulkMailPlaceholders
             'matter.defendant_capacity' => __('Defendant').' — '.__('Capacity'),
             'matter.implicate_capacity' => __('Implicate Litigant').' — '.__('Capacity'),
             'matter.experts.count' => __('Experts').' — '.__('how many'),
+            'matter.main_experts.count' => __('Main experts').' — '.__('how many'),
         ];
     }
 
@@ -159,6 +164,9 @@ class BulkMailPlaceholders
         $representativesOf = fn (string $type): Collection => $parties->where('type', $type)
             ->flatMap(fn (MatterParty $mp) => $mp->representatives->filter(fn (MatterParty $rep) => $rep->role !== 'attendee'));
 
+        // The main experts: certified (and, on a committee, external) — no assistant of either kind.
+        $mainExperts = $top->where('role', 'expert')->whereNotIn('type', ['assistant', 'external-assistant']);
+
         $values = [
             'matter.reference' => $matter->reference,
             'matter.number' => (string) $matter->number,
@@ -193,6 +201,8 @@ class BulkMailPlaceholders
             'matter.experts.registration' => self::registrations($top->where('role', 'expert')->where('type', '!=', 'assistant'), $matter->court_id),
             // The experts' areas of expertise, each once, with commas between.
             'matter.expertise' => self::expertise($top->where('role', 'expert')->where('type', '!=', 'assistant')),
+            'matter.main_experts' => $names($mainExperts),
+            'matter.main_experts.count' => (string) $mainExperts->count(),
             // Assistants by their legal name (else their name).
             'matter.assistants' => $top->where('role', 'expert')->where('type', 'assistant')
                 ->map(fn (MatterParty $mp) => $mp->party?->legalName())
@@ -225,16 +235,26 @@ class BulkMailPlaceholders
             'defendants' => $parties->where('type', 'defendant'),
             'implicate_litigants' => $parties->where('type', 'implicate-litigant'),
             'experts' => $top->where('role', 'expert')->where('type', '!=', 'assistant'),
+            'main_experts' => $mainExperts,
             'plaintiffs.representatives' => $representativesOf('plaintiff'),
             'defendants.representatives' => $representativesOf('defendant'),
         ] as $name => $rows) {
+            // Only those with a name, so each item's own values below stay in step with the names.
+            $rows = $rows->filter(fn (MatterParty $mp) => (string) $mp->party?->name !== '')->values();
+
             $values[self::EACH.'matter.'.$name] = $rows
                 ->map(fn (MatterParty $mp) => (string) $mp->party?->name)
-                ->filter()
                 ->implode(self::EACH_SEPARATOR);
 
             if (isset($capacities[$name])) {
                 $values[self::EACH_CAPACITY.'matter.'.$name] = Type::sideLabel($matter->type, $capacities[$name]);
+            }
+
+            // Each expert's own area of expertise: {{each matter.main_experts}} {{item.name}} — {{item.expertise}} {{/each}}.
+            if (in_array($name, ['experts', 'main_experts'], true)) {
+                $values[self::EACH_FIELD.'matter.'.$name.'.expertise'] = $rows
+                    ->map(fn (MatterParty $mp) => self::expertise([$mp]))
+                    ->implode(self::EACH_SEPARATOR);
             }
         }
 
@@ -326,7 +346,8 @@ class BulkMailPlaceholders
     /**
      * Repeats a part once per item, written
      * {{each matter.plaintiffs}} … {{item.number}} {{item.name}} … {{/each}}
-     * ({{item.count}} is how many there are). When the {{each}} and {{/each}}
+     * ({{item.count}} is how many there are; an expert's {{item.expertise}} in
+     * {{each matter.main_experts}} or {{each matter.experts}}). When the {{each}} and {{/each}}
      * are each alone in a paragraph, those paragraphs are dropped, so
      * the paragraphs between them repeat. With both tags inside one table
      * row, the whole row repeats. A list that isn't known here is left as typed.
@@ -350,30 +371,44 @@ class BulkMailPlaceholders
                 : null;
         };
 
-        $capacityOf = fn (string $tag): string => $lookup[self::normalize(self::EACH_CAPACITY.html_entity_decode(strip_tags($tag), ENT_QUOTES | ENT_HTML5, 'UTF-8'))] ?? '';
+        $plain = fn (string $tag): string => html_entity_decode(strip_tags($tag), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
-        $repeat = fn (string $part, array $list, string $capacity): string => collect($list)->map(fn (string $name, int $i) => preg_replace_callback(
-            '/\{\{\s*item[.\s_-](name|number|count|capacity)\s*\}\}/iu',
-            fn (array $t) => match (mb_strtolower($t[1])) {
-                'name' => $escape ? e($name) : $name,
-                'number' => (string) ($i + 1),
-                'capacity' => $escape ? e($capacity) : $capacity,
-                default => (string) count($list),
-            },
-            $part,
-        ))->implode('');
+        // {{item.name}}, {{item.number}}, {{item.count}}, {{item.capacity}} — and an item's own values where the
+        // list has them ({{item.expertise}} of an expert). One the list doesn't have is left as typed.
+        $repeat = function (string $part, string $tag, array $list) use ($lookup, $escape, $plain): string {
+            $capacity = $lookup[self::normalize(self::EACH_CAPACITY.$plain($tag))] ?? '';
+
+            return collect($list)->map(fn (string $name, int $i) => preg_replace_callback(
+                '/\{\{\s*item[.\s_-]([\p{L}\p{N}_-]+)\s*\}\}/iu',
+                function (array $t) use ($lookup, $escape, $plain, $tag, $list, $name, $i, $capacity): string {
+                    $field = self::normalize($t[1]);
+                    $own = $lookup[self::normalize(self::EACH_FIELD.$plain($tag).'.'.$field)] ?? null;
+
+                    $value = match ($field) {
+                        'name' => $name,
+                        'number' => (string) ($i + 1),
+                        'count' => (string) count($list),
+                        'capacity' => $capacity,
+                        default => $own === null ? null : (explode(self::EACH_SEPARATOR, $own)[$i] ?? ''),
+                    };
+
+                    return $value === null ? $t[0] : ($escape ? e($value) : $value);
+                },
+                $part,
+            ))->implode('');
+        };
 
         // A table row holding both tags is repeated whole, once per item.
         $text = preg_replace_callback(
             '/(<tr\b[^>]*>(?:(?!<\/tr>).)*?)\{\{\s*each\s+([^{}]+?)\s*\}\}((?:(?!<\/tr>).)*?)\{\{\s*\/each\s*\}\}((?:(?!<\/tr>).)*?<\/tr>)/isu',
-            fn (array $m): string => ($list = $items($m[2])) === null ? $m[0] : $repeat($m[1].$m[3].$m[4], $list, $capacityOf($m[2])),
+            fn (array $m): string => ($list = $items($m[2])) === null ? $m[0] : $repeat($m[1].$m[3].$m[4], $m[2], $list),
             $text,
         ) ?? $text;
 
         // Otherwise the part between the tags (their own paragraphs dropped).
         return preg_replace_callback(
             '/(?:<p[^>]*>\s*)?\{\{\s*each\s+([^{}]+?)\s*\}\}(?:\s*<\/p>)?(.*?)(?:<p[^>]*>\s*)?\{\{\s*\/each\s*\}\}(?:\s*<\/p>)?/isu',
-            fn (array $m): string => ($list = $items($m[1])) === null ? $m[0] : $repeat($m[2], $list, $capacityOf($m[1])),
+            fn (array $m): string => ($list = $items($m[1])) === null ? $m[0] : $repeat($m[2], $m[1], $list),
             $text,
         ) ?? $text;
     }
