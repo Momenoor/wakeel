@@ -32,13 +32,17 @@ use Carbon\Translator as CarbonTranslator;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Auth\Http\Controllers\LogoutController as FilamentLogoutController;
+use Filament\Forms\Components\Field;
+use Filament\Infolists\Components\Entry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Support\Assets\Css;
 use Filament\Support\Enums\Width;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Facades\FilamentView;
+use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\Summarizers\Summarizer;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\BaseFilter;
 use Filament\Tables\Table;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Auth\Events\Login;
@@ -227,6 +231,18 @@ class AppServiceProvider extends ServiceProvider
         // when sending) and each reader sees it in their own language. A
         // label already translated has no key and stays as it is.
         Action::configureUsing(fn (Action $action) => $action->translateLabel());
+
+        // The same for a table's columns and filters, an entry on a page and a form's field: one left to name
+        // itself from its attribute ("name", "is_active") showed "Name", "Is active" in English. A label
+        // already translated has no key and stays as it is.
+        // (A column or filter: its name made a label as Filament makes it, then translated — not translateLabel(),
+        // which would hand a label given as HTML to __() too.)
+        Column::configureUsing(fn (Column $column) => $column->label(fn (Column $column): string => __((string) str($column->getName())
+            ->beforeLast('.')->afterLast('.')->kebab()->replace(['-', '_'], ' ')->ucfirst())));
+        BaseFilter::configureUsing(fn (BaseFilter $filter) => $filter->label(fn (BaseFilter $filter): string => __((string) str($filter->getName())
+            ->before('.')->kebab()->replace(['-', '_'], ' ')->ucfirst())));
+        Entry::configureUsing(fn (Entry $entry) => $entry->translateLabel());
+        Field::configureUsing(fn (Field $field) => $field->translateLabel());
 
         // Roomier dialogs: a form opens wide, a confirmation a little wider
         // than Filament's own. One that sets its own width keeps it.

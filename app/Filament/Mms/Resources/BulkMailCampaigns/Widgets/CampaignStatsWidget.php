@@ -17,6 +17,12 @@ class CampaignStatsWidget extends BaseWidget
      */
     protected ?string $pollingInterval = null;
 
+    /** Two cards a row on a phone (not five one under the other), all five across on a wide screen. */
+    protected function getColumns(): int|array
+    {
+        return ['default' => 2, 'lg' => 5];
+    }
+
     #[On('bulk-mail-campaign-refreshed')]
     public function refreshStats(): void
     {

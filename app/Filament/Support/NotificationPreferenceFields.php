@@ -111,7 +111,8 @@ class NotificationPreferenceFields
                 ->collapsible()
                 ->columnSpanFull()
                 ->schema($types->map(fn (NotificationType $type): Fieldset => Fieldset::make($type->label())
-                    ->columns(3)
+                    // Its switches side by side on a phone too (the bell, email …), not one under the other.
+                    ->columns(['default' => 3])
                     ->schema(collect($type->channels())
                         ->reject(fn (NotificationChannel $channel): bool => $preferences->state($user, $type, $channel) === NotificationPreferences::HIDDEN)
                         ->map(fn (NotificationChannel $channel): Toggle => Toggle::make(self::STATE.'.'.self::key($type).'.'.$channel->value)

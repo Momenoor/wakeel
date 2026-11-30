@@ -268,14 +268,18 @@ class UnfiledEmails extends Page implements HasTable
                 TextColumn::make('from')
                     ->label(__('From'))
                     ->searchable()
-                    ->wrap(),
+                    ->wrap()
+                    // A long address broken rather than widening the table past the subject.
+                    ->extraAttributes(['style' => 'max-width: 11rem; overflow-wrap: anywhere']),
                 TextColumn::make('subject')
                     ->label(__('Subject'))
                     ->searchable()
                     ->weight('bold')
                     ->description(fn (MatterEmail $record): ?string => EmailJob::note($record, $this->getTableRecords()))
 
-                    ->wrap(),
+                    ->wrap()
+                    // Room for a subject on a phone: the table scrolls sideways rather than squeeze it.
+                    ->extraCellAttributes(['style' => 'min-width: 12rem']),
                 TextColumn::make('candidates')
                     ->label(__('May be about'))
                     // The matters it may be about, one point each.
@@ -286,7 +290,8 @@ class UnfiledEmails extends Page implements HasTable
                     ->size(TextSize::ExtraSmall)
                     ->wrap()
                     // A sender on no matter: any matter can be chosen by its number.
-                    ->placeholder(__('No matter found')),
+                    ->placeholder(__('No matter found'))
+                    ->extraCellAttributes(['style' => 'min-width: 12rem']),
             ])
 
             ->recordActions([

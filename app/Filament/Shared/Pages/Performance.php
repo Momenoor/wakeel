@@ -448,22 +448,24 @@ class Performance extends Page implements HasTable
                             TableColumn::make(__('Status'))->alignEnd(),
                         ])
                         ->schema([
-                            TextEntry::make('when'),
-                            TextEntry::make('user'),
+                            TextEntry::make('when')->label(__('When')),
+                            TextEntry::make('user')->label(__('User')),
                             TextEntry::make('name')
+                                ->label(__('Screen or action'))
                                 ->extraAttributes(['dir' => 'ltr', 'style' => self::NAME_STYLE])
                                 // The query run most often, under the screen.
                                 ->belowContent(fn (?string $state, TextEntry $component): ?Text => filled($query = data_get($component->getContainer()->getConstantState(), 'top_query'))
                                     ? Text::make($query)->fontFamily(FontFamily::Mono)->size(TextSize::ExtraSmall)->color('gray')->extraAttributes(['dir' => 'ltr', 'style' => 'word-break: break-all'])
                                     : null),
                             TextEntry::make('duration_ms')
+                                ->label('ms')
                                 ->numeric()
                                 ->color(fn ($state): ?string => $this->tone((float) $state))
                                 ->weight(fn ($state): ?FontWeight => $this->toneWeight((float) $state))
                                 ->alignEnd(),
-                            TextEntry::make('queries')->alignEnd(),
-                            TextEntry::make('repeated')->alignEnd(),
-                            TextEntry::make('status')->alignEnd(),
+                            TextEntry::make('queries')->label(__('Queries'))->alignEnd(),
+                            TextEntry::make('repeated')->label(__('Repeated'))->alignEnd(),
+                            TextEntry::make('status')->label(__('Status'))->alignEnd(),
                         ]),
                 ]),
         ]);

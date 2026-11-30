@@ -29,7 +29,7 @@ class IncentiveTypeConfigsOverviewWidget extends TableWidget
             ->query(fn (): Builder => $this->rowsQuery())
             ->heading(__('Type Configurations'))
             ->columns([
-                TextColumn::make('matterTypes.name')->label(__('Matter Type'))->listWithLineBreaks()->limitList(20),
+                TextColumn::make('matterTypes.name')->label(__('Matter Type'))->listWithLineBreaks()->limitList(3)->expandableLimitedList(),
                 TextColumn::make('calculation_type')->label(__('Type'))->badge()
                     ->color(fn ($state) => match ($state) {
                         'fixed' => 'success', 'tiered' => 'info', 'committee' => 'warning', default => 'gray',

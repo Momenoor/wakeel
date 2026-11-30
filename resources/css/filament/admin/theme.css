@@ -582,3 +582,62 @@ html {
 .wk-fixed-columns > table td {
     overflow-wrap: break-word;
 }
+
+/*
+ * On a phone.
+ *
+ * The chat and the to-do note open as a sheet across the screen, between
+ * the top bar and their round buttons (which stay, to close them), not as a
+ * box over part of the page that runs off its edge.
+ */
+@media (max-width: 639px) {
+    .fi-chat-widget:not(.wakeel-docked) .wakeel-dock-panel,
+    .fi-todo-note:not(.wakeel-docked) .wakeel-dock-panel {
+        position: fixed !important;
+        top: 4.5rem !important;
+        bottom: 5.5rem !important;
+        inset-inline: 0.5rem !important;
+        left: 0.5rem !important;
+        right: 0.5rem !important;
+        width: auto !important;
+        max-width: none !important;
+        height: auto !important;
+        max-height: none !important;
+        border-radius: 1rem !important;
+        transform: none !important;
+    }
+
+    /* A page's buttons (Edit, Delete, Issue letter …) smaller, so they take a row or two, not the first screen. */
+    .fi-header-actions-ctn {
+        gap: 0.375rem;
+    }
+
+    .fi-header-actions-ctn .fi-btn {
+        padding: 0.375rem 0.625rem;
+        font-size: 0.8125rem;
+        gap: 0.25rem;
+    }
+
+    .fi-header-heading {
+        font-size: 1.375rem;
+        line-height: 1.75rem;
+    }
+}
+
+@media (max-width: 639px) {
+    /* A table's wrapped text (a subject, a name, a sender …) at least 8rem wide: the table scrolls sideways
+       rather than squeeze it to a word a line. */
+    .fi-ta-text.fi-wrapped {
+        min-width: 8rem;
+    }
+
+    /* A calendar's title and buttons wrap onto two rows rather than run into each other; the title smaller. */
+    .fc .fc-header-toolbar {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    .fc .fc-toolbar-title {
+        font-size: 1.05rem;
+    }
+}

@@ -2,6 +2,10 @@
 
 namespace Tests\Feature\Filament;
 
+use App\Filament\Mms\Pages\Reports\MattersMonthlyReport;
+use App\Filament\Mms\Resources\BulkMailCampaigns\Widgets\CampaignStatsWidget;
+use App\Filament\Mms\Resources\Incentive\MatterTypeIncentiveConfigs\Pages\ViewMatterTypeIncentiveConfig;
+use App\Filament\Mms\Resources\LetterTemplates\Pages\ListLetterTemplates;
 use App\Filament\Mms\Resources\MatterRequests\Pages\ViewMatterRequest;
 use App\Filament\Mms\Resources\MatterRequests\Schemas\RequestHistoryEntry;
 use App\Filament\Mms\Resources\Matters\Pages\ListMatters;
@@ -17,6 +21,7 @@ use App\Models\Fee;
 use App\Models\Matter;
 use App\Models\MatterParty;
 use App\Models\MatterRequest;
+use App\Models\MatterTypeIncentiveConfig;
 use App\Models\Party;
 use App\Models\User;
 use App\Support\MobileDevice;
@@ -222,5 +227,50 @@ class MobileLayoutTest extends TestCase
             ->all();
 
         $this->assertSame([__('Step'), __('By'), __('Date'), __('Note')], $names);
+    }
+
+    /** Words that showed in English on the screens checked at phone width. */
+    public function test_labels_found_in_english_on_a_phone_are_in_the_readers_language(): void
+    {
+        app()->setLocale('ar');
+
+        $this->assertSame(__('Year'), Livewire::test(MattersMonthlyReport::class)->instance()->getTable()->getFilter('year')->getLabel());
+
+        $config = MatterTypeIncentiveConfig::create(['name' => 'Liquidation', 'calculation_type' => 'fixed', 'fixed_percentage' => 8, 'assistant_rate' => 10]);
+        Livewire::test(ViewMatterTypeIncentiveConfig::class, ['record' => $config->getKey()])
+            ->assertSee(__('Fixed'))
+            ->assertDontSeeHtml('>fixed<');
+    }
+
+    /**
+     * On a phone the chat and the to-do note open as a sheet across the screen, and a page's buttons are smaller
+     * — in the theme, and in its built file the pages load.
+     */
+    public function test_the_phone_design_is_in_the_built_theme(): void
+    {
+        $manifest = json_decode(file_get_contents(public_path('build/manifest.json')), true);
+        $built = file_get_contents(public_path('build/'.$manifest['resources/css/filament/admin/theme.css']['file']));
+
+        $this->assertStringContainsString('.fi-chat-widget:not(.wakeel-docked) .wakeel-dock-panel', $built);
+        $this->assertStringContainsString('.fi-todo-note:not(.wakeel-docked) .wakeel-dock-panel', $built);
+        $this->assertStringContainsString('.fi-header-actions-ctn .fi-btn', $built);
+        $this->assertStringContainsString('.fi-ta-text.fi-wrapped{min-width:8rem}', $built);
+        $this->assertStringContainsString('.fc .fc-header-toolbar', $built);
+    }
+
+    /** A column, a filter, an entry or a field that names itself from its attribute is named in the reader's language. */
+    public function test_a_self_named_column_is_translated(): void
+    {
+        app()->setLocale('ar');
+        $table = Livewire::test(ListLetterTemplates::class)->instance()->getTable();
+
+        $this->assertSame(__('Name'), $table->getColumn('name')->getLabel());
+        $this->assertSame(__('Is active'), $table->getColumn('is_active')->getLabel());
+        $this->assertNotSame('Is active', __('Is active'));
+    }
+
+    public function test_a_bulk_mail_campaigns_numbers_go_two_a_row_on_a_phone(): void
+    {
+        $this->assertSame(['default' => 2, 'lg' => 5], (fn () => $this->getColumns())->call(new CampaignStatsWidget));
     }
 }

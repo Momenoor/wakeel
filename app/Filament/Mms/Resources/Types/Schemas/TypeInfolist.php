@@ -163,12 +163,14 @@ class TypeInfolist
                                     RepeatableEntry\TableColumn::make(__('Days To')),
                                     RepeatableEntry\TableColumn::make(__('Percentage')),
                                 ])
+                                // Stacked on a phone, each value under its heading's name.
                                 ->schema([
                                     TextEntry::make('difficulty')
+                                        ->label(__('Difficulty'))
                                         ->formatStateUsing(fn ($state): string => $state instanceof MatterDifficulty ? (string) $state->getLabel() : (MatterDifficulty::tryFrom((string) $state)?->getLabel() ?? (string) $state)),
-                                    TextEntry::make('days_from'),
-                                    TextEntry::make('days_to')->placeholder('∞'),
-                                    TextEntry::make('percentage')->suffix('%'),
+                                    TextEntry::make('days_from')->label(__('Days From')),
+                                    TextEntry::make('days_to')->label(__('Days To'))->placeholder('∞'),
+                                    TextEntry::make('percentage')->label(__('Percentage'))->suffix('%'),
                                 ])
                                 ->columnSpanFull(),
                         ]),

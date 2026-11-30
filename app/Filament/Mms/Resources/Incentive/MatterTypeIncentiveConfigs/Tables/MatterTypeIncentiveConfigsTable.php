@@ -13,7 +13,7 @@ class MatterTypeIncentiveConfigsTable
     {
         return $table
             ->columns([
-                TextColumn::make('matterTypes.name')->label(__('Matter Type'))->sortable()->searchable()->listWithLineBreaks()->limitList(20),
+                TextColumn::make('matterTypes.name')->label(__('Matter Type'))->sortable()->searchable()->listWithLineBreaks()->limitList(3)->expandableLimitedList(),
                 TextColumn::make('calculation_type')->label(__('Type'))->badge()
                     ->color(fn ($state) => match ($state) {
                         'fixed' => 'success', 'tiered' => 'info', 'committee' => 'warning', default => 'gray',

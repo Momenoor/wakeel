@@ -80,6 +80,7 @@ class MattersMonthlyReport extends Page implements HasTable
             ])
             ->filters([
                 SelectFilter::make('year')
+                    ->label(__('Year'))
                     ->options(function () {
                         return Matter::query()
                             ->whereNotNull('year')

@@ -17,6 +17,10 @@ class MatterTypeIncentiveConfigInfolist
                     TextEntry::make('matterTypes.name')->label(__('Matter Type'))->listWithLineBreaks()->limitList(20),
                     TextEntry::make('name')->label(__('Name')),
                     TextEntry::make('calculation_type')->label(__('Type'))->badge()
+                        // In the reader's language, as on the list (Fixed, Tiered, Committee), not the stored "fixed".
+                        ->formatStateUsing(fn ($state) => match ($state) {
+                            'fixed' => __('Fixed'), 'tiered' => __('Tiered'), 'committee' => __('Committee'), default => $state,
+                        })
                         ->color(fn ($state) => match ($state) {
                             'fixed' => 'success', 'tiered' => 'info', 'committee' => 'warning', default => 'gray',
                         }),

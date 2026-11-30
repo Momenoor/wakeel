@@ -278,7 +278,7 @@ return [
          */
         'activity_chart' => [
             'enabled' => true,
-            'heading' => 'Activity Over Time',
+            'heading' => null, // null: the package's translation (النشاط بمرور الوقت in Arabic), not English on every screen
             'sort' => 1,
             'max_height' => '300px',
             'polling_interval' => null, // e.g., '10s', '1m', null to disable
