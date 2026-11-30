@@ -33,7 +33,7 @@ class EmployeeRequestsTable
                     ->label(__('Request'))
                     ->badge(),
                 // What was asked: the money and its months, or the certificate and whom it is to.
-                TextColumn::make('details')
+                TextColumn::make('details')->visibleFrom('md')
                     ->label(__('Details'))
                     ->state(fn (EmployeeRequest $record): string => match (true) {
                         (bool) $record->type?->isRepaid() => __(':amount AED over :months months, from :month', ['amount' => number_format((float) $record->amount, 2), 'months' => $record->months, 'month' => $record->starts_on?->translatedFormat('F Y')]),
@@ -45,15 +45,15 @@ class EmployeeRequestsTable
                     ->label(__('Status'))
                     ->badge(),
                 // Money: whether the accountant paid it yet.
-                TextColumn::make('paid_on')
+                TextColumn::make('paid_on')->visibleFrom('md')
                     ->label(__('Paid on'))
                     ->date()
                     ->placeholder(fn (EmployeeRequest $record): ?string => $record->awaitsPayment() ? __('Not paid yet') : '—'),
-                TextColumn::make('approver.display_name')
+                TextColumn::make('approver.display_name')->visibleFrom('md')
                     ->label(__('Decided by'))
                     ->placeholder('—')
                     ->toggleable(),
-                TextColumn::make('created_at')
+                TextColumn::make('created_at')->visibleFrom('md')
                     ->label(__('Requested on'))
                     ->date()
                     ->sortable(),
@@ -65,9 +65,11 @@ class EmployeeRequestsTable
             ])
             ->defaultSort('created_at', 'desc')
             ->recordActions([
-                ViewAction::make(),
-                ...EmployeeRequestActions::forList(),
-                ActionGroup::make([EditAction::make(), DeleteAction::make()]),
+                ActionGroup::make([
+                    ViewAction::make(),
+                    ...EmployeeRequestActions::forList(),
+                    ActionGroup::make([EditAction::make(), DeleteAction::make()])->dropdown(false),
+                ]),
             ]);
     }
 }

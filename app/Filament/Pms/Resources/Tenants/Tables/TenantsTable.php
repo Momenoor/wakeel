@@ -25,13 +25,13 @@ class TenantsTable
                 TextColumn::make('tenant_type')
                     ->label(__('Type'))
                     ->badge(),
-                TextColumn::make('identification_type')
+                TextColumn::make('identification_type')->visibleFrom('md')
                     ->label(__('Identification Type'))
                     ->badge(),
                 TextColumn::make('identification_number')
                     ->label(__('Identification Number'))
                     ->searchable(),
-                TextColumn::make('trn')
+                TextColumn::make('trn')->visibleFrom('md')
                     ->label(__('TRN'))
                     ->placeholder('—'),
                 TextColumn::make('emergency_contact_name')

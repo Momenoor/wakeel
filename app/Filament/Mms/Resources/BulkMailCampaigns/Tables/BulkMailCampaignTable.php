@@ -3,6 +3,7 @@
 namespace App\Filament\Mms\Resources\BulkMailCampaigns\Tables;
 
 use App\Filament\Mms\Imports\BulkMailRecipientImporter;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -22,7 +23,7 @@ class BulkMailCampaignTable
                     ->label(__('bulk_mail.fields.name'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('from_sender_key')
+                TextColumn::make('from_sender_key')->visibleFrom('md')
                     ->label(__('bulk_mail.fields.from_sender'))
                     ->badge(),
                 TextColumn::make('status')
@@ -32,7 +33,7 @@ class BulkMailCampaignTable
                 TextColumn::make('stats')
                     ->label(__('bulk_mail.fields.progress'))
                     ->getStateUsing(fn ($record) => "{$record->sent_count} / {$record->total_recipients} (".__('bulk_mail.fields.failed').": {$record->failed_count})"),
-                TextColumn::make('scheduled_at')
+                TextColumn::make('scheduled_at')->visibleFrom('md')
                     ->label(__('bulk_mail.fields.scheduled_at'))
                     ->dateTime()
                     ->sortable(),
@@ -46,16 +47,18 @@ class BulkMailCampaignTable
                 //
             ])
             ->recordActions([
-                ViewAction::make(),
-                EditAction::make(),
-                ImportAction::make()
-                    ->importer(BulkMailRecipientImporter::class)
-                    ->label(__('bulk_mail.actions.import'))
-                    ->options(fn ($record) => [
-                        'campaign_id' => $record->id,
-                    ])
-                    ->icon('heroicon-o-arrow-up-tray'),
-                DeleteAction::make(),
+                ActionGroup::make([
+                    ViewAction::make(),
+                    EditAction::make(),
+                    ImportAction::make()
+                        ->importer(BulkMailRecipientImporter::class)
+                        ->label(__('bulk_mail.actions.import'))
+                        ->options(fn ($record) => [
+                            'campaign_id' => $record->id,
+                        ])
+                        ->icon('heroicon-o-arrow-up-tray'),
+                    DeleteAction::make(),
+                ]),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

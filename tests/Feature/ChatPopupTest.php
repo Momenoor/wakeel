@@ -223,4 +223,28 @@ class ChatPopupTest extends TestCase
 
         $this->assertSame([], $wrong);
     }
+
+    /**
+     * In a narrow chat the buttons sit on their own row above the message
+     * box; the box grows to two lines, then scrolls, and Enter sends.
+     */
+    public function test_the_message_box_is_its_own_row_in_a_narrow_chat_and_two_lines_tall_at_most(): void
+    {
+        $me = User::factory()->create();
+        $conversation = ChatConversation::betweenUsers($me, User::factory()->create());
+        $this->actingAs($me);
+
+        Livewire::test(ChatWidget::class, ['mode' => 'popup'])
+            ->call('toggleOpen')
+            ->call('selectConversation', $conversation->id)
+            ->assertSeeHtml('<textarea')
+            ->assertSeeHtml('rows="1"')
+            ->assertSeeHtml('$el.form.requestSubmit()')
+            ->assertSeeHtml('container-type: inline-size')
+            ->assertSeeHtml('@container chat-compose (max-width: 26rem)')
+            ->assertSeeHtml('.fi-chat-compose-input { order: 2; flex-basis: 100%; }')
+            ->assertSeeHtml('max-height: calc(2 * 1.25rem + 1.25rem); overflow-y: auto;')
+            ->assertDontSeeHtml('type="text"
+                x-ref="input"');
+    }
 }

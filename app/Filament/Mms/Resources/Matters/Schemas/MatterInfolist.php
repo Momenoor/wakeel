@@ -145,7 +145,9 @@ class MatterInfolist
                         Tab::make(__('Overview'))->key('overview', isInheritable: false)
                             ->icon('heroicon-o-document-text')
                             ->visible(fn (): bool => ScreenPermissions::can(ScreenPermissions::MATTER_OVERVIEW_TAB))
-                            ->columns(2)
+                            // Side by side on a wide screen; one under the other below it, so the parties' rows
+                            // get the whole width on a tablet or a phone.
+                            ->columns(['default' => 1, 'xl' => 2])
                             ->schema([
                                 Grid::make(1)->columnSpan(1)->schema([
                                     static::identitySection(),
@@ -506,13 +508,13 @@ class MatterInfolist
     {
         return Section::make(__('Basic Information'))
             ->icon('heroicon-o-hashtag')
-            ->columns(2)
+            ->columns(['default' => 2])
             ->schema([
                 TextEntry::make('year')->label(__('Year')),
                 TextEntry::make('number')->label(__('Number')),
                 TextEntry::make('status')->label(__('Status'))
                     ->formatStateUsing(fn ($state) => $state->getLabel())
-                    ->badge()->columnSpan(2),
+                    ->badge()->columnSpanFull(),
                 TextEntry::make('collection_status')->label(__('Collection'))->badge(),
                 IconEntry::make('has_court_penalty')->label(__('Has Court Penalty'))->boolean(),
                 TextEntry::make('commissioning')->label(__('Commissioning'))
@@ -543,7 +545,7 @@ class MatterInfolist
     {
         return Section::make(__('Classification'))
             ->icon('heroicon-o-tag')
-            ->columns(2)
+            ->columns(['default' => 2])
             ->schema([
                 TextEntry::make('court.name')->label(__('Court'))->icon('heroicon-o-building-library'),
                 TextEntry::make('type.name')->label(__('Type'))->icon('heroicon-o-rectangle-stack'),
@@ -583,7 +585,7 @@ class MatterInfolist
 
                         return $entries;
                     })
-                    ->columns(2)
+                    ->columns(['default' => 2])
                     ->columnSpanFull(),
             ]);
     }
@@ -592,7 +594,7 @@ class MatterInfolist
     {
         return Section::make(__('Key Dates'))
             ->icon('heroicon-o-calendar-days')
-            ->columns(2)
+            ->columns(['default' => 2])
             ->schema([
                 TextEntry::make('received_at')->label(__('Court Assigning Date'))->date()
                     ->icon('heroicon-o-arrow-down-tray')->placeholder('—'),
@@ -626,7 +628,7 @@ class MatterInfolist
 
                         return $record->requests->sortByDesc('id')->values();
                     })
-                    ->columns(4)
+                    ->columns(['default' => 2, 'md' => 4])
                     ->columnSpanFull()
                     ->schema([
                         TextEntry::make('id')->color('primary')->icon(Heroicon::Hashtag)->default(0)->label(__('Number'))->url(fn ($record) => route('filament.mms.resources.matter-requests.view', $record)),
@@ -736,7 +738,7 @@ class MatterInfolist
             ->schema([
                 RepeatableEntry::make('indexedExperts')
                     ->hiddenLabel()
-                    ->columns(7)
+                    ->columns(['default' => 2, 'md' => 7])
                     ->columnSpanFull()
                     ->schema([
                         TextEntry::make('type')
@@ -750,7 +752,7 @@ class MatterInfolist
                             ->label(__('Name'))
                             ->icon('heroicon-o-user-circle')
                             ->weight(FontWeight::SemiBold)
-                            ->columnSpan(5),
+                            ->columnSpan(['default' => 2, 'md' => 5]),
                     ]),
             ]);
     }
@@ -763,7 +765,7 @@ class MatterInfolist
             ->schema([
                 RepeatableEntry::make('indexedParties')
                     ->hiddenLabel()
-                    ->columns(7)
+                    ->columns(['default' => 2, 'md' => 7])
                     ->columnSpanFull()
                     ->schema([
                         TextEntry::make('type')
@@ -782,7 +784,7 @@ class MatterInfolist
                             ->label(__('Name'))
                             ->icon('heroicon-o-user-circle')
                             ->weight(FontWeight::SemiBold)
-                            ->columnSpan(3)
+                            ->columnSpan(['default' => 2, 'md' => 3])
                             ->grow(),
                         // The party's latest phone and email.
                         TextEntry::make('party_contact')
@@ -791,40 +793,40 @@ class MatterInfolist
                             ->placeholder('—')
                             ->extraAttributes(['dir' => 'ltr', 'style' => 'text-align: start;'])
                             ->copyable()
-                            ->columnSpan(2),
+                            ->columnSpan(['default' => 2, 'md' => 2]),
                         RepeatableEntry::make('representatives')
                             ->label(__('Representatives'))
-                            ->columns(5)
+                            ->columns(['default' => 2, 'md' => 5])
                             ->columnSpanFull()
                             ->visible(fn ($record) => $record?->representatives?->isNotEmpty())
                             ->schema([
                                 TextEntry::make('party.name')->label(__('Name'))
-                                    ->icon('heroicon-o-user')->columnSpan(3),
+                                    ->icon('heroicon-o-user')->columnSpan(['default' => 2, 'md' => 3]),
                                 TextEntry::make('party_contact')
                                     ->label(__('Contact'))
                                     ->state(fn ($record): ?string => $record?->party?->contactLine())
                                     ->placeholder('—')
                                     ->extraAttributes(['dir' => 'ltr', 'style' => 'text-align: start;'])
                                     ->copyable()
-                                    ->columnSpan(2),
+                                    ->columnSpan(['default' => 2, 'md' => 2]),
                             ]),
                     ]),
                 // Added at the meetings' minutes.
                 RepeatableEntry::make('attendeesOnly')
                     ->label(__('Meeting attendees'))
-                    ->columns(5)
+                    ->columns(['default' => 2, 'md' => 5])
                     ->columnSpanFull()
                     ->visible(fn ($record) => (bool) $record?->attendeesOnly->isNotEmpty())
                     ->schema([
                         TextEntry::make('party.name')->label(__('Name'))
-                            ->icon('heroicon-o-user')->columnSpan(3),
+                            ->icon('heroicon-o-user')->columnSpan(['default' => 2, 'md' => 3]),
                         TextEntry::make('party_contact')
                             ->label(__('Contact'))
                             ->state(fn ($record): ?string => $record?->party?->contactLine())
                             ->placeholder('—')
                             ->extraAttributes(['dir' => 'ltr', 'style' => 'text-align: start;'])
                             ->copyable()
-                            ->columnSpan(2),
+                            ->columnSpan(['default' => 2, 'md' => 2]),
                     ]),
             ]);
     }
@@ -889,7 +891,7 @@ class MatterInfolist
                     ->label(__('Fees'))
                     // Newest first: by its date, then by when it was added.
                     ->state(fn (Matter $record) => $record->fees->sortBy([['date', 'desc'], ['id', 'desc']])->values())
-                    ->columns(5)
+                    ->columns(['default' => 2, 'md' => 5])
                     ->columnSpanFull()
                     ->schema([
                         TextEntry::make('total')
@@ -929,12 +931,12 @@ class MatterInfolist
                             static::deleteFeeAction(),
                         ])->alignEnd(),
                         TextEntry::make('description')->label(__('Description'))
-                            ->placeholder('—')->columnSpan(2),
+                            ->placeholder('—')->columnSpan(['default' => 2, 'md' => 2]),
                         AttachmentList::make(),
                         // What it was reduced by: each credit note, its document with it.
                         RepeatableEntry::make('creditNotes')
                             ->label(__('Credit notes'))
-                            ->columns(5)
+                            ->columns(['default' => 2, 'md' => 5])
                             ->columnSpanFull()
                             ->visible(fn (Fee $record): bool => $record->creditNotes->isNotEmpty())
                             ->schema([
@@ -953,7 +955,7 @@ class MatterInfolist
                             ]),
                         RepeatableEntry::make('allocations')
                             ->label(__('Payment History'))
-                            ->columns(4)
+                            ->columns(['default' => 2, 'md' => 4])
                             ->columnSpanFull()
                             ->visible(fn ($record) => $record?->allocations?->isNotEmpty())
                             ->schema([
@@ -961,7 +963,7 @@ class MatterInfolist
                                     ->aed()->weight(FontWeight::SemiBold)->color('success'),
                                 TextEntry::make('date')->label(__('Date'))->date(),
                                 TextEntry::make('description')->label(__('Notes'))
-                                    ->placeholder('—')->columnSpan(2),
+                                    ->placeholder('—')->columnSpan(['default' => 2, 'md' => 2]),
                                 AttachmentList::make()->label(__('Receipts')),
                                 Actions::make([
                                     static::attachFilesAction('attachPaymentFiles', fn () => auth()->user()->can('CollectFee:Matter')),
@@ -1011,7 +1013,7 @@ class MatterInfolist
                     // Newest first.
                     ->state(fn (Matter $record) => $record->expenses->sortBy([['date', 'desc'], ['id', 'desc']])->values())
                     ->visible(fn (Matter $record): bool => $record->expenses->isNotEmpty())
-                    ->columns(5)
+                    ->columns(['default' => 2, 'md' => 5])
                     ->columnSpanFull()
                     ->schema([
                         TextEntry::make('amount')->label(__('Amount'))->aed()->weight(FontWeight::SemiBold)->color('danger'),
@@ -1046,7 +1048,7 @@ class MatterInfolist
                 RepeatableEntry::make('marketing_rows')
                     ->hiddenLabel()
                     ->state(fn (Matter $record): array => static::marketingRows($record))
-                    ->columns(5)
+                    ->columns(['default' => 2, 'md' => 5])
                     ->schema([
                         TextEntry::make('name')->label(__('Marketer'))->weight(FontWeight::SemiBold),
                         TextEntry::make('kind')->label(__('Kind'))->badge(),
@@ -1187,7 +1189,7 @@ class MatterInfolist
                             ->unique()->implode(' · ');
 
                         return Group::make()
-                            ->columns(6)
+                            ->columns(['default' => 2, 'md' => 6])
                             ->columnSpanFull()
                             ->schema([
                                 TextEntry::make("incentive_{$calculationId}_calc")
@@ -1459,14 +1461,14 @@ class MatterInfolist
             ->schema([
                 RepeatableEntry::make('attachments')
                     ->hiddenLabel()
-                    ->columns(5)
+                    ->columns(['default' => 2, 'md' => 5])
                     ->columnSpanFull()
                     ->visible(fn ($record) => $record?->attachments?->isNotEmpty())
                     ->schema([
                         TextEntry::make('name')
                             ->label(__('Name'))
                             ->weight(FontWeight::SemiBold)
-                            ->columnSpan(4)
+                            ->columnSpan(['default' => 2, 'md' => 4])
                             ->alignStart()
                             ->icon('heroicon-o-document-text')
                             ->url(fn ($record) => $record->url())
@@ -1493,7 +1495,7 @@ class MatterInfolist
                         TextEntry::make('created_at')
                             ->label(__('Date'))
                             ->dateTime(format: 'M, d Y - H:i A')
-                            ->columnSpan(2)
+                            ->columnSpan(['default' => 2, 'md' => 2])
                             ->icon('heroicon-o-calendar'),
                     ]),
             ]);

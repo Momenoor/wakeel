@@ -153,7 +153,7 @@ class DeductionsReconciliationReport extends Page implements HasTable
                     ->sortable()
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
 
-                TextColumn::make('deductions_total')
+                TextColumn::make('deductions_total')->visibleFrom('md')
                     ->label(__('Deductions'))
                     ->aed()
                     ->alignEnd()
@@ -177,7 +177,7 @@ class DeductionsReconciliationReport extends Page implements HasTable
                     ->weight('bold')
                     ->color(fn ($state) => abs((float) $state) < 0.005 ? 'success' : 'danger'),
 
-                TextColumn::make('reconciles')
+                TextColumn::make('reconciles')->visibleFrom('md')
                     ->label(__('Reconciles'))
                     ->badge()
                     ->getStateUsing(fn ($record) => abs((float) $record->revenue_billed - (float) $record->cash_received) < 0.005
@@ -185,7 +185,7 @@ class DeductionsReconciliationReport extends Page implements HasTable
                         : __('Check'))
                     ->color(fn ($state) => $state === __('Balanced') ? 'success' : 'danger'),
 
-                TextColumn::make('wrong_signed_count')
+                TextColumn::make('wrong_signed_count')->visibleFrom('md')
                     ->label(__('Wrong-signed Fees'))
                     ->badge()
                     ->color(fn ($state) => (int) $state > 0 ? 'danger' : 'gray')

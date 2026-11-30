@@ -9,6 +9,7 @@ use App\Models\ErrorReport;
 use App\Support\Dates;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -157,7 +158,7 @@ class ErrorReportResource extends Resource
                         ? __('Last seen :when', ['when' => $record->lastSeen()?->diffForHumans()])
                         : $record->created_at?->diffForHumans())
                     ->sortable(),
-                TextColumn::make('user.name')
+                TextColumn::make('user.name')->visibleFrom('md')
                     ->label(__('User'))
                     ->placeholder(__('Nobody signed in'))
                     ->searchable(),
@@ -169,7 +170,7 @@ class ErrorReportResource extends Resource
                     ->limit(90)
                     ->wrap()
                     ->searchable(['message', 'exception', 'file']),
-                TextColumn::make('source')
+                TextColumn::make('source')->visibleFrom('md')
                     ->label(__('Source'))
                     ->badge()
                     ->color('gray')
@@ -179,7 +180,7 @@ class ErrorReportResource extends Resource
                     ->badge()
                     ->color(fn (int $state): string => $state > 1 ? 'warning' : 'gray')
                     ->sortable(),
-                TextColumn::make('resolved_at')
+                TextColumn::make('resolved_at')->visibleFrom('md')
                     ->label(__('Status'))
                     ->badge()
                     ->state(fn (ErrorReport $record): string => $record->resolved_at ? __('Resolved') : __('Unresolved'))
@@ -202,10 +203,12 @@ class ErrorReportResource extends Resource
                 Filter::make('today')->label(__('Today'))->query(fn (Builder $query) => $query->where('created_at', '>=', today())),
             ])
             ->recordActions([
-                ViewAction::make(),
-                self::resolveAction(),
-                self::reopenAction(),
-                DeleteAction::make(),
+                ActionGroup::make([
+                    ViewAction::make(),
+                    self::resolveAction(),
+                    self::reopenAction(),
+                    DeleteAction::make(),
+                ]),
             ])
             ->toolbarActions([
                 BulkAction::make('resolve')

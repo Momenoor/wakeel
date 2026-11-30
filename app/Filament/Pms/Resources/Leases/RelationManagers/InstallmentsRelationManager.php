@@ -14,6 +14,7 @@ use App\Support\Currency;
 use App\Support\ScreenPermissions;
 use App\Support\UaeBanks;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -83,32 +84,32 @@ class InstallmentsRelationManager extends RelationManager
                     ->label(__('Due Date'))
                     ->date()
                     ->sortable(),
-                TextColumn::make('net_amount')
+                TextColumn::make('net_amount')->visibleFrom('md')
                     ->label(__('Net'))
                     ->aed(),
-                TextColumn::make('vat_amount')
+                TextColumn::make('vat_amount')->visibleFrom('md')
                     ->label(__('VAT'))
                     ->aed(),
                 TextColumn::make('total_due_amount')
                     ->label(__('Total Due'))
                     ->aed()
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
-                TextColumn::make('paid_amount')
+                TextColumn::make('paid_amount')->visibleFrom('md')
                     ->label(__('Paid'))
                     ->aed(),
                 TextColumn::make('balance_due')
                     ->label(__('Balance'))
                     ->aed()
                     ->weight('bold'),
-                TextColumn::make('payment_method')
+                TextColumn::make('payment_method')->visibleFrom('md')
                     ->label(__('Method'))
                     ->badge()
                     ->placeholder('—'),
-                TextColumn::make('transaction_reference')
+                TextColumn::make('transaction_reference')->visibleFrom('md')
                     ->label(__('Cheque / Ref.'))
                     ->placeholder('—')
                     ->toggleable(),
-                TextColumn::make('bank_name')
+                TextColumn::make('bank_name')->visibleFrom('md')
                     ->label(__('Bank'))
                     ->placeholder('—')
                     ->toggleable(),
@@ -126,9 +127,11 @@ class InstallmentsRelationManager extends RelationManager
                 $this->generateScheduleAction(),
             ])
             ->recordActions([
-                $this->viewPaymentsAction(),
-                $this->recordPaymentAction(),
-                $this->markBouncedAction(),
+                ActionGroup::make([
+                    $this->viewPaymentsAction(),
+                    $this->recordPaymentAction(),
+                    $this->markBouncedAction(),
+                ]),
             ])
             ->emptyStateHeading(__('No instalments yet'));
     }

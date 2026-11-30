@@ -21,9 +21,9 @@ class MatterTypeIncentiveConfigsTable
                     ->formatStateUsing(fn ($state) => match ($state) {
                         'fixed' => __('Fixed'), 'tiered' => __('Tiered'), 'committee' => __('Committee'), default => $state,
                     }),
-                TextColumn::make('fixed_percentage')->label(__('Fixed %'))->suffix('%')->placeholder('—'),
+                TextColumn::make('fixed_percentage')->visibleFrom('md')->label(__('Fixed %'))->suffix('%')->placeholder('—'),
                 TextColumn::make('assistant_rate')->label(__('Assistant Rate'))->suffix('%'),
-                TextColumn::make('tiers_count')->counts('tiers')->label(__('Tiers')),
+                TextColumn::make('tiers_count')->visibleFrom('md')->counts('tiers')->label(__('Tiers')),
             ])
             ->filters([
                 //

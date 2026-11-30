@@ -46,21 +46,21 @@ class PaymentsReceivedReport extends PmsReport
                     ->state(fn (InstallmentPayment $payment) => static::tenantOf($payment->installment?->lease))
                     ->weight('bold')
                     ->wrap(),
-                TextColumn::make('units_label')
+                TextColumn::make('units_label')->visibleFrom('md')
                     ->label(__('Units'))
                     ->state(fn (InstallmentPayment $payment) => static::unitsOf($payment->installment?->lease))
                     ->wrap(),
-                TextColumn::make('installment.due_date')
+                TextColumn::make('installment.due_date')->visibleFrom('md')
                     ->label(__('Instalment due'))
                     ->date(),
                 TextColumn::make('payment_method')
                     ->label(__('Method'))
                     ->badge(),
-                TextColumn::make('bank_name')
+                TextColumn::make('bank_name')->visibleFrom('md')
                     ->label(__('Bank'))
                     ->placeholder('—')
                     ->searchable(),
-                TextColumn::make('transaction_reference')
+                TextColumn::make('transaction_reference')->visibleFrom('md')
                     ->label(__('Reference'))
                     ->placeholder('—')
                     ->searchable(),

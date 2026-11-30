@@ -25,7 +25,7 @@ class CompaniesTable
                     ->description(fn (Company $record): ?string => $record->name_ar)
                     ->searchable(['name', 'name_ar'])
                     ->sortable(),
-                TextColumn::make('trade_license_no')
+                TextColumn::make('trade_license_no')->visibleFrom('md')
                     ->label(__('Licence number'))
                     ->description(fn (Company $record): ?string => $record->license_authority)
                     ->searchable()
@@ -41,11 +41,11 @@ class CompaniesTable
                     ->date()
                     ->sortable()
                     ->placeholder('—'),
-                TextColumn::make('establishment_card_no')
+                TextColumn::make('establishment_card_no')->visibleFrom('md')
                     ->label(__('Establishment card number'))
                     ->searchable()
                     ->placeholder('—'),
-                TextColumn::make('establishment_card_expiry')
+                TextColumn::make('establishment_card_expiry')->visibleFrom('md')
                     ->label(__('Establishment card expiry'))
                     ->date()
                     ->sortable()
@@ -53,13 +53,13 @@ class CompaniesTable
                 // The alarm: a badge for each document expired (red) or expiring soon (amber).
                 ExpiringDocuments::column(Company::EXPIRING),
                 // Those on staff whose visas are under its establishment card.
-                TextColumn::make('sponsored_count')
+                TextColumn::make('sponsored_count')->visibleFrom('md')
                     ->label(__('Sponsored employees'))
                     ->badge()
                     ->color('info')
                     ->icon('heroicon-o-users')
                     ->sortable(),
-                TextColumn::make('owned_attachments_count')
+                TextColumn::make('owned_attachments_count')->visibleFrom('md')
                     ->label(__('Documents'))
                     ->badge()
                     ->color('gray')

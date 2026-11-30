@@ -36,7 +36,7 @@ class LeaseInfolist
                         TextEntry::make('security_deposit_amount')
                             ->label(__('Security Deposit'))
                             ->aed(),
-                    ])->columns(4),
+                    ])->columns(['default' => 2, 'md' => 4]),
 
                 Section::make(__('Attestation'))
                     ->schema([
@@ -59,7 +59,7 @@ class LeaseInfolist
                         TextEntry::make('dispute_status')
                             ->label(__('Dispute Status'))
                             ->badge(),
-                    ])->columns(3),
+                    ])->columns(['default' => 2, 'md' => 3]),
 
                 Section::make(__('Tenants'))
                     ->schema([

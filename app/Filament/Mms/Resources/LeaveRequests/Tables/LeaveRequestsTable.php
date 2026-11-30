@@ -10,6 +10,7 @@ use App\Filament\Mms\Actions\Leave\EndLeaveEarlyAction;
 use App\Filament\Mms\Actions\Leave\RejectLeaveAction;
 use App\Models\LeaveRequest;
 use App\Models\LeaveRequestPeriod;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -34,7 +35,7 @@ class LeaveRequestsTable
                     ->label(__('From'))
                     ->date()
                     ->sortable(),
-                TextColumn::make('end_date')
+                TextColumn::make('end_date')->visibleFrom('md')
                     ->label(__('To'))
                     ->date()
                     ->sortable(),
@@ -44,7 +45,7 @@ class LeaveRequestsTable
                 // A pending request has no breakdown yet — classifying it is the
                 // approver's job, done on the approval form. Until then this
                 // column says so rather than showing a misleading blank.
-                TextColumn::make('breakdown')
+                TextColumn::make('breakdown')->visibleFrom('md')
                     ->label(__('Breakdown'))
                     ->badge()
                     ->color('gray')
@@ -58,7 +59,7 @@ class LeaveRequestsTable
                     ->placeholder(fn (LeaveRequest $record): string => $record->isPending()
                         ? __('Set on approval')
                         : '—'),
-                TextColumn::make('unpaid')
+                TextColumn::make('unpaid')->visibleFrom('md')
                     ->label(__('Unpaid Days'))
                     ->badge()
                     ->color(fn (float $state): string => $state > 0 ? 'danger' : 'success')
@@ -67,7 +68,7 @@ class LeaveRequestsTable
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge(),
-                TextColumn::make('created_at')
+                TextColumn::make('created_at')->visibleFrom('md')
                     ->label(__('Submitted'))
                     ->dateTime()
                     ->since()
@@ -104,19 +105,19 @@ class LeaveRequestsTable
                     ->visible(fn (): bool => self::managesOthers()),
             ])
             ->recordActions([
-                ApproveLeaveAction::make(),
-                ChangeLeaveTypesAction::make(),
-                EndLeaveEarlyAction::make(),
-                RejectLeaveAction::make(),
-                EditAction::make()
-                    ->iconButton()
-                    // Once decided, the record is evidence of a decision. Editing
-                    // the dates afterwards would leave the leave ledger saying one
-                    // thing and the request another.
-                    ->visible(fn (LeaveRequest $record): bool => $record->isPending()),
-                DeleteAction::make()
-                    ->iconButton()
-                    ->visible(fn (LeaveRequest $record): bool => $record->isPending()),
+                ActionGroup::make([
+                    ApproveLeaveAction::make(),
+                    ChangeLeaveTypesAction::make(),
+                    EndLeaveEarlyAction::make(),
+                    RejectLeaveAction::make(),
+                    EditAction::make()
+                        // Once decided, the record is evidence of a decision. Editing
+                        // the dates afterwards would leave the leave ledger saying one
+                        // thing and the request another.
+                        ->visible(fn (LeaveRequest $record): bool => $record->isPending()),
+                    DeleteAction::make()
+                        ->visible(fn (LeaveRequest $record): bool => $record->isPending()),
+                ]),
             ])
             ->emptyStateHeading(__('No leave requests'))
             ->emptyStateActions([

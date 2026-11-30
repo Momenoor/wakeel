@@ -60,10 +60,10 @@ class UpcomingInstallmentsWidget extends TableWidget
                 TextColumn::make('tenant')
                     ->label(__('Tenant'))
                     ->state(fn (Installment $record): string => $record->lease?->primaryTenant()?->party?->name ?? '—'),
-                TextColumn::make('building')
+                TextColumn::make('building')->visibleFrom('md')
                     ->label(__('Building'))
                     ->state(fn (Installment $record): string => $record->lease?->units->pluck('property.name')->filter()->unique()->implode(', ') ?: '—'),
-                TextColumn::make('units')
+                TextColumn::make('units')->visibleFrom('md')
                     ->label(__('Units'))
                     ->state(fn (Installment $record): string => $record->lease?->units->pluck('unit_number')->implode(', ') ?: '—'),
                 TextColumn::make('balance_due')

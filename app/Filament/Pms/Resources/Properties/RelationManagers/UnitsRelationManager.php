@@ -125,13 +125,13 @@ class UnitsRelationManager extends RelationManager
                     ->label(__('Unit Number'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('floor')
+                TextColumn::make('floor')->visibleFrom('md')
                     ->label(__('Floor'))
                     ->placeholder('—'),
                 TextColumn::make('unit_type')
                     ->label(__('Type'))
                     ->badge(),
-                TextColumn::make('property_classification')
+                TextColumn::make('property_classification')->visibleFrom('md')
                     ->label(__('Classification'))
                     ->badge(),
                 TextColumn::make('rental_rate')

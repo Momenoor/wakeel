@@ -7,6 +7,7 @@ use App\Filament\Mms\Resources\LetterItems\Pages\ManageLetterItems;
 use App\Filament\Shared\Clusters\Settings;
 use App\Models\LetterItem;
 use BackedEnum;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -110,9 +111,11 @@ class LetterItemResource extends Resource
                     ->preload(),
             ])
             ->recordActions([
-                EditAction::make(),
-                ReplicateAction::make(),
-                DeleteAction::make(),
+                ActionGroup::make([
+                    EditAction::make(),
+                    ReplicateAction::make(),
+                    DeleteAction::make(),
+                ]),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([DeleteBulkAction::make()]),

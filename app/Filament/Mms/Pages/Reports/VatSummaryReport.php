@@ -143,19 +143,19 @@ class VatSummaryReport extends Page implements HasTable
                             ->orWhere('year', 'like', "%{$search}%")
                     )),
 
-                TextColumn::make('matter.court.name')
+                TextColumn::make('matter.court.name')->visibleFrom('md')
                     ->label(__('Court / Type'))
                     ->description(fn (Fee $record) => $record->matter?->type?->name)
                     ->wrap(),
 
-                TextColumn::make('vat_charged')
+                TextColumn::make('vat_charged')->visibleFrom('md')
                     ->label(__('VAT Charged'))
                     ->aed()
                     ->alignEnd()
                     ->sortable()
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
 
-                TextColumn::make('vat_collected')
+                TextColumn::make('vat_collected')->visibleFrom('md')
                     ->label(__('VAT Collected'))
                     ->getStateUsing(fn (Fee $record) => (float) ($record->vat_collected ?? 0))
                     ->aed()

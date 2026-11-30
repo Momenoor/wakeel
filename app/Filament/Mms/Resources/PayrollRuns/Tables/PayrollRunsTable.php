@@ -9,6 +9,7 @@ use App\Models\PayrollRun;
 use App\Services\MMS\PayrollJournalVoucherService;
 use App\Support\Currency;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
@@ -44,13 +45,15 @@ class PayrollRunsTable
                     ->visible(fn (): bool => Company::anyExists()),
             ])
             ->recordActions([
-                ViewAction::make()->iconButton(),
-                ...self::documentActions(),
-                DeleteAction::make()
-                    ->iconButton()
-                    // Only an untouched draft may be removed. Anything HR has
-                    // seen is a record of a review, whatever came of it.
-                    ->visible(fn (PayrollRun $record): bool => $record->status === PayrollRunStatus::DRAFT),
+                ActionGroup::make([
+                    ViewAction::make(),
+                    // In the menu with their names, not as the icons they are on their own.
+                    ...array_map(fn (Action $action): Action => $action->grouped(), self::documentActions()),
+                    DeleteAction::make()
+                        // Only an untouched draft may be removed. Anything HR has
+                        // seen is a record of a review, whatever came of it.
+                        ->visible(fn (PayrollRun $record): bool => $record->status === PayrollRunStatus::DRAFT),
+                ]),
             ])
             ->emptyStateHeading(__('No payroll runs yet'))
             ->emptyStateActions([

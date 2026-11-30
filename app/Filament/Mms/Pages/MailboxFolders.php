@@ -11,6 +11,7 @@ use App\Services\MMS\MailboxFolderForwarder;
 use App\Services\MMS\MatterReplyCollector;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -113,21 +114,23 @@ class MailboxFolders extends Page implements HasTable
                     ->placeholder('—'),
             ])
             ->recordActions([
-                Action::make('folders')
-                    ->label(__('Folders'))
-                    ->icon(Heroicon::OutlinedFolderOpen)
-                    ->url(fn (MailSender $record): string => MailboxFolderEmails::getUrl(['mailbox' => $record->key])),
-                Action::make('edit')
-                    ->label(__('Edit'))
-                    ->icon(Heroicon::OutlinedPencilSquare)
-                    ->color('gray')
-                    ->fillForm(fn (MailSender $record): array => [...$record->only(['address', 'name', 'host', 'port', 'encryption', 'username', 'collects', 'keep_all_inbox', 'inbox_folder']), 'driver' => MailSender::SMTP])
-                    ->schema(fn (MailSender $record): array => $this->mailboxForm($record))
-                    ->action(function (MailSender $record, array $data): void {
-                        $record->update(self::attributes($data));
-                        Notification::make()->success()->title(__('Saved'))->send();
-                    }),
-                DeleteAction::make(),
+                ActionGroup::make([
+                    Action::make('folders')
+                        ->label(__('Folders'))
+                        ->icon(Heroicon::OutlinedFolderOpen)
+                        ->url(fn (MailSender $record): string => MailboxFolderEmails::getUrl(['mailbox' => $record->key])),
+                    Action::make('edit')
+                        ->label(__('Edit'))
+                        ->icon(Heroicon::OutlinedPencilSquare)
+                        ->color('gray')
+                        ->fillForm(fn (MailSender $record): array => [...$record->only(['address', 'name', 'host', 'port', 'encryption', 'username', 'collects', 'keep_all_inbox', 'inbox_folder']), 'driver' => MailSender::SMTP])
+                        ->schema(fn (MailSender $record): array => $this->mailboxForm($record))
+                        ->action(function (MailSender $record, array $data): void {
+                            $record->update(self::attributes($data));
+                            Notification::make()->success()->title(__('Saved'))->send();
+                        }),
+                    DeleteAction::make(),
+                ]),
             ]);
     }
 

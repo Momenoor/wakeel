@@ -12,6 +12,7 @@ use App\Support\InterfaceFont;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\FileUpload;
@@ -118,19 +119,21 @@ class LetterFontResource extends Resource
                     ->badge(),
             ])
             ->recordActions([
-                // Every screen of the system in it, for everyone — each letter
-                // in the font for its script, as Boutros.css does.
-                self::useFor('useForEnglish', InterfaceFont::SETTING, __('Use for English text'), fn () => InterfaceFont::current()),
-                self::useFor('useForArabic', InterfaceFont::ARABIC_SETTING, __('Use for Arabic text'), fn () => InterfaceFont::arabic()),
-                EditAction::make()->modalWidth('5xl'),
-                DeleteAction::make()
-                    ->after(function (LetterFont $record): void {
-                        foreach ([InterfaceFont::SETTING, InterfaceFont::ARABIC_SETTING] as $setting) {
-                            if ((int) Setting::get($setting) === (int) $record->getKey()) {
-                                Setting::set($setting, null, 'appearance');
+                ActionGroup::make([
+                    // Every screen of the system in it, for everyone — each letter
+                    // in the font for its script, as Boutros.css does.
+                    self::useFor('useForEnglish', InterfaceFont::SETTING, __('Use for English text'), fn () => InterfaceFont::current()),
+                    self::useFor('useForArabic', InterfaceFont::ARABIC_SETTING, __('Use for Arabic text'), fn () => InterfaceFont::arabic()),
+                    EditAction::make()->modalWidth('5xl'),
+                    DeleteAction::make()
+                        ->after(function (LetterFont $record): void {
+                            foreach ([InterfaceFont::SETTING, InterfaceFont::ARABIC_SETTING] as $setting) {
+                                if ((int) Setting::get($setting) === (int) $record->getKey()) {
+                                    Setting::set($setting, null, 'appearance');
+                                }
                             }
-                        }
-                    }),
+                        }),
+                ]),
             ])
             ->headerActions([
                 // Word documents: one font, set here — not the templates'.

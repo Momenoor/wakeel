@@ -86,14 +86,14 @@ class AssistantMatterCountTableWidget extends TableWidget
                         : null
                     )
                     ->openUrlInNewTab(),
-                TextColumn::make('matter.distributed_at')
+                TextColumn::make('matter.distributed_at')->visibleFrom('md')
                     ->label(__('Distributed At'))
                     ->date(),
-                TextColumn::make('matter.court.name')
+                TextColumn::make('matter.court.name')->visibleFrom('md')
                     ->label(__('Court'))
                     ->placeholder(__('—')),
 
-                TextColumn::make('matter.type.name')
+                TextColumn::make('matter.type.name')->visibleFrom('md')
                     ->label(__('Type'))
                     ->badge()
                     ->placeholder(__('—')),

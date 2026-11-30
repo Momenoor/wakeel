@@ -122,7 +122,8 @@ class MmsPanelProvider extends PanelProvider
             TextInput::make('display_name')->label(fn (): string => __('Display name'))->required(),
             Select::make('party')->label(fn (): string => __('Party'))->searchable()->relationship('party', 'name'),
         ]);
-        Table::configureUsing(fn (Table $table) => $table->striped()->stackedOnMobile());
+        // On a phone a table stays a table, scrolled sideways (no stacked cards).
+        Table::configureUsing(fn (Table $table) => $table->striped());
         app(FilamentUserServices::class)->register([
             ActivitiesRelationManager::class,
         ]);

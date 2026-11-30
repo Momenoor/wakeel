@@ -98,7 +98,7 @@ class UpcomingSessionsWidget extends TableWidget
                     ->description(fn (Matter $record) => $record->type?->name)
                     ->wrap(),
 
-                TextColumn::make('assistants')
+                TextColumn::make('assistants')->visibleFrom('md')
                     ->label(__('Assistant'))
                     ->getStateUsing(fn (Matter $record) => $record->assistantsOnly
                         ->map(fn ($mp) => $mp->party?->name)

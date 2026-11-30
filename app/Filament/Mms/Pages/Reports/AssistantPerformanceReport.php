@@ -135,14 +135,14 @@ class AssistantPerformanceReport extends Page implements HasTable
                     ->sortable()
                     ->summarize(Sum::make()->label(__('Total'))),
 
-                TextColumn::make('matters_completed')
+                TextColumn::make('matters_completed')->visibleFrom('md')
                     ->label(__('Completed'))
                     ->alignEnd()
                     ->color('success')
                     ->sortable()
                     ->summarize(Sum::make()->label(__('Total'))),
 
-                TextColumn::make('matters_open')
+                TextColumn::make('matters_open')->visibleFrom('md')
                     ->label(__('Still Open'))
                     ->alignEnd()
                     ->badge()
@@ -171,7 +171,7 @@ class AssistantPerformanceReport extends Page implements HasTable
                     })
                     ->alignEnd(),
 
-                TextColumn::make('fees_handled')
+                TextColumn::make('fees_handled')->visibleFrom('md')
                     ->label(__('Fees Handled'))
                     ->aed()
                     ->alignEnd()
@@ -187,7 +187,7 @@ class AssistantPerformanceReport extends Page implements HasTable
                     ->sortable()
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
 
-                TextColumn::make('leave_days')
+                TextColumn::make('leave_days')->visibleFrom('md')
                     ->label(__('Leave Days'))
                     ->alignEnd()
                     ->sortable()

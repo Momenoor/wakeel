@@ -104,9 +104,9 @@ class LettersRelationManager extends RelationManager
             ->modifyQueryUsing(fn (Builder $query) => $query->with('sendRequest'))
             ->columns([
                 TextColumn::make('reference')->label(__('Reference'))->weight('bold')->searchable(),
-                TextColumn::make('letter_date')->label(__('Date'))->date()->sortable(),
+                TextColumn::make('letter_date')->visibleFrom('md')->label(__('Date'))->date()->sortable(),
                 TextColumn::make('subject')->label(__('Subject'))->wrap()->searchable(),
-                TextColumn::make('recipients.name')->label(__('To'))->listWithLineBreaks()->limitList(3)->expandableLimitedList(),
+                TextColumn::make('recipients.name')->visibleFrom('md')->label(__('To'))->listWithLineBreaks()->limitList(3)->expandableLimitedList(),
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge()
@@ -127,30 +127,32 @@ class LettersRelationManager extends RelationManager
                 $this->writeAction(),
             ])
             ->recordActions([
-                $this->previewAction(),
-                Action::make('print')
-                    ->label(__('Print'))
-                    ->icon('heroicon-o-printer')
-                    ->color('gray')
-                    ->url(fn (MatterLetter $record) => route('letters.print', $record), shouldOpenInNewTab: true),
-                Action::make('pdf')
-                    ->label('PDF')
-                    ->icon('heroicon-o-document-arrow-down')
-                    ->url(fn (MatterLetter $record) => route('letters.pdf', $record), shouldOpenInNewTab: true),
-                Action::make('word')
-                    ->label('Word')
-                    ->icon('heroicon-o-document-text')
-                    ->color('gray')
-                    ->url(fn (MatterLetter $record) => route('letters.docx', $record)),
-                $this->emailAction(),
-                LetterSendFields::whatsappAction(),
-                LetterSendFields::action(),
                 ActionGroup::make([
-                    $this->editAction(),
-                    // A super admin's: the template's current wording, the letter's data kept.
-                    RegenerateFromTemplate::action(),
-                    RegenerateFromTemplate::undoAction(),
-                    $this->deleteAction(),
+                    $this->previewAction(),
+                    Action::make('print')
+                        ->label(__('Print'))
+                        ->icon('heroicon-o-printer')
+                        ->color('gray')
+                        ->url(fn (MatterLetter $record) => route('letters.print', $record), shouldOpenInNewTab: true),
+                    Action::make('pdf')
+                        ->label('PDF')
+                        ->icon('heroicon-o-document-arrow-down')
+                        ->url(fn (MatterLetter $record) => route('letters.pdf', $record), shouldOpenInNewTab: true),
+                    Action::make('word')
+                        ->label('Word')
+                        ->icon('heroicon-o-document-text')
+                        ->color('gray')
+                        ->url(fn (MatterLetter $record) => route('letters.docx', $record)),
+                    $this->emailAction(),
+                    LetterSendFields::whatsappAction(),
+                    LetterSendFields::action(),
+                    ActionGroup::make([
+                        $this->editAction(),
+                        // A super admin's: the template's current wording, the letter's data kept.
+                        RegenerateFromTemplate::action(),
+                        RegenerateFromTemplate::undoAction(),
+                        $this->deleteAction(),
+                    ])->dropdown(false),
                 ]),
             ]);
     }

@@ -12,6 +12,7 @@ use App\Services\MMS\MatterReplyCollector;
 use App\Services\MMS\SenderMailer;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Hidden;
@@ -238,44 +239,46 @@ class MailSenderResource extends Resource
                     ->badge()
                     ->state(fn (MailSender $record): string => $record->user ? __('Personal — :name', ['name' => $record->user->display_name ?: $record->user->name]) : __('Shared'))
                     ->color(fn (MailSender $record): string => $record->user ? 'warning' : 'success'),
-                TextColumn::make('driver')
+                TextColumn::make('driver')->visibleFrom('md')
                     ->label(__('Hosted on'))
                     ->badge()
                     ->formatStateUsing(fn (string $state) => $state === MailSender::MICROSOFT ? 'Microsoft 365' : 'SMTP')
                     ->color(fn (string $state) => $state === MailSender::MICROSOFT ? 'info' : 'gray'),
-                TextColumn::make('key')->label(__('Code')),
+                TextColumn::make('key')->visibleFrom('md')->label(__('Code')),
                 IconColumn::make('is_active')->label(__('Active'))->boolean(),
-                IconColumn::make('keep_all_inbox')->label(__('Keeps every email'))->boolean(),
-                IconColumn::make('files_forwards')->label(__('Filing mailbox'))->boolean(),
+                IconColumn::make('keep_all_inbox')->visibleFrom('md')->label(__('Keeps every email'))->boolean(),
+                IconColumn::make('files_forwards')->visibleFrom('md')->label(__('Filing mailbox'))->boolean(),
                 // Whether the automatic rounds reach it: a mailbox never read is a mailbox whose emails are never filed.
-                TextColumn::make('last_read')
+                TextColumn::make('last_read')->visibleFrom('md')
                     ->label(__('Last read'))
                     ->state(fn (MailSender $record): string => MatterReplyCollector::lastReadLabel($record))
                     ->color(fn (MailSender $record): ?string => MatterReplyCollector::lastReadLabel($record) === __('Never read') ? 'warning' : null),
             ])
             ->recordActions([
-                Action::make('test')
-                    ->label(__('Send test email'))
-                    ->icon('heroicon-o-paper-airplane')
-                    ->color('gray')
-                    ->schema([
-                        TextInput::make('to')->label(__('Send to'))->email()->required()->default(fn () => auth()->user()?->email),
-                    ])
-                    ->action(function (MailSender $record, array $data) {
-                        try {
-                            SenderMailer::using($record->toSender(), fn () => Mail::raw(
-                                __('This is a test email from :name (:address) sent by :app.', ['name' => $record->name, 'address' => $record->address, 'app' => config('app.name')]),
-                                fn ($message) => $message->to($data['to'])->subject(__('Test email')),
-                            ));
+                ActionGroup::make([
+                    Action::make('test')
+                        ->label(__('Send test email'))
+                        ->icon('heroicon-o-paper-airplane')
+                        ->color('gray')
+                        ->schema([
+                            TextInput::make('to')->label(__('Send to'))->email()->required()->default(fn () => auth()->user()?->email),
+                        ])
+                        ->action(function (MailSender $record, array $data) {
+                            try {
+                                SenderMailer::using($record->toSender(), fn () => Mail::raw(
+                                    __('This is a test email from :name (:address) sent by :app.', ['name' => $record->name, 'address' => $record->address, 'app' => config('app.name')]),
+                                    fn ($message) => $message->to($data['to'])->subject(__('Test email')),
+                                ));
 
-                            Notification::make()->success()->title(__('Test email sent to :to', ['to' => $data['to']]))->send();
-                        } catch (\Throwable $e) {
-                            Notification::make()->danger()->title(__('The test email failed'))->body($e->getMessage())->persistent()->send();
-                        }
-                    }),
-                // Someone's own: changed on their user's page (their work account), not here.
-                EditAction::make()->modalWidth('5xl')->visible(fn (MailSender $record): bool => $record->user_id === null),
-                DeleteAction::make()->visible(fn (MailSender $record): bool => $record->user_id === null),
+                                Notification::make()->success()->title(__('Test email sent to :to', ['to' => $data['to']]))->send();
+                            } catch (\Throwable $e) {
+                                Notification::make()->danger()->title(__('The test email failed'))->body($e->getMessage())->persistent()->send();
+                            }
+                        }),
+                    // Someone's own: changed on their user's page (their work account), not here.
+                    EditAction::make()->modalWidth('5xl')->visible(fn (MailSender $record): bool => $record->user_id === null),
+                    DeleteAction::make()->visible(fn (MailSender $record): bool => $record->user_id === null),
+                ]),
             ]);
     }
 

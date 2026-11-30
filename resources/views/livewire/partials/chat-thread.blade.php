@@ -400,6 +400,7 @@
                     if (! voice) {
                         this.files = [];
                         this.$refs.input.value = '';
+                        this.$refs.input.style.height = '';
                         this.$wire.body = '';
                     }
                     window.dispatchEvent(new CustomEvent('message-sent'));
@@ -423,6 +424,7 @@
             }
             if (text === '') { return; }
             input.value = '';
+            input.style.height = '';
             this.$wire.body = '';
             const bubble = this.$refs.pending.content.firstElementChild.cloneNode(true);
             bubble.querySelector('[data-text]').textContent = text;
@@ -461,6 +463,18 @@
             <button type="button" x-on:click="stopRecording(true)" class="rounded-full bg-primary-600 px-3 py-1 text-xs font-semibold text-white">{{ __('Send') }}</button>
         </div>
 
+        {{-- A narrow chat (the popup at its own size): the buttons on a row of their own, the message box
+             under them across the whole width. Wider (docked, or the popup made bigger): all on one row. --}}
+        <style>
+            .fi-chat-compose-box { container-type: inline-size; container-name: chat-compose; }
+            .fi-chat-compose-input { resize: none; min-height: 40px; max-height: calc(2 * 1.25rem + 1.25rem); overflow-y: auto; line-height: 1.25rem; }
+            @container chat-compose (max-width: 26rem) {
+                .fi-chat-compose { flex-wrap: wrap; }
+                .fi-chat-compose-input { order: 2; flex-basis: 100%; }
+                .fi-chat-compose-send { margin-inline-start: auto; }
+            }
+        </style>
+        <div class="fi-chat-compose-box">
         <form
             x-on:submit.prevent="send()"
             x-on:dragover.prevent="dragging = true"
@@ -469,7 +483,7 @@
             {{-- An object, not a string: a string replaced the whole style, and the emoji picker above lost the
                  box it is placed by. --}}
             x-bind:style="dragging ? { outline: '2px dashed rgb(37 99 235)', outlineOffset: '-4px' } : {}"
-            class="relative flex items-center gap-2 border-t border-gray-100 p-3 dark:border-white/10"
+            class="fi-chat-compose relative flex items-center gap-2 border-t border-gray-100 p-3 dark:border-white/10"
             style="position: relative;"
         >
             <template x-ref="pending">
@@ -489,15 +503,19 @@
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
             </label>
             @include('livewire.partials.chat-emoji-button')
-            <input
-                type="text"
+            {{-- One line to start; grows to two as the message does, then scrolls. Enter sends,
+                 Shift+Enter starts a new line. --}}
+            <textarea
+                rows="1"
                 x-ref="input"
                 x-on:paste="paste($event)"
+                x-on:input="$el.style.height = ''; $el.style.height = $el.scrollHeight + 'px'"
+                x-on:keydown.enter="if (! $event.shiftKey && ! $event.isComposing) { $event.preventDefault(); $el.form.requestSubmit(); }"
                 wire:model="body"
                 autocomplete="off"
                 placeholder="{{ __('Type a message...') }}"
-                class="fi-input block w-full rounded-full border-none bg-gray-100 px-4 py-2.5 text-sm text-gray-950 shadow-sm ring-1 ring-transparent transition focus:bg-white focus:ring-2 focus:ring-primary-500 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
-            />
+                class="fi-chat-compose-input fi-input block w-full rounded-2xl border-none bg-gray-100 px-4 py-2.5 text-sm text-gray-950 shadow-sm ring-1 ring-transparent transition focus:bg-white focus:ring-2 focus:ring-primary-500 dark:bg-white/5 dark:text-white dark:focus:bg-white/10"
+            ></textarea>
             {{-- A voice note. --}}
             <button
                 type="button"
@@ -512,7 +530,7 @@
             <button
                 type="submit"
                 x-bind:disabled="progress !== null"
-                class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-primary-600 text-white shadow-sm transition hover:bg-primary-500 disabled:opacity-60"
+                class="fi-chat-compose-send flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-primary-600 text-white shadow-sm transition hover:bg-primary-500 disabled:opacity-60"
                 aria-label="{{ __('Send') }}"
             >
                 {{-- Points toward the end side: right in English, left in Arabic. --}}
@@ -521,6 +539,7 @@
                 </svg>
             </button>
         </form>
+        </div>
     </div>
 @else
     <div class="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">

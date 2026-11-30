@@ -47,7 +47,7 @@ class VatReport extends PmsReport
                     ->placeholder('—')
                     ->searchable()
                     ->summarize(Count::make()->label(__('Invoices'))),
-                TextColumn::make('supply_date')
+                TextColumn::make('supply_date')->visibleFrom('md')
                     ->label(__('Date of supply'))
                     ->date(),
                 TextColumn::make('tenant')
@@ -55,20 +55,20 @@ class VatReport extends PmsReport
                     ->state(fn (Installment $installment) => static::tenantOf($installment->lease))
                     ->description(fn (Installment $installment) => $installment->tenant_trn ? __('TRN').' '.$installment->tenant_trn : null)
                     ->wrap(),
-                TextColumn::make('units_label')
+                TextColumn::make('units_label')->visibleFrom('md')
                     ->label(__('Units'))
                     ->state(fn (Installment $installment) => static::unitsOf($installment->lease))
                     ->wrap(),
-                TextColumn::make('landlord_trn')
+                TextColumn::make('landlord_trn')->visibleFrom('md')
                     ->label(__('Landlord TRN'))
                     ->placeholder('—')
                     ->toggleable(),
-                TextColumn::make('net_amount')
+                TextColumn::make('net_amount')->visibleFrom('md')
                     ->label(__('Net'))
                     ->aed()
                     ->alignEnd()
                     ->summarize(Sum::make()->label('')->aed()),
-                TextColumn::make('vat_rate')
+                TextColumn::make('vat_rate')->visibleFrom('md')
                     ->label(__('Rate'))
                     // Stored as a fraction (0.05), shown like the lease prints.
                     ->formatStateUsing(fn ($state) => number_format((float) $state * 100, 2).'%')

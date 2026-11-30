@@ -17,7 +17,7 @@ class LetterTemplateInfolist
         return $schema
             ->components([
                 Section::make()
-                    ->columns(4)
+                    ->columns(['default' => 2, 'md' => 4])
                     ->columnSpanFull()
                     ->schema([
                         TextEntry::make('name')->label(__('Name')),

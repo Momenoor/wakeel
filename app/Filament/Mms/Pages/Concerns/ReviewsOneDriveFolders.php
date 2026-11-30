@@ -9,6 +9,7 @@ use App\Services\MMS\MatterOneDriveFolders;
 use App\Services\MMS\OneDriveFolderLinker;
 use App\Services\MMS\OneDriveFolderReviewer;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
@@ -89,13 +90,13 @@ trait ReviewsOneDriveFolders
                         default => 'gray',
                     })
                     ->description(fn (Review $r): ?string => $r->status === Review::FAILED ? $r->error : null),
-                TextColumn::make('candidates')
+                TextColumn::make('candidates')->visibleFrom('md')
                     ->label(__('In OneDrive'))
                     ->state(fn (Review $r): HtmlString => new HtmlString(collect($r->candidates ?? [])
                         ->map(fn (array $f): string => '<div dir="auto"><a href="'.e($f['webUrl']).'" target="_blank" style="text-decoration: underline;">'.e($f['name']).'</a></div>')
                         ->implode('') ?: '—'))
                     ->html(),
-                TextColumn::make('standard_name')
+                TextColumn::make('standard_name')->visibleFrom('md')
                     ->label(__('Standard name'))
                     ->extraAttributes(['dir' => 'auto'])
                     ->wrap(),
@@ -114,34 +115,36 @@ trait ReviewsOneDriveFolders
                     ->options(fn () => MatterOneDriveFolders::assistantsWithOneDrive()->pluck('name', 'id')),
             ])
             ->recordActions([
-                $this->applyAction(),
-                $this->linkAction(),
-                Action::make('skip')
-                    ->label(__('Skip'))
-                    ->icon(Heroicon::OutlinedForward)
-                    ->color('gray')
-                    ->visible(fn (Review $r): bool => in_array($r->status, Review::OPEN, true))
-                    ->action(fn (Review $r) => $r->update(['status' => Review::SKIPPED, 'decided_by' => auth()->id(), 'decided_at' => now()])),
-                Action::make('reconsider')
-                    ->label(__('Reconsider'))
-                    ->icon(Heroicon::OutlinedArrowUturnLeft)
-                    ->color('gray')
-                    ->visible(fn (Review $r): bool => $r->status === Review::SKIPPED)
-                    ->action(fn (Review $r) => $r->update([
-                        'status' => match (count($r->candidates ?? [])) {
-                            0 => Review::MISSING,
-                            1 => Review::FOUND,
-                            default => Review::MULTIPLE,
-                        },
-                        'decided_by' => null,
-                        'decided_at' => null,
-                    ])),
-                Action::make('open')
-                    ->label(__('Open'))
-                    ->icon(Heroicon::OutlinedArrowTopRightOnSquare)
-                    ->color('gray')
-                    ->visible(fn (Review $r): bool => filled($r->web_url))
-                    ->url(fn (Review $r): ?string => $r->web_url, shouldOpenInNewTab: true),
+                ActionGroup::make([
+                    $this->applyAction(),
+                    $this->linkAction(),
+                    Action::make('skip')
+                        ->label(__('Skip'))
+                        ->icon(Heroicon::OutlinedForward)
+                        ->color('gray')
+                        ->visible(fn (Review $r): bool => in_array($r->status, Review::OPEN, true))
+                        ->action(fn (Review $r) => $r->update(['status' => Review::SKIPPED, 'decided_by' => auth()->id(), 'decided_at' => now()])),
+                    Action::make('reconsider')
+                        ->label(__('Reconsider'))
+                        ->icon(Heroicon::OutlinedArrowUturnLeft)
+                        ->color('gray')
+                        ->visible(fn (Review $r): bool => $r->status === Review::SKIPPED)
+                        ->action(fn (Review $r) => $r->update([
+                            'status' => match (count($r->candidates ?? [])) {
+                                0 => Review::MISSING,
+                                1 => Review::FOUND,
+                                default => Review::MULTIPLE,
+                            },
+                            'decided_by' => null,
+                            'decided_at' => null,
+                        ])),
+                    Action::make('open')
+                        ->label(__('Open'))
+                        ->icon(Heroicon::OutlinedArrowTopRightOnSquare)
+                        ->color('gray')
+                        ->visible(fn (Review $r): bool => filled($r->web_url))
+                        ->url(fn (Review $r): ?string => $r->web_url, shouldOpenInNewTab: true),
+                ]),
             ])
             ->emptyStateHeading(__('Nothing to review'))
             ->emptyStateDescription(__('Scan OneDrive to find the active matters\' folders.'));

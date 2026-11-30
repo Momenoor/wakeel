@@ -22,7 +22,7 @@ class MatterTypeIncentiveConfigInfolist
                         }),
                     TextEntry::make('assistant_rate')->label(__('Assistant Rate'))->suffix('%'),
                     TextEntry::make('fixed_percentage')->label(__('Fixed %'))->suffix('%')->placeholder('—'),
-                ])->columns(3),
+                ])->columns(['default' => 2, 'md' => 3]),
 
                 Section::make(__('Tiers'))
                     ->visible(fn ($record) => in_array($record->calculation_type, ['tiered', 'committee']))
@@ -32,7 +32,7 @@ class MatterTypeIncentiveConfigInfolist
                             TextEntry::make('days_from')->label(__('From Day')),
                             TextEntry::make('days_to')->label(__('To Day'))->placeholder(__('No limit')),
                             TextEntry::make('percentage')->label(__('Incentive %'))->suffix('%'),
-                        ])->columns(4),
+                        ])->columns(['default' => 2, 'md' => 4]),
                     ]),
             ]);
     }

@@ -6,6 +6,7 @@ use App\Filament\Concerns\HasRelationManagerPermission;
 use App\Livewire\Pms\PrintTemplatePageBuilder;
 use App\Support\ScreenPermissions;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -92,22 +93,24 @@ class PagesRelationManager extends RelationManager
                     ->mutateDataUsing(fn (array $data): array => $this->withImageDimensions($data)),
             ])
             ->recordActions([
-                Action::make('edit_field_positions')
-                    ->label(__('Edit Field Positions'))
-                    ->icon('heroicon-o-cursor-arrow-rays')
-                    ->color('info')
-                    ->visible(fn ($record): bool => filled($record->background_image_path))
-                    ->modalHeading(__('Place Fields'))
-                    ->modalWidth('7xl')
-                    ->modalSubmitAction(false)
-                    ->modalCancelActionLabel(__('Close'))
-                    ->schema(fn ($record): array => [
-                        Livewire::make(PrintTemplatePageBuilder::class, ['pageId' => $record->id])
-                            ->key('print-template-page-builder-'.$record->id),
-                    ]),
-                EditAction::make()
-                    ->mutateDataUsing(fn (array $data): array => $this->withImageDimensions($data)),
-                DeleteAction::make(),
+                ActionGroup::make([
+                    Action::make('edit_field_positions')
+                        ->label(__('Edit Field Positions'))
+                        ->icon('heroicon-o-cursor-arrow-rays')
+                        ->color('info')
+                        ->visible(fn ($record): bool => filled($record->background_image_path))
+                        ->modalHeading(__('Place Fields'))
+                        ->modalWidth('7xl')
+                        ->modalSubmitAction(false)
+                        ->modalCancelActionLabel(__('Close'))
+                        ->schema(fn ($record): array => [
+                            Livewire::make(PrintTemplatePageBuilder::class, ['pageId' => $record->id])
+                                ->key('print-template-page-builder-'.$record->id),
+                        ]),
+                    EditAction::make()
+                        ->mutateDataUsing(fn (array $data): array => $this->withImageDimensions($data)),
+                    DeleteAction::make(),
+                ]),
             ])
             ->emptyStateHeading(__('No pages yet'));
     }

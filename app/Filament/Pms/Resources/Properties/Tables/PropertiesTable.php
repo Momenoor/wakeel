@@ -21,7 +21,7 @@ class PropertiesTable
                     ->label(__('Property Name'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('emirate')
+                TextColumn::make('emirate')->visibleFrom('md')
                     ->label(__('Emirate'))
                     ->badge(),
                 TextColumn::make('units_count')
@@ -33,7 +33,7 @@ class PropertiesTable
                     // otherwise each owner's own name.
                     ->state(fn (Property $record): string => $record->landlordName())
                     ->placeholder('—'),
-                TextColumn::make('year_built')
+                TextColumn::make('year_built')->visibleFrom('md')
                     ->label(__('Year Built'))
                     ->placeholder('—'),
             ])

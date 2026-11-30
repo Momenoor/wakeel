@@ -98,16 +98,16 @@ class AssistantMattersReport extends Page implements HasTable
                     ->width('10%'),
 
                 // ── Court ─────────────────────────────────────────────────
-                TextColumn::make('matter.court.name')
+                TextColumn::make('matter.court.name')->visibleFrom('md')
                     ->label(__('Court'))
                     ->wrap()
                     ->width('8%'),
-                TextColumn::make('matter.difficulty')
+                TextColumn::make('matter.difficulty')->visibleFrom('md')
                     ->label(__('Difficulty'))
                     ->badge(),
 
                 // ── Matter Type ───────────────────────────────────────────
-                TextColumn::make('matter.type.name')
+                TextColumn::make('matter.type.name')->visibleFrom('md')
                     ->label(__('Type'))
                     ->badge()
                     ->wrap()
@@ -122,7 +122,7 @@ class AssistantMattersReport extends Page implements HasTable
                 // ── Experts on the matter ─────────────────────────────────
                 // The matter's own certified experts, from the rows loaded
                 // with the page (not a JSON search on every party).
-                TextColumn::make('matter_experts')
+                TextColumn::make('matter_experts')->visibleFrom('md')
                     ->label(__('Experts'))
                     ->state(fn ($record): array => $record->matter?->expertsOnly
                         ->where('type', 'certified')
@@ -135,20 +135,20 @@ class AssistantMattersReport extends Page implements HasTable
                     ->width('13%'),
 
                 // ── Plaintiffs ────────────────────────────────────────────
-                TextColumn::make('matter.mainPartiesOnly.party.name')
+                TextColumn::make('matter.mainPartiesOnly.party.name')->visibleFrom('md')
                     ->label(__('Parties'))
                     ->listWithLineBreaks()
                     ->wrap()
                     ->width('13%'),
 
-                TextColumn::make('matter.distributed_at')
+                TextColumn::make('matter.distributed_at')->visibleFrom('md')
                     ->label(__('Distributed At'))
                     ->date()
                     ->placeholder(__('—'))
                     ->sortable()
                     ->width('7%'),
                 // ── Initial Report Date ───────────────────────────────────
-                TextColumn::make('matter.initial_report_at')
+                TextColumn::make('matter.initial_report_at')->visibleFrom('md')
                     ->label(__('Initial Report'))
                     ->date()
                     ->placeholder(__('—'))
@@ -156,7 +156,7 @@ class AssistantMattersReport extends Page implements HasTable
                     ->width('7%'),
 
                 // ── Final Report Date ─────────────────────────────────────
-                TextColumn::make('matter.final_report_at')
+                TextColumn::make('matter.final_report_at')->visibleFrom('md')
                     ->label(__('Final Report'))
                     ->date()
                     ->placeholder(__('—'))
@@ -171,14 +171,14 @@ class AssistantMattersReport extends Page implements HasTable
                     ->width('7%'),
 
                 // ── Total Allocations (excl. VAT) ─────────────────────────
-                TextColumn::make('total_allocations')
+                TextColumn::make('total_allocations')->visibleFrom('md')
                     ->label(fn () => new HtmlString(__('Total Collected <br> (excl. VAT)')))
                     ->aed()
                     ->alignEnd()
                     ->width('7%'),
 
                 // ── Notes ────────────────────────────────────────────────
-                TextColumn::make('matter.notes.text')
+                TextColumn::make('matter.notes.text')->visibleFrom('md')
                     ->label(__('Notes'))
                     ->listWithLineBreaks()
                     ->placeholder(__('—'))

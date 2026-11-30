@@ -87,16 +87,16 @@ class OwnerStatementReport extends PmsReport
                     ->weight('bold')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('due_amount')->label(__('Rent due'))->aed()->alignEnd()->sortable()
+                TextColumn::make('due_amount')->visibleFrom('md')->label(__('Rent due'))->aed()->alignEnd()->sortable()
                     ->summarize(Sum::make()->label('')->aed()),
                 TextColumn::make('collected_amount')->label(__('Collected'))->aed()->alignEnd()->color('success')->sortable()
                     ->summarize(Sum::make()->label('')->aed()),
-                TextColumn::make('vat_amount')->label(__('VAT'))->aed()->alignEnd()->sortable()
+                TextColumn::make('vat_amount')->visibleFrom('md')->label(__('VAT'))->aed()->alignEnd()->sortable()
                     ->summarize(Sum::make()->label('')->aed()),
                 TextColumn::make('outstanding_amount')->label(__('Outstanding'))->aed()->alignEnd()
                     ->color(fn ($state) => (float) $state > 0.005 ? 'danger' : null)->sortable()
                     ->summarize(Sum::make()->label('')->aed()),
-                TextColumn::make('deposits_held')->label(__('Deposits held'))->aed()->alignEnd()->sortable()
+                TextColumn::make('deposits_held')->visibleFrom('md')->label(__('Deposits held'))->aed()->alignEnd()->sortable()
                     ->summarize(Sum::make()->label('')->aed()),
             ])
             ->recordActions([

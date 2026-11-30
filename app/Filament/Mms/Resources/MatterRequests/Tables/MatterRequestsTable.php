@@ -7,6 +7,7 @@ use App\Enums\RequestType;
 use App\Filament\Mms\Actions\Request\ApproveRequestAction;
 use App\Filament\Mms\Actions\Request\EditRequestAction;
 use App\Filament\Mms\Actions\Request\RejectRequestAction;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -35,26 +36,26 @@ class MatterRequestsTable
                     ->label(__('Type'))
                     ->badge()
                     ->searchable(),
-                TextColumn::make('comment')
+                TextColumn::make('comment')->visibleFrom('md')
                     ->label(__('Comment'))
                     ->markdown()
                     ->wrap()
                     ->searchable(),
-                TextColumn::make('created_at')
+                TextColumn::make('created_at')->visibleFrom('md')
                     ->label(__('Created'))
                     ->dateTime()
                     ->since()
                     ->sortable(),
-                TextColumn::make('approvedBy.display_name')
+                TextColumn::make('approvedBy.display_name')->visibleFrom('md')
                     ->numeric()
                     ->label(__('Handled By'))
                     ->sortable(),
-                TextColumn::make('approved_at')
+                TextColumn::make('approved_at')->visibleFrom('md')
                     ->label(__('Handled At'))
                     ->dateTime()
                     ->since()
                     ->sortable(),
-                TextColumn::make('approved_comment')
+                TextColumn::make('approved_comment')->visibleFrom('md')
                     ->label(__('Handling Note'))
                     ->wrap()
                     ->searchable(),
@@ -77,10 +78,12 @@ class MatterRequestsTable
             ])
             ->defaultSort('created_at', 'desc')
             ->recordActions([
-                ApproveRequestAction::make(),
-                RejectRequestAction::make(),
-                EditRequestAction::make(),
-                DeleteAction::make()->visible(fn ($record) => $record->status === RequestStatus::PENDING && auth()->user()->can('Delete:MatterRequest')),
+                ActionGroup::make([
+                    ApproveRequestAction::make(),
+                    RejectRequestAction::make(),
+                    EditRequestAction::make(),
+                    DeleteAction::make()->visible(fn ($record) => $record->status === RequestStatus::PENDING && auth()->user()->can('Delete:MatterRequest')),
+                ]),
             ])
             ->toolbarActions([
 

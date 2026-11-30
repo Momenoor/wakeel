@@ -65,21 +65,21 @@ class AssistantMatterFeesReport extends Page implements HasTable
                                 ->orWhere('number', 'like', "%{$search}%");
                         });
                     }),
-                TextColumn::make('matter.court.name')
+                TextColumn::make('matter.court.name')->visibleFrom('md')
                     ->label(__('Court'))
                     ->sortable(),
-                TextColumn::make('matter.type.name')
+                TextColumn::make('matter.type.name')->visibleFrom('md')
                     ->label(__('Type'))
                     ->sortable(),
                 TextColumn::make('party.name')
                     ->label(__('Assistant'))
                     ->sortable()
                     ->searchable(),
-                TextColumn::make('matter.final_report_at')
+                TextColumn::make('matter.final_report_at')->visibleFrom('md')
                     ->label(__('Final Report Date'))
                     ->date()
                     ->sortable(),
-                TextColumn::make('total_matter_fees')
+                TextColumn::make('total_matter_fees')->visibleFrom('md')
                     ->label(__('Total Matter Fees'))
                     ->aed()
                     ->alignEnd(),

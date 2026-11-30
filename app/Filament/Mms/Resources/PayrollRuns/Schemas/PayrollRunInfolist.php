@@ -50,7 +50,7 @@ class PayrollRunInfolist
                             // pay it, and it never touches the bank transfer.
                             ->helperText(__('Employer cost — not deducted from employees.'))
                             ->state(fn (PayrollRun $record): string => number_format(self::totals($record)['eosg'], 2)),
-                    ])->columns(4),
+                    ])->columns(['default' => 2, 'md' => 4]),
 
                 Section::make(__('Approvals'))
                     ->schema([
@@ -76,7 +76,7 @@ class PayrollRunInfolist
                             ->label(__('Notes'))
                             ->placeholder('—')
                             ->columnSpanFull(),
-                    ])->columns(4),
+                    ])->columns(['default' => 2, 'md' => 4]),
             ]);
     }
 

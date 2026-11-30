@@ -6,6 +6,7 @@ use App\Filament\Concerns\RefreshesLive;
 use App\Filament\Mms\Resources\CalendarEvents\Schemas\CalendarEventForm;
 use App\Models\CalendarEvent;
 use App\Support\Dates;
+use App\Support\MobileDevice;
 use BezhanSalleh\FilamentShield\Traits\HasWidgetShield;
 use Filament\Actions\Action;
 use Illuminate\Database\Eloquent\Model;
@@ -76,11 +77,18 @@ class CalendarWidget extends FullCalendarWidget
     {
         return [
             'firstDay' => 1,
-            'headerToolbar' => [
-                'left' => 'timeGridDay,timeGridWeek,dayGridMonth,listWeek',
-                'center' => 'title',
-                'right' => 'prev,next today',
-            ],
+            // On a phone the view buttons go under the calendar, so the
+            // title and arrows have the top row to themselves.
+            ...(MobileDevice::is() ? [
+                'headerToolbar' => ['left' => 'prev,next', 'center' => 'title', 'right' => 'today'],
+                'footerToolbar' => ['center' => 'listWeek,timeGridDay,dayGridMonth'],
+            ] : [
+                'headerToolbar' => [
+                    'left' => 'timeGridDay,timeGridWeek,dayGridMonth,listWeek',
+                    'center' => 'title',
+                    'right' => 'prev,next today',
+                ],
+            ]),
             'initialView' => 'listWeek',
             // 'eventDisplay' => 'block',
             'scrollTime' => '09:00:00',

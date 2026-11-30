@@ -104,7 +104,7 @@ class PartyInfolist
         return Section::make(__('Roles & Expertise'))
             ->icon('heroicon-o-briefcase')
             ->columnSpanFull()
-            ->columns(3)
+            ->columns(['default' => 2, 'md' => 3])
             ->schema([
                 TextEntry::make('roles')
                     ->label(__('Roles'))
@@ -180,7 +180,7 @@ class PartyInfolist
         return Section::make(__('Record'))
             ->icon('heroicon-o-information-circle')
             ->columnSpanFull()
-            ->columns(3)
+            ->columns(['default' => 2, 'md' => 3])
             ->collapsible()
             ->schema([
                 TextEntry::make('old_id')

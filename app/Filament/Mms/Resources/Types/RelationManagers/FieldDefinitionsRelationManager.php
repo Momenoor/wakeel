@@ -4,6 +4,7 @@ namespace App\Filament\Mms\Resources\Types\RelationManagers;
 
 use App\Filament\Concerns\HasRelationManagerPermission;
 use App\Support\ScreenPermissions;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\AttachAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
@@ -132,7 +133,7 @@ class FieldDefinitionsRelationManager extends RelationManager
                     ->label(__('Label'))
                     ->searchable(),
                 // A field is one, shared: changed here, it changes on each of these types too.
-                TextColumn::make('shared_with')
+                TextColumn::make('shared_with')->visibleFrom('md')
                     ->label(__('Also on'))
                     ->state(fn ($record): string => $record->types->reject(fn ($type) => $type->is($this->getOwnerRecord()))->pluck('name')->implode('، '))
                     ->placeholder(__('This type only'))
@@ -145,11 +146,11 @@ class FieldDefinitionsRelationManager extends RelationManager
                 IconColumn::make('required')
                     ->label(__('Required'))
                     ->boolean(),
-                IconColumn::make('show_in_supplementary')
+                IconColumn::make('show_in_supplementary')->visibleFrom('md')
                     ->label(__('Supplementary matter'))
                     ->tooltip(__('Shown when adding a supplementary matter'))
                     ->boolean(),
-                IconColumn::make('show_with_number')
+                IconColumn::make('show_with_number')->visibleFrom('md')
                     ->label(__('With the number'))
                     ->tooltip(__('Shown beside the matter\'s number where matters are picked or searched'))
                     ->boolean(),
@@ -172,10 +173,12 @@ class FieldDefinitionsRelationManager extends RelationManager
                 AttachAction::make()->preloadRecordSelect(),
             ])
             ->recordActions([
-                ViewAction::make(),
-                EditAction::make(),
-                DetachAction::make(),
-                DeleteAction::make(),
+                ActionGroup::make([
+                    ViewAction::make(),
+                    EditAction::make(),
+                    DetachAction::make(),
+                    DeleteAction::make(),
+                ]),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

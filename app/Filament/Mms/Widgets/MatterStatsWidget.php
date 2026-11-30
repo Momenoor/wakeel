@@ -34,7 +34,8 @@ class MatterStatsWidget extends StatsOverviewWidget
 
     public function getColumns(): int|array
     {
-        return 4;
+        // Two cards a row on a phone, four on a wide screen.
+        return ['default' => 2, 'lg' => 4];
     }
 
     protected function getStats(): array

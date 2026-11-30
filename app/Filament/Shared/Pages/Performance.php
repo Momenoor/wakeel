@@ -565,7 +565,7 @@ class Performance extends Page implements HasTable
                     ->weight(fn ($state): ?FontWeight => $this->toneWeight((float) $state))
                     ->sortable()
                     ->alignEnd(),
-                TextColumn::make('max_ms')
+                TextColumn::make('max_ms')->visibleFrom('md')
                     ->label(__('Slowest ms'))
                     ->numeric()
                     ->color(fn ($state): ?string => $this->tone((float) $state))
@@ -580,18 +580,18 @@ class Performance extends Page implements HasTable
                     ))
                     ->sortable()
                     ->alignEnd(),
-                TextColumn::make('avg_repeated')
+                TextColumn::make('avg_repeated')->visibleFrom('md')
                     ->label(__('Repeated'))
                     ->formatStateUsing(fn ($state): string => (string) round((float) $state))
                     ->color(fn ($state): ?string => $state >= 10 ? 'danger' : null)
                     ->weight(fn ($state): ?FontWeight => $state >= 10 ? FontWeight::Bold : null)
                     ->sortable()
                     ->alignEnd(),
-                TextColumn::make('avg_mb')
+                TextColumn::make('avg_mb')->visibleFrom('md')
                     ->label(__('Memory MB'))
                     ->formatStateUsing(fn ($state): string => (string) round((float) $state, 1))
                     ->alignEnd(),
-                TextColumn::make('avg_kb')
+                TextColumn::make('avg_kb')->visibleFrom('md')
                     ->label(__('Size KB'))
                     ->numeric()
                     ->alignEnd(),

@@ -16,6 +16,7 @@ use App\Services\MMS\IncentiveCalculatorService;
 use App\Support\Currency;
 use BezhanSalleh\FilamentShield\Traits\HasWidgetShield;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -192,7 +193,7 @@ class IncentiveSummaryTableWidget extends TableWidget
                     ->extraHeaderAttributes(['style' => 'min-width: 11rem'])
                     ->wrap()
                     ->weight('bold'),
-                TextColumn::make('difficulty')
+                TextColumn::make('difficulty')->visibleFrom('md')
                     ->label(__('Difficulty'))
                     ->getStateUsing(fn ($record) => collect([
                         $record->incentiveLine?->matter?->difficulty,
@@ -224,7 +225,7 @@ class IncentiveSummaryTableWidget extends TableWidget
                         });
                     }),
                 // The type, its court beneath it: wrapped, not a second badge that cannot be.
-                TextColumn::make('case_info')
+                TextColumn::make('case_info')->visibleFrom('md')
                     ->label(__('Court / Type'))
                     ->getStateUsing(fn ($record) => $record->incentiveLine?->matter?->type?->name)
                     ->description(fn ($record) => $record->incentiveLine?->matter?->court?->name)
@@ -249,7 +250,7 @@ class IncentiveSummaryTableWidget extends TableWidget
                         ? __(':days days', ['days' => $record->incentiveLine->completion_days])
                         : null)
                     ->placeholder('—'),
-                TextColumn::make('incentiveLine.fee_amount_excl_vat')
+                TextColumn::make('incentiveLine.fee_amount_excl_vat')->visibleFrom('md')
                     ->label(__('Fee'))
                     // A share taken back has no fee of its own here, whatever else of the matter's is; an amount
                     // entered by hand has none at all.
@@ -257,20 +258,20 @@ class IncentiveSummaryTableWidget extends TableWidget
                         ?? $record->incentiveLine?->fee_amount_excl_vat))
                     ->aed()
                     ->searchable(),
-                TextColumn::make('incentiveLine.effective_percentage')
+                TextColumn::make('incentiveLine.effective_percentage')->visibleFrom('md')
                     ->label(__('Rate %'))
                     ->suffix('%')
                     ->description(fn ($record) => $this->describeAssistantRate($record))
                     ->extraHeaderAttributes(['style' => 'min-width: 6rem'])
                     ->wrap()
                     ->searchable(),
-                TextColumn::make('incentiveLine.base_amount')
+                TextColumn::make('incentiveLine.base_amount')->visibleFrom('md')
                     ->label(__('Base Amount'))
                     ->getStateUsing(fn ($record) => ! $record->isMatterShare() ? 0 : ($this->matterFeeTotals()->get($record->incentiveLine?->matter_id)?->total_base_amount
                         ?? $record->incentiveLine?->base_amount))
                     ->aed()
                     ->searchable(),
-                TextColumn::make('incentiveLine.total_deduction_pct')
+                TextColumn::make('incentiveLine.total_deduction_pct')->visibleFrom('md')
                     ->label(__('Deductions'))
                     ->suffix('%')
                     ->extraHeaderAttributes(['style' => 'min-width: 7rem'])
@@ -278,11 +279,11 @@ class IncentiveSummaryTableWidget extends TableWidget
                     ->placeholder('0%')
                     ->description(fn ($record) => $this->describeDeductions($record))
                     ->wrap(),
-                TextColumn::make('share_amount')
+                TextColumn::make('share_amount')->visibleFrom('md')
                     ->label(__('Share'))
                     ->aed()
                     ->searchable(),
-                TextColumn::make('extra_amount')
+                TextColumn::make('extra_amount')->visibleFrom('md')
                     ->label(__('Extra'))
                     ->aed()
                     ->placeholder('—')
@@ -291,7 +292,7 @@ class IncentiveSummaryTableWidget extends TableWidget
                         ->describeExtraReason((float) $record->extra_percentage))
                     ->wrap()
                     ->searchable(),
-                TextColumn::make('minimum_penalty_amount')
+                TextColumn::make('minimum_penalty_amount')->visibleFrom('md')
                     ->label(__('Penalty'))
                     ->aed()
                     ->placeholder('—')
@@ -308,150 +309,147 @@ class IncentiveSummaryTableWidget extends TableWidget
                     ->searchable(),
             ])
             ->recordActions([
-                Action::make('editPercentage')
-                    ->label(__('Edit %'))
-                    ->icon('heroicon-o-pencil-square')
-                    ->iconButton()
-                    ->tooltip(fn ($record) => __('Override Percentage for :name', ['name' => $record->party?->name ?? '—']))
-                    ->modalHeading(fn ($record) => __('Override Percentage for :name', ['name' => $record->party?->name ?? '—']))
-                    ->modalDescription(__('This becomes this specific assistant\'s final effective percentage of the fee for this matter — it does not affect any other assistant sharing the same matter. Deductions still apply on top. Leave empty to use the automatic calculation. The calculation is reapplied immediately.'))
-                    ->disabled(fn () => ! $this->isCalculationDraft())
-                    ->visible(fn ($record) => $record->isMatterShare())
-                    ->schema([
-                        TextInput::make('percentage_override')
-                            ->label(__('Override %'))
-                            ->numeric()
-                            ->step(0.01)
-                            ->minValue(0)
-                            ->maxValue(100),
-                    ])
-                    ->fillForm(fn ($record) => [
-                        'percentage_override' => $record->percentage_override,
-                    ])
-                    ->action(function (array $data, $record) {
-                        $this->guardMutation();
+                ActionGroup::make([
+                    Action::make('editPercentage')
+                        ->label(__('Edit %'))
+                        ->icon('heroicon-o-pencil-square')
+                        ->tooltip(fn ($record) => __('Override Percentage for :name', ['name' => $record->party?->name ?? '—']))
+                        ->modalHeading(fn ($record) => __('Override Percentage for :name', ['name' => $record->party?->name ?? '—']))
+                        ->modalDescription(__('This becomes this specific assistant\'s final effective percentage of the fee for this matter — it does not affect any other assistant sharing the same matter. Deductions still apply on top. Leave empty to use the automatic calculation. The calculation is reapplied immediately.'))
+                        ->disabled(fn () => ! $this->isCalculationDraft())
+                        ->visible(fn ($record) => $record->isMatterShare())
+                        ->schema([
+                            TextInput::make('percentage_override')
+                                ->label(__('Override %'))
+                                ->numeric()
+                                ->step(0.01)
+                                ->minValue(0)
+                                ->maxValue(100),
+                        ])
+                        ->fillForm(fn ($record) => [
+                            'percentage_override' => $record->percentage_override,
+                        ])
+                        ->action(function (array $data, $record) {
+                            $this->guardMutation();
 
-                        $record->update([
-                            'percentage_override' => filled($data['percentage_override']) ? $data['percentage_override'] : null,
-                        ]);
-
-                        app(IncentiveCalculatorService::class)->calculate(
-                            IncentiveCalculation::findOrFail($this->calculationId)
-                        );
-
-                        Notification::make()->title(__('Saved'))->success()->send();
-                    }),
-                Action::make('addDeduction')
-                    ->label(fn ($record) => __('Deduct from :name', ['name' => $record->party?->name ?? '—']))
-                    ->icon('heroicon-o-minus-circle')
-                    ->iconButton()
-                    ->tooltip(fn ($record) => __('Deduct from :name', ['name' => $record->party?->name ?? '—']))
-                    ->modalHeading(__('Deductible Amount'))
-                    ->modalDescription(__('An amount subtracted from this assistant\'s total incentive for this calculation (e.g. a penalty or reimbursement).'))
-                    ->disabled(fn () => ! $this->isCalculationDraft())
-                    ->schema([
-                        TextInput::make('fixed_deduction')->suffix(Currency::symbol())
-                            ->label(__('Deduction Amount'))
-                            ->numeric()
-                            ->minValue(0)
-                            ->default(0)
-                            ->required(),
-                        Textarea::make('fixed_deduction_reason')
-                            ->label(__('Reason'))
-                            ->rows(2),
-                    ])
-                    ->fillForm(function ($record) {
-                        $extra = IncentiveAssistantExtra::where('incentive_calculation_id', $this->calculationId)
-                            ->where('party_id', $record->party_id)
-                            ->first();
-
-                        return [
-                            'fixed_deduction' => $extra?->fixed_deduction ?? 0,
-                            'fixed_deduction_reason' => $extra?->fixed_deduction_reason,
-                        ];
-                    })
-                    ->action(function (array $data, $record) {
-                        $this->guardMutation();
-
-                        // updateOrCreate, not update: an assistant whose matters were
-                        // all excluded has no extras row yet, and a bare update()
-                        // silently affected 0 rows while still reporting success.
-                        IncentiveAssistantExtra::updateOrCreate(
-                            [
-                                'incentive_calculation_id' => $this->calculationId,
-                                'party_id' => $record->party_id,
-                            ],
-                            [
-                                'fixed_deduction' => $data['fixed_deduction'] ?? 0,
-                                'fixed_deduction_reason' => $data['fixed_deduction_reason'] ?? null,
-                            ]
-                        );
-
-                        app(IncentiveCalculatorService::class)->calculate(
-                            IncentiveCalculation::findOrFail($this->calculationId)
-                        );
-
-                        Notification::make()->title(__('Deduction saved'))->success()->send();
-                    }),
-                $this->addAdjustmentAction(forRow: true),
-                Action::make('printAssistantReport')
-                    ->label(fn ($record) => __('Print Report for :name', ['name' => $record->party?->name ?? '—']))
-                    ->icon('heroicon-o-printer')
-                    ->iconButton()
-                    ->tooltip(fn ($record) => __('Print Report for :name', ['name' => $record->party?->name ?? '—']))
-                    ->color('gray')
-                    ->url(fn ($record) => route('incentive.calculation.print.assistant', [
-                        'calculation' => $this->calculationId,
-                        'party' => $record->party_id,
-                    ]))
-                    ->openUrlInNewTab(),
-                Action::make('removeAdjustment')
-                    ->label(fn ($record) => __('Remove :type', ['type' => $record->adjustment?->type->getLabel()]))
-                    ->icon('heroicon-o-trash')
-                    ->iconButton()
-                    ->color('danger')
-                    ->tooltip(fn ($record) => __('Remove :type', ['type' => $record->adjustment?->type->getLabel()]))
-                    ->visible(fn ($record) => $record->adjustment !== null)
-                    ->disabled(fn () => ! $this->isCalculationDraft())
-                    ->requiresConfirmation()
-                    ->modalDescription(fn ($record) => $record->adjustment?->description())
-                    ->action(function ($record) {
-                        $this->guardMutation();
-
-                        app(IncentiveAdjustments::class)->remove($record->adjustment);
-
-                        Notification::make()->title(__('Removed'))->success()->send();
-                    }),
-                Action::make('deleteMatter')
-                    ->label(fn ($record) => __('Remove :matter from Calculation', ['matter' => $record->incentiveLine?->matter?->reference ?? '—']))
-                    ->icon('heroicon-o-trash')
-                    ->iconButton()
-                    ->color('danger')
-                    ->tooltip(fn ($record) => __('Remove :matter from Calculation', ['matter' => $record->incentiveLine?->matter?->reference ?? '—']))
-                    ->disabled(fn () => ! $this->isCalculationDraft())
-                    ->visible(fn ($record) => $record->isMatterShare())
-                    ->requiresConfirmation()
-                    ->modalHeading(fn ($record) => __('Remove :matter from Calculation', ['matter' => $record->incentiveLine?->matter?->reference ?? '—']))
-                    ->modalDescription(__('This removes this matter\'s lines, deductions, and assistant shares from this calculation only — other matters are unaffected. This action cannot be undone.'))
-                    ->modalIcon('heroicon-o-trash')
-                    ->modalIconColor('danger')
-                    ->action(function ($record) {
-                        $this->guardMutation();
-
-                        $matterId = $record->incentiveLine?->matter_id;
-
-                        DB::transaction(function () use ($matterId) {
-                            IncentiveLine::where('incentive_calculation_id', $this->calculationId)
-                                ->where('matter_id', $matterId)
-                                ->delete();
+                            $record->update([
+                                'percentage_override' => filled($data['percentage_override']) ? $data['percentage_override'] : null,
+                            ]);
 
                             app(IncentiveCalculatorService::class)->calculate(
                                 IncentiveCalculation::findOrFail($this->calculationId)
                             );
-                        });
 
-                        Notification::make()->title(__('Matter Removed'))->success()->send();
-                    }),
+                            Notification::make()->title(__('Saved'))->success()->send();
+                        }),
+                    Action::make('addDeduction')
+                        ->label(fn ($record) => __('Deduct from :name', ['name' => $record->party?->name ?? '—']))
+                        ->icon('heroicon-o-minus-circle')
+                        ->tooltip(fn ($record) => __('Deduct from :name', ['name' => $record->party?->name ?? '—']))
+                        ->modalHeading(__('Deductible Amount'))
+                        ->modalDescription(__('An amount subtracted from this assistant\'s total incentive for this calculation (e.g. a penalty or reimbursement).'))
+                        ->disabled(fn () => ! $this->isCalculationDraft())
+                        ->schema([
+                            TextInput::make('fixed_deduction')->suffix(Currency::symbol())
+                                ->label(__('Deduction Amount'))
+                                ->numeric()
+                                ->minValue(0)
+                                ->default(0)
+                                ->required(),
+                            Textarea::make('fixed_deduction_reason')
+                                ->label(__('Reason'))
+                                ->rows(2),
+                        ])
+                        ->fillForm(function ($record) {
+                            $extra = IncentiveAssistantExtra::where('incentive_calculation_id', $this->calculationId)
+                                ->where('party_id', $record->party_id)
+                                ->first();
+
+                            return [
+                                'fixed_deduction' => $extra?->fixed_deduction ?? 0,
+                                'fixed_deduction_reason' => $extra?->fixed_deduction_reason,
+                            ];
+                        })
+                        ->action(function (array $data, $record) {
+                            $this->guardMutation();
+
+                            // updateOrCreate, not update: an assistant whose matters were
+                            // all excluded has no extras row yet, and a bare update()
+                            // silently affected 0 rows while still reporting success.
+                            IncentiveAssistantExtra::updateOrCreate(
+                                [
+                                    'incentive_calculation_id' => $this->calculationId,
+                                    'party_id' => $record->party_id,
+                                ],
+                                [
+                                    'fixed_deduction' => $data['fixed_deduction'] ?? 0,
+                                    'fixed_deduction_reason' => $data['fixed_deduction_reason'] ?? null,
+                                ]
+                            );
+
+                            app(IncentiveCalculatorService::class)->calculate(
+                                IncentiveCalculation::findOrFail($this->calculationId)
+                            );
+
+                            Notification::make()->title(__('Deduction saved'))->success()->send();
+                        }),
+                    $this->addAdjustmentAction(forRow: true)->grouped(),
+                    Action::make('printAssistantReport')
+                        ->label(fn ($record) => __('Print Report for :name', ['name' => $record->party?->name ?? '—']))
+                        ->icon('heroicon-o-printer')
+                        ->tooltip(fn ($record) => __('Print Report for :name', ['name' => $record->party?->name ?? '—']))
+                        ->color('gray')
+                        ->url(fn ($record) => route('incentive.calculation.print.assistant', [
+                            'calculation' => $this->calculationId,
+                            'party' => $record->party_id,
+                        ]))
+                        ->openUrlInNewTab(),
+                    Action::make('removeAdjustment')
+                        ->label(fn ($record) => __('Remove :type', ['type' => $record->adjustment?->type->getLabel()]))
+                        ->icon('heroicon-o-trash')
+                        ->color('danger')
+                        ->tooltip(fn ($record) => __('Remove :type', ['type' => $record->adjustment?->type->getLabel()]))
+                        ->visible(fn ($record) => $record->adjustment !== null)
+                        ->disabled(fn () => ! $this->isCalculationDraft())
+                        ->requiresConfirmation()
+                        ->modalDescription(fn ($record) => $record->adjustment?->description())
+                        ->action(function ($record) {
+                            $this->guardMutation();
+
+                            app(IncentiveAdjustments::class)->remove($record->adjustment);
+
+                            Notification::make()->title(__('Removed'))->success()->send();
+                        }),
+                    Action::make('deleteMatter')
+                        ->label(fn ($record) => __('Remove :matter from Calculation', ['matter' => $record->incentiveLine?->matter?->reference ?? '—']))
+                        ->icon('heroicon-o-trash')
+                        ->color('danger')
+                        ->tooltip(fn ($record) => __('Remove :matter from Calculation', ['matter' => $record->incentiveLine?->matter?->reference ?? '—']))
+                        ->disabled(fn () => ! $this->isCalculationDraft())
+                        ->visible(fn ($record) => $record->isMatterShare())
+                        ->requiresConfirmation()
+                        ->modalHeading(fn ($record) => __('Remove :matter from Calculation', ['matter' => $record->incentiveLine?->matter?->reference ?? '—']))
+                        ->modalDescription(__('This removes this matter\'s lines, deductions, and assistant shares from this calculation only — other matters are unaffected. This action cannot be undone.'))
+                        ->modalIcon('heroicon-o-trash')
+                        ->modalIconColor('danger')
+                        ->action(function ($record) {
+                            $this->guardMutation();
+
+                            $matterId = $record->incentiveLine?->matter_id;
+
+                            DB::transaction(function () use ($matterId) {
+                                IncentiveLine::where('incentive_calculation_id', $this->calculationId)
+                                    ->where('matter_id', $matterId)
+                                    ->delete();
+
+                                app(IncentiveCalculatorService::class)->calculate(
+                                    IncentiveCalculation::findOrFail($this->calculationId)
+                                );
+                            });
+
+                            Notification::make()->title(__('Matter Removed'))->success()->send();
+                        }),
+                ]),
             ]);
     }
 

@@ -64,22 +64,22 @@ class ArrearsAgingReport extends PmsReport
                     ->state(fn (Lease $lease) => static::tenantOf($lease))
                     ->weight('bold')
                     ->wrap(),
-                TextColumn::make('units_label')
+                TextColumn::make('units_label')->visibleFrom('md')
                     ->label(__('Units'))
                     ->state(fn (Lease $lease) => static::unitsOf($lease))
                     ->wrap(),
-                TextColumn::make('oldest_due')
+                TextColumn::make('oldest_due')->visibleFrom('md')
                     ->label(__('Oldest due'))
                     ->date()
                     ->description(fn (Lease $lease) => __(':days days', ['days' => (int) $lease->oldest_days]))
                     ->sortable(),
-                TextColumn::make('bucket_30')->label(__('0–30 days'))->aed()->alignEnd()->sortable()
+                TextColumn::make('bucket_30')->visibleFrom('md')->label(__('0–30 days'))->aed()->alignEnd()->sortable()
                     ->summarize(Sum::make()->label('')->aed()),
-                TextColumn::make('bucket_60')->label(__('31–60 days'))->aed()->alignEnd()->sortable()
+                TextColumn::make('bucket_60')->visibleFrom('md')->label(__('31–60 days'))->aed()->alignEnd()->sortable()
                     ->summarize(Sum::make()->label('')->aed()),
-                TextColumn::make('bucket_90')->label(__('61–90 days'))->aed()->alignEnd()->sortable()
+                TextColumn::make('bucket_90')->visibleFrom('md')->label(__('61–90 days'))->aed()->alignEnd()->sortable()
                     ->summarize(Sum::make()->label('')->aed()),
-                TextColumn::make('bucket_over')->label(__('90+ days'))->aed()->alignEnd()->sortable()
+                TextColumn::make('bucket_over')->visibleFrom('md')->label(__('90+ days'))->aed()->alignEnd()->sortable()
                     ->color(fn ($state) => (float) $state > 0 ? 'danger' : null)
                     ->summarize(Sum::make()->label('')->aed()),
                 TextColumn::make('total_overdue')

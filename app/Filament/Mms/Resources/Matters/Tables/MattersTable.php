@@ -15,6 +15,7 @@ use App\Support\Dates;
 use App\Support\MatterSearch;
 use App\Support\RequestMemo;
 use Carbon\Carbon;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ForceDeleteAction;
@@ -103,7 +104,7 @@ class MattersTable
                     ->width('12%'),
 
                 // ── Level ──────────────────────────────────────────────────────
-                TextColumn::make('level')
+                TextColumn::make('level')->visibleFrom('md')
                     ->label(__('Level'))
                     ->badge()
                     ->description(fn ($record) => collect([
@@ -150,10 +151,14 @@ class MattersTable
                     })
                     ->wrap()
                     ->width('26%')
+                    // Never narrower than a badge and a name: on a phone the table scrolls sideways
+                    // instead of squeezing the parties into the dates beside them.
+                    ->extraHeaderAttributes(['style' => 'min-width: 18rem'])
+                    ->extraCellAttributes(['style' => 'min-width: 18rem'])
                     ->toggleable(),
 
                 // ── Experts ────────────────────────────────────────────────────
-                TextColumn::make('indexedExperts')
+                TextColumn::make('indexedExperts')->visibleFrom('md')
                     ->label(__('Experts'))
                     ->getStateUsing(fn ($record) => $record->indexedExperts
                         ->map(fn ($mp) => [
@@ -186,7 +191,7 @@ class MattersTable
 
                 // ── Fees ───────────────────────────────────────────────────────
                 // What is billed, VAT included (Fee::total) — the collected under it.
-                TextColumn::make('fees_summary')
+                TextColumn::make('fees_summary')->visibleFrom('md')
                     ->label(__('Fees (incl. VAT)'))
                     ->getStateUsing(fn ($record) => number_format($record->fees->sum('total'), 2))
                     ->description(fn ($record) => number_format(
@@ -220,7 +225,10 @@ class MattersTable
                     )
                     ->sortable()
                     ->grow(false)
-                    ->width('10%'),
+                    ->width('10%')
+                    // A date and its "Report: …" line each kept on one line.
+                    ->extraHeaderAttributes(['style' => 'min-width: 8rem'])
+                    ->extraCellAttributes(['style' => 'min-width: 8rem; white-space: nowrap']),
 
                 TextColumn::make('initial_report_at')
                     ->date()->sortable()
@@ -508,14 +516,16 @@ class MattersTable
             ->filtersFormWidth(Width::FourExtraLarge)
             ->deselectAllRecordsWhenFiltered(true)
             ->recordActions([
-                ViewAction::make()->iconButton()->visible(fn ($record) => auth()->user()->can('View:Matter')),
-                EditAction::make()->iconButton()->visible(fn ($record) => auth()->user()->can('Update:Matter')),
-                MatterResource::duplicateAction()->iconButton(),
-                DeleteAction::make()->iconButton()->visible(fn ($record) => auth()->user()->can('Delete:Matter')),
-                RestoreAction::make()->iconButton()
-                    ->visible(fn ($record) => $record->trashed() && auth()->user()->can('Restore:Matter')),
-                ForceDeleteAction::make()->iconButton()
-                    ->visible(fn ($record) => $record->trashed() && auth()->user()->can('ForceDelete:Matter')),
+                ActionGroup::make([
+                    ViewAction::make()->visible(fn ($record) => auth()->user()->can('View:Matter')),
+                    EditAction::make()->visible(fn ($record) => auth()->user()->can('Update:Matter')),
+                    MatterResource::duplicateAction(),
+                    DeleteAction::make()->visible(fn ($record) => auth()->user()->can('Delete:Matter')),
+                    RestoreAction::make()
+                        ->visible(fn ($record) => $record->trashed() && auth()->user()->can('Restore:Matter')),
+                    ForceDeleteAction::make()
+                        ->visible(fn ($record) => $record->trashed() && auth()->user()->can('ForceDelete:Matter')),
+                ]),
             ]);
     }
 

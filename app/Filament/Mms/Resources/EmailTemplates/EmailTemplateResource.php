@@ -12,6 +12,7 @@ use App\Services\MMS\Letters\LetterMailer;
 use App\Services\MMS\Letters\MinutesSender;
 use App\Support\Honorific;
 use BackedEnum;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ReplicateAction;
@@ -141,17 +142,19 @@ class EmailTemplateResource extends Resource
                     ->label(__('Used for'))
                     ->formatStateUsing(fn (?string $state): string => EmailTemplate::purposes()[$state] ?? (string) $state)
                     ->badge(),
-                TextColumn::make('subject')->label(__('Subject'))->wrap(),
-                IconColumn::make('is_default')->label(__('Default'))->boolean(),
+                TextColumn::make('subject')->visibleFrom('md')->label(__('Subject'))->wrap(),
+                IconColumn::make('is_default')->visibleFrom('md')->label(__('Default'))->boolean(),
                 IconColumn::make('is_active')->label(__('Active'))->boolean(),
             ])
             ->filters([
                 SelectFilter::make('purpose')->label(__('Used for'))->options(EmailTemplate::purposes()),
             ])
             ->recordActions([
-                EditAction::make()->modalWidth('6xl'),
-                ReplicateAction::make(),
-                DeleteAction::make(),
+                ActionGroup::make([
+                    EditAction::make()->modalWidth('6xl'),
+                    ReplicateAction::make(),
+                    DeleteAction::make(),
+                ]),
             ]);
     }
 

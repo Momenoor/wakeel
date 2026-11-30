@@ -115,13 +115,13 @@ class CourtWorkloadReport extends Page implements HasTable
                     ->sortable()
                     ->summarize(Sum::make()->label(__('Total'))),
 
-                TextColumn::make('awaiting_initial_count')
+                TextColumn::make('awaiting_initial_count')->visibleFrom('md')
                     ->label(__('Awaiting Initial Report'))
                     ->alignEnd()
                     ->sortable()
                     ->summarize(Sum::make()->label(__('Total'))),
 
-                TextColumn::make('open_share')
+                TextColumn::make('open_share')->visibleFrom('md')
                     ->label(__('Open Share'))
                     ->getStateUsing(fn ($record) => $record->matters_count > 0
                         ? round($record->open_matters_count / $record->matters_count * 100, 1).'%'
@@ -149,7 +149,7 @@ class CourtWorkloadReport extends Page implements HasTable
                     ->sortable()
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
 
-                TextColumn::make('average_fee')
+                TextColumn::make('average_fee')->visibleFrom('md')
                     ->label(__('Average Fee'))
                     ->getStateUsing(fn ($record) => $record->matters_count > 0
                         ? (float) $record->revenue_billed / $record->matters_count

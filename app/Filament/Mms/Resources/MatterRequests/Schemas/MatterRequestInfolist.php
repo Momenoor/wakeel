@@ -19,7 +19,7 @@ class MatterRequestInfolist
     {
         return $schema
             ->components([
-                Grid::make(3)
+                Grid::make(['default' => 2, 'md' => 3])
                     ->schema([
                         // Left Column: Primary Request Details
                         Group::make()
@@ -120,7 +120,7 @@ class MatterRequestInfolist
                                 RepeatableEntry::make('attachments')
                                     ->hiddenLabel()
                                     ->state(fn ($record) => RequestHistoryEntry::files($record))
-                                    ->columns(6)
+                                    ->columns(['default' => 2, 'md' => 6])
                                     ->columnSpanFull()
                                     ->visible(fn ($record) => $record->attachments->isNotEmpty())
                                     ->schema([

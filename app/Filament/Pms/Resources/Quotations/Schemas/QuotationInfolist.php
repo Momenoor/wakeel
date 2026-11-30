@@ -35,7 +35,7 @@ class QuotationInfolist
                             ->placeholder(__('Not converted yet'))
                             ->state(fn (Quotation $record): ?string => $record->lease === null ? null : ($record->lease->government_contract_number ?: '#'.$record->lease->getKey()))
                             ->url(fn (Quotation $record): ?string => $record->lease === null ? null : LeaseResource::getUrl('view', ['record' => $record->lease])),
-                    ])->columns(4),
+                    ])->columns(['default' => 2, 'md' => 4]),
 
                 Section::make(__('Contract Details'))
                     ->schema([
@@ -60,7 +60,7 @@ class QuotationInfolist
                         TextEntry::make('security_deposit')
                             ->label(__('Security Deposit'))
                             ->aed(),
-                    ])->columns(4),
+                    ])->columns(['default' => 2, 'md' => 4]),
 
                 Section::make(__('Units'))
                     ->schema([
@@ -77,7 +77,7 @@ class QuotationInfolist
                                     ->label(__('VAT'))
                                     ->aed(),
                             ])
-                            ->columns(3),
+                            ->columns(['default' => 2, 'md' => 3]),
                     ]),
 
                 Section::make(__('Totals'))
@@ -95,7 +95,7 @@ class QuotationInfolist
                             ->label(__('Total Due'))
                             ->aed()
                             ->weight('bold'),
-                    ])->columns(4),
+                    ])->columns(['default' => 2, 'md' => 4]),
 
                 Section::make(__('Expected Instalments'))
                     ->description(__('What the lease would be paid in — the instalments are only created once it becomes a lease.'))

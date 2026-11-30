@@ -142,7 +142,7 @@ class OverdueMattersReport extends Page implements HasTable
 
                 ReportMatterColumns::assistants(),
 
-                TextColumn::make('distributed_at')
+                TextColumn::make('distributed_at')->visibleFrom('md')
                     ->label(__('Assigned'))
                     ->date()
                     ->sortable(),
@@ -158,7 +158,7 @@ class OverdueMattersReport extends Page implements HasTable
                     })
                     ->sortable(),
 
-                TextColumn::make('working_days')
+                TextColumn::make('working_days')->visibleFrom('md')
                     ->label(__('Working Days'))
                     ->description(__('Excludes weekends and the assistant\'s leave'))
                     ->getStateUsing(fn (Matter $record) => $this->workingDaysOpen($record) ?? '—')

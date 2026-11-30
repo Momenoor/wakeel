@@ -10,6 +10,7 @@ use App\Models\Attachment;
 use App\Models\Contracts\AttachmentOwner;
 use App\Support\Integrations;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -87,18 +88,18 @@ class AttachmentsRelationManager extends RelationManager
                     ->badge()
                     ->formatStateUsing(fn (?AttachmentCategory $state): ?string => $state?->label())
                     ->color(fn (?AttachmentCategory $state): string => $state?->keepsEvidence() ? 'warning' : 'gray'),
-                TextColumn::make('size_bytes')
+                TextColumn::make('size_bytes')->visibleFrom('md')
                     ->label(__('Size'))
                     ->formatStateUsing(fn (?int $state, Attachment $record): ?string => ($bytes = $state ?? (ctype_digit((string) $record->size) ? (int) $record->size : null)) !== null
                         ? Number::fileSize($bytes, maxPrecision: 1)
                         : null)
                     ->placeholder('—')
                     ->sortable(),
-                TextColumn::make('user.name')
+                TextColumn::make('user.name')->visibleFrom('md')
                     ->label(__('Uploaded by'))
                     ->placeholder('—'),
                 // Where the file is, once Azure is set: there, or still on this server.
-                TextColumn::make('disk')
+                TextColumn::make('disk')->visibleFrom('md')
                     ->label(__('Kept in'))
                     ->badge()
                     ->state(fn (Attachment $record): string => $record->keptIn())
@@ -110,7 +111,7 @@ class AttachmentsRelationManager extends RelationManager
                     ->label(__('Created At'))
                     ->dateTime()
                     ->sortable(),
-                TextColumn::make('description')
+                TextColumn::make('description')->visibleFrom('md')
                     ->label(__('Description'))
                     ->wrap()
                     ->limit(80)
@@ -148,33 +149,32 @@ class AttachmentsRelationManager extends RelationManager
                 AttachFilesAction::make(),
             ])
             ->recordActions([
-                Action::make('preview')
-                    ->label(__('Preview'))
-                    ->icon('heroicon-o-eye')
-                    ->iconButton()
-                    ->authorize('view')
-                    ->visible(fn (Attachment $record): bool => $record->isPreviewable())
-                    ->url(fn (Attachment $record): string => $record->url(inline: true))
-                    ->openUrlInNewTab(),
-                Action::make('download')
-                    ->label(__('Download'))
-                    ->icon('heroicon-o-arrow-down-tray')
-                    ->iconButton()
-                    ->authorize('view')
-                    ->url(fn (Attachment $record): string => $record->url()),
-                // A PDF: signed and stamped on the Sign PDF page, its signed copy kept here beside it.
-                SignPdfAction::make(),
-                // The model decides what deleting means: financial evidence is only hidden, anything else
-                // goes with its file (Attachment::booted) — either way it is "deleted" for the user.
-                Action::make('delete')
-                    ->label(__('Delete'))
-                    ->icon('heroicon-o-trash')
-                    ->iconButton()
-                    ->color('danger')
-                    ->authorize('delete')
-                    ->requiresConfirmation()
-                    ->successNotificationTitle(__('Attachment deleted.'))
-                    ->action(fn (Attachment $record) => $record->delete()),
+                ActionGroup::make([
+                    Action::make('preview')
+                        ->label(__('Preview'))
+                        ->icon('heroicon-o-eye')
+                        ->authorize('view')
+                        ->visible(fn (Attachment $record): bool => $record->isPreviewable())
+                        ->url(fn (Attachment $record): string => $record->url(inline: true))
+                        ->openUrlInNewTab(),
+                    Action::make('download')
+                        ->label(__('Download'))
+                        ->icon('heroicon-o-arrow-down-tray')
+                        ->authorize('view')
+                        ->url(fn (Attachment $record): string => $record->url()),
+                    // A PDF: signed and stamped on the Sign PDF page, its signed copy kept here beside it.
+                    SignPdfAction::make(),
+                    // The model decides what deleting means: financial evidence is only hidden, anything else
+                    // goes with its file (Attachment::booted) — either way it is "deleted" for the user.
+                    Action::make('delete')
+                        ->label(__('Delete'))
+                        ->icon('heroicon-o-trash')
+                        ->color('danger')
+                        ->authorize('delete')
+                        ->requiresConfirmation()
+                        ->successNotificationTitle(__('Attachment deleted.'))
+                        ->action(fn (Attachment $record) => $record->delete()),
+                ]),
             ])
             ->emptyStateHeading(__('No attachments yet'))
             ->emptyStateIcon('heroicon-o-paper-clip');

@@ -104,11 +104,11 @@ class MinutesRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('number')->label(__('No.'))->formatStateUsing(fn ($state) => '('.$state.')')->weight('bold')->sortable(),
                 TextColumn::make('meeting_at')->label(__('Meeting'))->dateTime()->sortable(),
-                TextColumn::make('template.name')->label(__('Template'))->wrap(),
-                TextColumn::make('answered')
+                TextColumn::make('template.name')->visibleFrom('md')->label(__('Template'))->wrap(),
+                TextColumn::make('answered')->visibleFrom('md')
                     ->label(__('Answered'))
                     ->state(fn (MatterMinutes $record) => $record->progress()['answered'].' / '.$record->progress()['total']),
-                TextColumn::make('present')
+                TextColumn::make('present')->visibleFrom('md')
                     ->label(__('Attended'))
                     ->state(fn (MatterMinutes $record) => collect($record->attendees ?? [])->where('present', true)->count()),
                 TextColumn::make('status')
@@ -116,50 +116,52 @@ class MinutesRelationManager extends RelationManager
                     ->badge()
                     ->formatStateUsing(fn (string $state) => $state === MatterMinutes::FINAL ? __('Final') : __('Draft'))
                     ->color(fn (string $state) => $state === MatterMinutes::FINAL ? 'success' : 'warning'),
-                TextColumn::make('signed')
+                TextColumn::make('signed')->visibleFrom('md')
                     ->label(__('Signed'))
                     ->state(fn (MatterMinutes $record) => self::signedCount($record))
                     ->placeholder('—'),
             ])
             ->headerActions([$this->newAction()])
             ->recordActions([
-                // Into the meeting, from its minutes: the meeting's own link (Teams), when it has one.
-                Action::make('join')
-                    ->label(__('Join the meeting'))
-                    ->icon('heroicon-o-video-camera')
-                    ->color('success')
-                    ->visible(fn (MatterMinutes $record): bool => $record->joinUrl() !== null)
-                    ->url(fn (MatterMinutes $record): ?string => $record->joinUrl(), shouldOpenInNewTab: true),
-                $this->recordAction(),
-                Action::make('live')
-                    ->label(__('Live view'))
-                    ->icon('heroicon-o-presentation-chart-bar')
-                    ->color('gray')
-                    ->visible(fn (MatterMinutes $record): bool => ! $record->isFinal())
-                    ->url(fn (MatterMinutes $record) => route('minutes.live', $record), shouldOpenInNewTab: true),
-                $this->previewAction(),
-                $this->sendAction(),
-                Action::make('print')
-                    ->label(__('Print'))
-                    ->icon('heroicon-o-printer')
-                    ->color('gray')
-                    ->url(fn (MatterMinutes $record) => route('minutes.print', $record), shouldOpenInNewTab: true),
-                Action::make('pdf')
-                    ->label('PDF')
-                    ->icon('heroicon-o-document-arrow-down')
-                    ->url(fn (MatterMinutes $record) => route('minutes.pdf', $record), shouldOpenInNewTab: true),
                 ActionGroup::make([
-                    Action::make('word')
-                        ->label('Word')
-                        ->icon('heroicon-o-document-text')
-                        ->url(fn (MatterMinutes $record) => route('minutes.docx', $record)),
-                    $this->signaturesAction(),
-                    $this->finaliseAction(),
-                    $this->reopenAction(),
-                    // A super admin's: the template's current wording, the minutes' data kept.
-                    RegenerateFromTemplate::action(),
-                    RegenerateFromTemplate::undoAction(),
-                    $this->deleteAction(),
+                    // Into the meeting, from its minutes: the meeting's own link (Teams), when it has one.
+                    Action::make('join')
+                        ->label(__('Join the meeting'))
+                        ->icon('heroicon-o-video-camera')
+                        ->color('success')
+                        ->visible(fn (MatterMinutes $record): bool => $record->joinUrl() !== null)
+                        ->url(fn (MatterMinutes $record): ?string => $record->joinUrl(), shouldOpenInNewTab: true),
+                    $this->recordAction(),
+                    Action::make('live')
+                        ->label(__('Live view'))
+                        ->icon('heroicon-o-presentation-chart-bar')
+                        ->color('gray')
+                        ->visible(fn (MatterMinutes $record): bool => ! $record->isFinal())
+                        ->url(fn (MatterMinutes $record) => route('minutes.live', $record), shouldOpenInNewTab: true),
+                    $this->previewAction(),
+                    $this->sendAction(),
+                    Action::make('print')
+                        ->label(__('Print'))
+                        ->icon('heroicon-o-printer')
+                        ->color('gray')
+                        ->url(fn (MatterMinutes $record) => route('minutes.print', $record), shouldOpenInNewTab: true),
+                    Action::make('pdf')
+                        ->label('PDF')
+                        ->icon('heroicon-o-document-arrow-down')
+                        ->url(fn (MatterMinutes $record) => route('minutes.pdf', $record), shouldOpenInNewTab: true),
+                    ActionGroup::make([
+                        Action::make('word')
+                            ->label('Word')
+                            ->icon('heroicon-o-document-text')
+                            ->url(fn (MatterMinutes $record) => route('minutes.docx', $record)),
+                        $this->signaturesAction(),
+                        $this->finaliseAction(),
+                        $this->reopenAction(),
+                        // A super admin's: the template's current wording, the minutes' data kept.
+                        RegenerateFromTemplate::action(),
+                        RegenerateFromTemplate::undoAction(),
+                        $this->deleteAction(),
+                    ])->dropdown(false),
                 ]),
             ]);
     }

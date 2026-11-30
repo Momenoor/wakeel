@@ -37,7 +37,7 @@ class EmployeeProfilesTable
                 ->withSum('leaveBalanceEntries as leave_balance', 'days'))
             ->columns([
                 // Their latest personal picture (Documents), opened through the permission check.
-                ImageColumn::make('photo')
+                ImageColumn::make('photo')->visibleFrom('md')
                     ->label('')
                     ->circular()
                     ->imageSize(36)
@@ -49,7 +49,7 @@ class EmployeeProfilesTable
                     ->label(__('Employee'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('employee_no')
+                TextColumn::make('employee_no')->visibleFrom('md')
                     ->label(__('Employee Number'))
                     ->searchable()
                     ->sortable()
@@ -58,12 +58,12 @@ class EmployeeProfilesTable
                     ->label(__('Designation'))
                     ->searchable()
                     ->placeholder('—'),
-                TextColumn::make('date_of_joining')
+                TextColumn::make('date_of_joining')->visibleFrom('md')
                     ->label(__('Date of Joining'))
                     ->date()
                     ->sortable(),
                 // The company sponsoring them, else the sponsor typed.
-                TextColumn::make('sponsor')
+                TextColumn::make('sponsor')->visibleFrom('md')
                     ->label(__('Sponsor'))
                     ->state(fn (EmployeeProfile $record): ?string => $record->company?->displayName() ?? $record->sponsor_name)
                     ->icon(fn (EmployeeProfile $record): ?string => $record->company ? 'heroicon-o-building-office-2' : null)

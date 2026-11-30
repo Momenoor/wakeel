@@ -24,7 +24,7 @@ class EmployeeLoanInfolist
                         TextEntry::make('months')->label(__('Months')),
                         TextEntry::make('starts_on')->label(__('First Instalment'))->date(),
                         TextEntry::make('status')->label(__('Status'))->badge(),
-                    ])->columns(3),
+                    ])->columns(['default' => 2, 'md' => 3]),
 
                 Section::make(__('Recovery'))
                     ->schema([
@@ -49,7 +49,7 @@ class EmployeeLoanInfolist
                                 ? __('Yes')
                                 : __('No — payroll has started recovering it'))
                             ->color(fn (EmployeeLoan $record): string => $record->isEditable() ? 'success' : 'gray'),
-                    ])->columns(3),
+                    ])->columns(['default' => 2, 'md' => 3]),
 
                 Section::make(__('Approval'))
                     ->schema([

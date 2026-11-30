@@ -111,11 +111,11 @@ class PartyDuplicatesMaintenance extends Page implements HasTable
                     ->listWithLineBreaks()
                     ->bulleted(),
                 TextColumn::make('final_name')->label(__('Name after merging'))->wrap()->weight('bold'),
-                TextColumn::make('roles')
+                TextColumn::make('roles')->visibleFrom('md')
                     ->label(__('Roles'))
                     ->state(fn (array $record): array => $this->members($record)->map(fn (Party $p): string => $p->roleLabel() ?: '—')->unique()->values()->all())
                     ->badge(),
-                TextColumn::make('contact')
+                TextColumn::make('contact')->visibleFrom('md')
                     ->label(__('Phones and emails'))
                     ->state(fn (array $record): array => $this->members($record)->flatMap(fn (Party $p): array => [...Party::values($p->phone), ...Party::values($p->email)])->unique()->values()->all())
                     ->listWithLineBreaks()

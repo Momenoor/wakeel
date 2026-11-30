@@ -12,6 +12,7 @@ use App\Filament\Shared\Clusters\Settings;
 use App\Models\Letterhead;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\FileUpload;
@@ -189,13 +190,15 @@ class LetterheadResource extends Resource
                 TextColumn::make('templates_count')->label(__('Templates'))->counts('templates'),
             ])
             ->recordActions([
-                Action::make('design')
-                    ->label(__('Design'))
-                    ->icon('heroicon-o-paint-brush')
-                    ->url(fn (Letterhead $record) => static::getUrl('design', ['record' => $record])),
-                EditAction::make(),
-                CloneLetterheadAction::make(),
-                DeleteAction::make(),
+                ActionGroup::make([
+                    Action::make('design')
+                        ->label(__('Design'))
+                        ->icon('heroicon-o-paint-brush')
+                        ->url(fn (Letterhead $record) => static::getUrl('design', ['record' => $record])),
+                    EditAction::make(),
+                    CloneLetterheadAction::make(),
+                    DeleteAction::make(),
+                ]),
             ]);
     }
 

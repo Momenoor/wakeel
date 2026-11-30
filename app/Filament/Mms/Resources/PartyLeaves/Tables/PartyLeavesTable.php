@@ -17,16 +17,16 @@ class PartyLeavesTable
             ->columns([
                 TextColumn::make('party.name')->label(__('Employee'))->searchable()->sortable(),
                 TextColumn::make('start_date')->label(__('Start Date'))->date()->sortable(),
-                TextColumn::make('end_date')->label(__('End Date'))->date()->sortable(),
+                TextColumn::make('end_date')->visibleFrom('md')->label(__('End Date'))->date()->sortable(),
                 TextColumn::make('leave_type')->label(__('Leave Type'))->badge()->placeholder('—'),
                 // What the vacation did to the annual balance: its entry (a request's days are taken off with the
                 // request, so they show —).
-                TextColumn::make('balanceEntry.days')
+                TextColumn::make('balanceEntry.days')->visibleFrom('md')
                     ->label(__('Balance effect'))
                     ->numeric(decimalPlaces: 1)
                     ->color('danger')
                     ->placeholder('—'),
-                TextColumn::make('reason')->label(__('Reason'))->limit(40)->placeholder('—'),
+                TextColumn::make('reason')->visibleFrom('md')->label(__('Reason'))->limit(40)->placeholder('—'),
             ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['party', 'balanceEntry']))
             ->defaultSort('start_date', 'desc')

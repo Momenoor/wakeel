@@ -20,16 +20,16 @@ class OwnerProfilesTable
                     ->label(__('Owner'))
                     ->searchable()
                     ->sortable(),
-                IconColumn::make('is_primary')
+                IconColumn::make('is_primary')->visibleFrom('md')
                     ->label(__('Primary'))
                     ->boolean(),
                 TextColumn::make('identification_number')
                     ->label(__('Identification Number'))
                     ->placeholder('—'),
-                TextColumn::make('trn')
+                TextColumn::make('trn')->visibleFrom('md')
                     ->label(__('TRN'))
                     ->placeholder('—'),
-                TextColumn::make('bank_name')
+                TextColumn::make('bank_name')->visibleFrom('md')
                     ->label(__('Bank Name'))
                     ->placeholder('—'),
                 TextColumn::make('iban')

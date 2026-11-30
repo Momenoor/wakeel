@@ -10,6 +10,7 @@ use App\Services\MMS\Calendar\UnmatchedEventReferences;
 use App\Support\Dates;
 use BezhanSalleh\FilamentShield\Traits\HasWidgetShield;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -95,17 +96,18 @@ class UnmatchedEventReferencesWidget extends TableWidget
                     ->color('danger'),
             ])
             ->recordActions([
-                CalendarMatterActions::linkMatters()
-                    ->visible(fn (CalendarEvent $record) => auth()->user()?->can('update', $record)),
-                CalendarMatterActions::ignoreReferences()->visible(fn (CalendarEvent $record) => auth()->user()?->hasRole('super-admin')),
-                Action::make('newMatter')
-                    ->label(__('New matter'))
-                    ->icon('heroicon-o-plus')
-                    ->iconButton()
-                    ->tooltip(__('New matter'))
-                    ->url(MatterResource::getUrl('create'))
-                    ->openUrlInNewTab()
-                    ->visible(fn () => MatterResource::canCreate()),
+                ActionGroup::make([
+                    CalendarMatterActions::linkMatters()
+                        ->visible(fn (CalendarEvent $record) => auth()->user()?->can('update', $record)),
+                    CalendarMatterActions::ignoreReferences()->visible(fn (CalendarEvent $record) => auth()->user()?->hasRole('super-admin')),
+                    Action::make('newMatter')
+                        ->label(__('New matter'))
+                        ->icon('heroicon-o-plus')
+                        ->tooltip(__('New matter'))
+                        ->url(MatterResource::getUrl('create'))
+                        ->openUrlInNewTab()
+                        ->visible(fn () => MatterResource::canCreate()),
+                ]),
             ]);
     }
 }

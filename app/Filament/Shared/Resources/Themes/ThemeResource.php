@@ -16,6 +16,7 @@ use App\Support\ThemeOptions;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\ColorPicker;
@@ -239,33 +240,35 @@ class ThemeResource extends Resource
                 TextColumn::make('name')->label(__('Name'))->weight('bold')->searchable(),
                 ColorColumn::make('primary_swatch')->label(self::colorLabel('primary'))
                     ->state(fn (Theme $record): ?string => ThemeOptions::css($record->colors['primary'] ?? null)),
-                ColorColumn::make('gray_swatch')->label(self::colorLabel('gray'))
+                ColorColumn::make('gray_swatch')->visibleFrom('md')->label(self::colorLabel('gray'))
                     ->state(fn (Theme $record): ?string => ThemeOptions::css($record->colors['gray'] ?? null)),
-                TextColumn::make('navigation')->label(__('Navigation'))
+                TextColumn::make('navigation')->visibleFrom('md')->label(__('Navigation'))
                     ->state(fn (Theme $record): string => ThemeOptions::all()['navigation']['options'][$record->option('navigation')] ?? '')
                     ->badge()->color('gray'),
-                TextColumn::make('radius')->label(__('Corners'))->badge()->color('gray'),
-                IconColumn::make('office')
+                TextColumn::make('radius')->visibleFrom('md')->label(__('Corners'))->badge()->color('gray'),
+                IconColumn::make('office')->visibleFrom('md')
                     ->label(__('Office theme'))
                     ->state(fn (Theme $record): bool => self::isOffice($record))
                     ->boolean(),
                 TextColumn::make('users_count')->label(__('Users'))->counts('users'),
             ])
             ->recordActions([
-                Action::make('useForOffice')
-                    ->label(__('Use for the office'))
-                    ->icon(Heroicon::OutlinedCheckBadge)
-                    ->color('gray')
-                    ->visible(fn (Theme $record): bool => ! self::isOffice($record))
-                    ->requiresConfirmation()
-                    ->action(function (Theme $record, $livewire): void {
-                        Setting::set(ThemeManager::SETTING, $record->getKey(), 'appearance');
-                        Notification::make()->success()->title(__(':name is now the office theme.', ['name' => $record->name]))->send();
-                        // Reloaded: the page itself takes the new look.
-                        $livewire->js('window.location.reload()');
-                    }),
-                EditAction::make()->modalWidth('5xl'),
-                DeleteAction::make(),
+                ActionGroup::make([
+                    Action::make('useForOffice')
+                        ->label(__('Use for the office'))
+                        ->icon(Heroicon::OutlinedCheckBadge)
+                        ->color('gray')
+                        ->visible(fn (Theme $record): bool => ! self::isOffice($record))
+                        ->requiresConfirmation()
+                        ->action(function (Theme $record, $livewire): void {
+                            Setting::set(ThemeManager::SETTING, $record->getKey(), 'appearance');
+                            Notification::make()->success()->title(__(':name is now the office theme.', ['name' => $record->name]))->send();
+                            // Reloaded: the page itself takes the new look.
+                            $livewire->js('window.location.reload()');
+                        }),
+                    EditAction::make()->modalWidth('5xl'),
+                    DeleteAction::make(),
+                ]),
             ])
             ->emptyStateHeading(__('No themes yet'))
             ->emptyStateDescription(__('Add the starter themes, or make your own.'));

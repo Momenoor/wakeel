@@ -61,7 +61,7 @@ class OccupancyReport extends PmsReport
                     ->weight('bold')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('units_count')
+                TextColumn::make('units_count')->visibleFrom('md')
                     ->label(__('Units'))
                     ->alignCenter()
                     ->sortable()
@@ -78,12 +78,12 @@ class OccupancyReport extends PmsReport
                     ->color(fn ($state) => $state > 0 ? 'danger' : null)
                     ->sortable()
                     ->summarize(Sum::make()->label('')),
-                TextColumn::make('maintenance_count')
+                TextColumn::make('maintenance_count')->visibleFrom('md')
                     ->label(__('Under maintenance'))
                     ->alignCenter()
                     ->sortable()
                     ->summarize(Sum::make()->label('')),
-                TextColumn::make('reserved_count')
+                TextColumn::make('reserved_count')->visibleFrom('md')
                     ->label(__('Reserved'))
                     ->alignCenter()
                     ->sortable()
@@ -101,7 +101,7 @@ class OccupancyReport extends PmsReport
                         default => 'danger',
                     })
                     ->placeholder('—'),
-                TextColumn::make('rent_under_lease')
+                TextColumn::make('rent_under_lease')->visibleFrom('md')
                     ->label(__('Annual rent under lease'))
                     ->aed()
                     ->alignEnd()

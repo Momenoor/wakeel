@@ -83,12 +83,12 @@ class MarketingCommissionsReport extends Page implements HasTable
             ->columns([
                 TextColumn::make('date')->label(__('Date'))->date()->sortable(),
                 TextColumn::make('party.name')->label(__('Marketer'))->searchable()->weight('bold'),
-                TextColumn::make('kind')->label(__('Kind'))->badge()
+                TextColumn::make('kind')->visibleFrom('md')->label(__('Kind'))->badge()
                     ->formatStateUsing(fn (?string $state): string => MarketingCommission::kindLabel($state))
                     ->color(fn (?string $state): string => $state === MarketingCommission::STAFF ? 'info' : 'warning'),
-                TextColumn::make('matter.reference')->label(__('Matter'))
+                TextColumn::make('matter.reference')->visibleFrom('md')->label(__('Matter'))
                     ->state(fn (MarketingCommission $record): string => $record->matter ? $record->matter->number.'/'.$record->matter->year : '—'),
-                TextColumn::make('description')->label(__('Details'))->wrap()->limit(160)->color('gray'),
+                TextColumn::make('description')->visibleFrom('md')->label(__('Details'))->wrap()->limit(160)->color('gray'),
                 TextColumn::make('amount')->label(__('Amount'))->aed()->alignEnd()->sortable()
                     ->color(fn ($state): ?string => (float) $state < 0 ? 'danger' : null)
                     ->summarize(Sum::make()->label(__('Total'))->aed()),

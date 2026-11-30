@@ -16,8 +16,8 @@ class IncentiveCalculationsTable
             ->columns([
                 TextColumn::make('name')->label(__('Name'))->searchable()->sortable()
                     ->description(fn ($record) => $record->notes ? \Str::limit($record->notes, 50) : null),
-                TextColumn::make('period_start')->label(__('Period Start'))->date()->sortable(),
-                TextColumn::make('period_end')->label(__('Period End'))->date()->sortable(),
+                TextColumn::make('period_start')->visibleFrom('md')->label(__('Period Start'))->date()->sortable(),
+                TextColumn::make('period_end')->visibleFrom('md')->label(__('Period End'))->date()->sortable(),
                 TextColumn::make('status')->label(__('Status'))->badge()
                     ->color(fn ($state) => match ($state) {
                         'draft' => 'warning',
@@ -29,9 +29,9 @@ class IncentiveCalculationsTable
                         'finalized' => __('Finalized'),
                         default => $state,
                     }),
-                TextColumn::make('lines_count')->counts('lines')->label(__('Fees')),
-                TextColumn::make('finalized_at')->label(__('Finalized'))->dateTime()->placeholder('—')->sortable(),
-                TextColumn::make('creator.name')->label(__('Created By')),
+                TextColumn::make('lines_count')->visibleFrom('md')->counts('lines')->label(__('Fees')),
+                TextColumn::make('finalized_at')->visibleFrom('md')->label(__('Finalized'))->dateTime()->placeholder('—')->sortable(),
+                TextColumn::make('creator.name')->visibleFrom('md')->label(__('Created By')),
             ])
             ->defaultSort('created_at', 'desc')
             ->filters([

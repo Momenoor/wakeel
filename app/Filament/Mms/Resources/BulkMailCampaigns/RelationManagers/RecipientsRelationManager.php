@@ -13,6 +13,7 @@ use App\Services\MMS\MatterCreditors;
 use App\Support\Dates;
 use App\Support\ScreenPermissions;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\CreateAction;
@@ -161,10 +162,10 @@ class RecipientsRelationManager extends RelationManager
                 TextColumn::make('status')
                     ->label(__('bulk_mail.fields.status'))
                     ->badge(),
-                TextColumn::make('sent_at')
+                TextColumn::make('sent_at')->visibleFrom('md')
                     ->label(__('bulk_mail.fields.sent_at'))
                     ->dateTime(),
-                TextColumn::make('failed_at')
+                TextColumn::make('failed_at')->visibleFrom('md')
                     ->label(__('bulk_mail.fields.failed_at'))
                     ->dateTime(),
                 // Their reply, collected from the inbox of the mailbox it went from.
@@ -241,78 +242,79 @@ class RecipientsRelationManager extends RelationManager
                     )),
             ])
             ->recordActions([
-                Action::make('replies')
-                    ->label(__('Reply'))
-                    ->icon('heroicon-o-envelope-open')
-                    ->color('success')
-                    ->visible(fn (BulkMailRecipient $record): bool => $this->replies()->has($record->getKey()))
-                    ->modalHeading(fn (BulkMailRecipient $record): string => __('Replies from :name', ['name' => $record->name ?: $record->email]))
-                    // Each reply: who, when, and every file kept (its PDF first).
-                    ->schema(fn (BulkMailRecipient $record): array => [
-                        RepeatableEntry::make('replies')
-                            ->hiddenLabel()
-                            ->state($this->replies()->get($record->getKey()))
-                            ->schema([
-                                TextEntry::make('subject')
-                                    ->hiddenLabel()
-                                    ->state(fn (MatterEmail $record): string => $record->subject ?: __('(no subject)'))
-                                    ->weight(FontWeight::SemiBold),
-                                TextEntry::make('from')
-                                    ->hiddenLabel()
-                                    ->state(fn (MatterEmail $record): string => $record->from.' — '.$record->at?->format(Dates::dateTimeFormat()))
-                                    ->size(TextSize::ExtraSmall)
-                                    ->color('gray'),
-                                TextEntry::make('files')
-                                    ->hiddenLabel()
-                                    ->formatStateUsing(fn (array $state): string => (string) $state['name'])
-                                    ->url(fn (array $state): ?string => filled($state['path'] ?? null) ? MatterEmail::fileUrl($state['path'], (string) ($state['name'] ?? '')) : null, shouldOpenInNewTab: true)
-                                    ->icon(fn (array $state): ?string => filled($state['path'] ?? null) ? 'heroicon-o-document-arrow-down' : null)
-                                    ->color(fn (array $state): ?string => filled($state['path'] ?? null) ? 'primary' : null)
-                                    ->listWithLineBreaks(),
-                            ]),
-                    ])
-                    ->modalSubmitAction(false)
-                    ->modalCancelActionLabel(__('Close')),
-                EditAction::make(),
-                DeleteAction::make()
-                    ->after(function ($livewire) {
-                        $livewire->getOwnerRecord()->decrement('total_recipients');
-                    }),
-                // Sent or failed — a failed one (e.g. a wrong mailbox
-                // password) had no way back from its own row before.
-                Action::make('resend')
-                    ->label(__('bulk_mail.actions.resend'))
-                    ->icon('heroicon-o-arrow-path')
-                    ->visible(fn ($record) => in_array($record->status, [BulkMailRecipientStatus::Sent, BulkMailRecipientStatus::Failed]))
-                    ->requiresConfirmation()
-                    ->action(fn ($record) => $this->resetForResend($record)),
-                Action::make('print')
-                    ->label(__('bulk_mail.actions.print'))
-                    ->icon('heroicon-o-printer')
-                    ->url(fn ($record) => route('bulk-mail.preview', [
-                        'campaign' => $record->campaign_id,
-                        'recipient' => $record->id,
-                        'print' => 1,   // auto-triggers print dialog
-                    ]))
-                    ->visible(fn ($record) => filled($record->sent_at))
-                    ->openUrlInNewTab(),
+                ActionGroup::make([
+                    Action::make('replies')
+                        ->label(__('Reply'))
+                        ->icon('heroicon-o-envelope-open')
+                        ->color('success')
+                        ->visible(fn (BulkMailRecipient $record): bool => $this->replies()->has($record->getKey()))
+                        ->modalHeading(fn (BulkMailRecipient $record): string => __('Replies from :name', ['name' => $record->name ?: $record->email]))
+                        // Each reply: who, when, and every file kept (its PDF first).
+                        ->schema(fn (BulkMailRecipient $record): array => [
+                            RepeatableEntry::make('replies')
+                                ->hiddenLabel()
+                                ->state($this->replies()->get($record->getKey()))
+                                ->schema([
+                                    TextEntry::make('subject')
+                                        ->hiddenLabel()
+                                        ->state(fn (MatterEmail $record): string => $record->subject ?: __('(no subject)'))
+                                        ->weight(FontWeight::SemiBold),
+                                    TextEntry::make('from')
+                                        ->hiddenLabel()
+                                        ->state(fn (MatterEmail $record): string => $record->from.' — '.$record->at?->format(Dates::dateTimeFormat()))
+                                        ->size(TextSize::ExtraSmall)
+                                        ->color('gray'),
+                                    TextEntry::make('files')
+                                        ->hiddenLabel()
+                                        ->formatStateUsing(fn (array $state): string => (string) $state['name'])
+                                        ->url(fn (array $state): ?string => filled($state['path'] ?? null) ? MatterEmail::fileUrl($state['path'], (string) ($state['name'] ?? '')) : null, shouldOpenInNewTab: true)
+                                        ->icon(fn (array $state): ?string => filled($state['path'] ?? null) ? 'heroicon-o-document-arrow-down' : null)
+                                        ->color(fn (array $state): ?string => filled($state['path'] ?? null) ? 'primary' : null)
+                                        ->listWithLineBreaks(),
+                                ]),
+                        ])
+                        ->modalSubmitAction(false)
+                        ->modalCancelActionLabel(__('Close')),
+                    EditAction::make(),
+                    DeleteAction::make()
+                        ->after(function ($livewire) {
+                            $livewire->getOwnerRecord()->decrement('total_recipients');
+                        }),
+                    // Sent or failed — a failed one (e.g. a wrong mailbox
+                    // password) had no way back from its own row before.
+                    Action::make('resend')
+                        ->label(__('bulk_mail.actions.resend'))
+                        ->icon('heroicon-o-arrow-path')
+                        ->visible(fn ($record) => in_array($record->status, [BulkMailRecipientStatus::Sent, BulkMailRecipientStatus::Failed]))
+                        ->requiresConfirmation()
+                        ->action(fn ($record) => $this->resetForResend($record)),
+                    Action::make('print')
+                        ->label(__('bulk_mail.actions.print'))
+                        ->icon('heroicon-o-printer')
+                        ->url(fn ($record) => route('bulk-mail.preview', [
+                            'campaign' => $record->campaign_id,
+                            'recipient' => $record->id,
+                            'print' => 1,   // auto-triggers print dialog
+                        ]))
+                        ->visible(fn ($record) => filled($record->sent_at))
+                        ->openUrlInNewTab(),
 
-                // Preview only
-                Action::make('preview')
-                    ->label(__('bulk_mail.actions.preview'))
-                    ->icon('heroicon-o-eye')
-                    ->url(fn ($record) => route('bulk-mail.preview', [
-                        'campaign' => $record->campaign_id,
-                        'recipient' => $record->id,
-                    ]))
-                    ->visible(fn ($record) => filled($record->sent_at))
-                    ->openUrlInNewTab(),
-                Action::make('downloadPdf')
-                    ->label(__('bulk_mail.actions.download_pdf'))
-                    ->icon('heroicon-o-document-arrow-down')
-                    ->visible(fn ($record) => filled($record->sent_at))
-                    ->url(fn ($record) => route('bulk-mail.pdf', $record)),
-
+                    // Preview only
+                    Action::make('preview')
+                        ->label(__('bulk_mail.actions.preview'))
+                        ->icon('heroicon-o-eye')
+                        ->url(fn ($record) => route('bulk-mail.preview', [
+                            'campaign' => $record->campaign_id,
+                            'recipient' => $record->id,
+                        ]))
+                        ->visible(fn ($record) => filled($record->sent_at))
+                        ->openUrlInNewTab(),
+                    Action::make('downloadPdf')
+                        ->label(__('bulk_mail.actions.download_pdf'))
+                        ->icon('heroicon-o-document-arrow-down')
+                        ->visible(fn ($record) => filled($record->sent_at))
+                        ->url(fn ($record) => route('bulk-mail.pdf', $record)),
+                ]),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

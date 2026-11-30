@@ -131,14 +131,14 @@ class TypeProfitabilityReport extends Page implements HasTable
                     ->sortable()
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
 
-                TextColumn::make('revenue_collected')
+                TextColumn::make('revenue_collected')->visibleFrom('md')
                     ->label(__('Collected'))
                     ->aed()
                     ->alignEnd()
                     ->sortable()
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
 
-                TextColumn::make('incentive_paid')
+                TextColumn::make('incentive_paid')->visibleFrom('md')
                     ->label(__('Incentive Paid'))
                     ->description(__('Finalized calculations only'))
                     ->aed()
@@ -154,7 +154,7 @@ class TypeProfitabilityReport extends Page implements HasTable
                     ->alignEnd()
                     ->weight('bold'),
 
-                TextColumn::make('incentive_ratio')
+                TextColumn::make('incentive_ratio')->visibleFrom('md')
                     ->label(__('Incentive as % of Revenue'))
                     ->getStateUsing(function ($record) {
                         $revenue = (float) $record->revenue_billed;
@@ -181,7 +181,7 @@ class TypeProfitabilityReport extends Page implements HasTable
                     })
                     ->alignEnd(),
 
-                TextColumn::make('average_fee')
+                TextColumn::make('average_fee')->visibleFrom('md')
                     ->label(__('Average Fee'))
                     ->getStateUsing(fn ($record) => $record->matters_count > 0
                         ? (float) $record->revenue_billed / $record->matters_count

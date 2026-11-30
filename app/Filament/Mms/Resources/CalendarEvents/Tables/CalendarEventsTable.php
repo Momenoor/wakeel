@@ -13,6 +13,7 @@ use App\Filament\Mms\Resources\CalendarEvents\Schemas\CalendarEventInfolist;
 use App\Models\CalendarEvent;
 use App\Services\MMS\Calendar\MatterReferenceMatcher;
 use App\Services\MMS\OutlookCalendarService;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -74,13 +75,13 @@ class CalendarEventsTable
                         return "{$state->number}/{$state->year}";
                     }),
 
-                TextColumn::make('type')
+                TextColumn::make('type')->visibleFrom('md')
                     ->badge()
                     ->color(fn (string $state): string => match ($state) {
                         'single' => 'primary',
                         'bulk' => 'warning',
                     }),
-                TextColumn::make('matter.number')
+                TextColumn::make('matter.number')->visibleFrom('md')
                     ->label(__('Matter'))
                     ->getStateUsing(fn ($record) => $record->matter
                         ? $record->matter->year.'/'.$record->matter->number
@@ -94,24 +95,24 @@ class CalendarEventsTable
                     ->timezone(config('app.timezone'))
                     ->dateTime()
                     ->sortable(),
-                TextColumn::make('end_datetime')
+                TextColumn::make('end_datetime')->visibleFrom('md')
                     ->label(__('End At'))
                     ->timezone(config('app.timezone'))
                     ->dateTime()
                     ->sortable(),
                 // Made in the system, or outside it (Outlook, Teams, a phone).
-                TextColumn::make('source')
+                TextColumn::make('source')->visibleFrom('md')
                     ->label(__('Made in'))
                     ->state(fn (CalendarEvent $record): CalendarEventSource => $record->source())
                     ->badge()
                     ->toggleable(),
-                IconColumn::make('synced_to_outlook')
+                IconColumn::make('synced_to_outlook')->visibleFrom('md')
                     ->boolean()
                     ->label(__('Synced')),
-                IconColumn::make('is_teams_meeting')
+                IconColumn::make('is_teams_meeting')->visibleFrom('md')
                     ->boolean()
                     ->label(__('Teams')),
-                TextColumn::make('online_meeting_url')
+                TextColumn::make('online_meeting_url')->visibleFrom('md')
                     ->label(__('Link'))
                     ->icon(Heroicon::VideoCamera)
                     ->formatStateUsing(fn ($state) => $state ? __('Join') : '—')
@@ -163,15 +164,17 @@ class CalendarEventsTable
                     ->visible(fn () => auth()->user()->can('ImportFromOutlook:CalendarEvent')),
             ])
             ->recordActions([
-                SyncToOutlookAction::make()
-                    // On Outlook already too: sent again as it is here (SyncToOutlookAction).
-                    ->visible(fn ($record) => $record instanceof CalendarEvent && auth()->user()->can('SyncToOutlook:CalendarEvent') && app(OutlookCalendarService::class)->isConfigured()),
-                CalendarMatterActions::linkMatters()
-                    ->visible(fn ($record) => auth()->user()->can('update', $record)),
-                CalendarMatterActions::ignoreReferences(),
-                ViewAction::make()->schema(fn (Schema $schema, $record) => $record->type == 'single' ? CalendarEventInfolist::configure($schema) : CalendarEventBulkInfolist::configure($schema))->iconButton(),
-                EditAction::make()->iconButton()->schema(fn (Schema $schema) => CalendarEventForm::configure($schema)),
-                DeleteAction::make()->iconButton(),
+                ActionGroup::make([
+                    SyncToOutlookAction::make()
+                        // On Outlook already too: sent again as it is here (SyncToOutlookAction).
+                        ->visible(fn ($record) => $record instanceof CalendarEvent && auth()->user()->can('SyncToOutlook:CalendarEvent') && app(OutlookCalendarService::class)->isConfigured()),
+                    CalendarMatterActions::linkMatters()
+                        ->visible(fn ($record) => auth()->user()->can('update', $record)),
+                    CalendarMatterActions::ignoreReferences(),
+                    ViewAction::make()->schema(fn (Schema $schema, $record) => $record->type == 'single' ? CalendarEventInfolist::configure($schema) : CalendarEventBulkInfolist::configure($schema)),
+                    EditAction::make()->schema(fn (Schema $schema) => CalendarEventForm::configure($schema)),
+                    DeleteAction::make(),
+                ]),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

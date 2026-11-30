@@ -290,105 +290,107 @@ class UnfiledEmails extends Page implements HasTable
             ])
 
             ->recordActions([
-                Action::make('open')
-                    ->label(__('Open'))
-                    ->icon('heroicon-o-document-text')
-                    ->color('gray')
-                    ->url(fn (MatterEmail $record): ?string => filled($path = $record->files[0]['path'] ?? null) ? MatterEmail::fileUrl($path, $record->pdfName()) : null, shouldOpenInNewTab: true),
+                ActionGroup::make([
+                    Action::make('open')
+                        ->label(__('Open'))
+                        ->icon('heroicon-o-document-text')
+                        ->color('gray')
+                        ->url(fn (MatterEmail $record): ?string => filled($path = $record->files[0]['path'] ?? null) ? MatterEmail::fileUrl($path, $record->pdfName()) : null, shouldOpenInNewTab: true),
 
-                // The files it came with, each to open — to tell what it is about before filing it.
-                Action::make('attachments')
-                    ->label(fn (MatterEmail $record): string => __('Attachments').' ('.count($record->attachmentFiles()).')')
-                    ->icon('heroicon-o-paper-clip')
-                    ->color('gray')
-                    ->visible(fn (MatterEmail $record): bool => $record->attachmentFiles() !== [])
-                    ->modalHeading(fn (MatterEmail $record): string => __('Attachments').': '.$record->subject)
-                    ->modalWidth('lg')
-                    ->modalSubmitAction(false)
-                    ->modalCancelActionLabel(__('Close'))
-                    ->schema(fn (MatterEmail $record): array => [
-                        TextEntry::make('attachments')
-                            ->hiddenLabel()
-                            ->state($record->fileLinks(attachmentsOnly: true))
-                            ->formatStateUsing(fn (array $state): string => $state['name'])
-                            ->url(fn (array $state): string => $state['url'], shouldOpenInNewTab: true)
-                            ->color('primary')
-                            ->icon('heroicon-o-paper-clip')
-                            ->listWithLineBreaks()
-                            ->extraAttributes(['dir' => 'auto']),
-                    ]),
+                    // The files it came with, each to open — to tell what it is about before filing it.
+                    Action::make('attachments')
+                        ->label(fn (MatterEmail $record): string => __('Attachments').' ('.count($record->attachmentFiles()).')')
+                        ->icon('heroicon-o-paper-clip')
+                        ->color('gray')
+                        ->visible(fn (MatterEmail $record): bool => $record->attachmentFiles() !== [])
+                        ->modalHeading(fn (MatterEmail $record): string => __('Attachments').': '.$record->subject)
+                        ->modalWidth('lg')
+                        ->modalSubmitAction(false)
+                        ->modalCancelActionLabel(__('Close'))
+                        ->schema(fn (MatterEmail $record): array => [
+                            TextEntry::make('attachments')
+                                ->hiddenLabel()
+                                ->state($record->fileLinks(attachmentsOnly: true))
+                                ->formatStateUsing(fn (array $state): string => $state['name'])
+                                ->url(fn (array $state): string => $state['url'], shouldOpenInNewTab: true)
+                                ->color('primary')
+                                ->icon('heroicon-o-paper-clip')
+                                ->listWithLineBreaks()
+                                ->extraAttributes(['dir' => 'auto']),
+                        ]),
 
-                // Its documents sent as links to download — to tell what it is about too.
-                Action::make('downloadLinks')
-                    ->label(fn (MatterEmail $record): string => __('Download links').' ('.count($record->downloadLinks()).')')
-                    ->icon('heroicon-o-link')
-                    ->color('warning')
-                    ->visible(fn (MatterEmail $record): bool => $record->downloadLinks() !== [])
-                    ->modalHeading(fn (MatterEmail $record): string => __('Download links').': '.$record->subject)
-                    ->modalWidth('lg')
-                    ->modalSubmitAction(false)
-                    ->modalCancelActionLabel(__('Close'))
-                    ->schema(fn (MatterEmail $record): array => [EmailsRelationManager::downloadLinks($record)->hiddenLabel()]),
+                    // Its documents sent as links to download — to tell what it is about too.
+                    Action::make('downloadLinks')
+                        ->label(fn (MatterEmail $record): string => __('Download links').' ('.count($record->downloadLinks()).')')
+                        ->icon('heroicon-o-link')
+                        ->color('warning')
+                        ->visible(fn (MatterEmail $record): bool => $record->downloadLinks() !== [])
+                        ->modalHeading(fn (MatterEmail $record): string => __('Download links').': '.$record->subject)
+                        ->modalWidth('lg')
+                        ->modalSubmitAction(false)
+                        ->modalCancelActionLabel(__('Close'))
+                        ->schema(fn (MatterEmail $record): array => [EmailsRelationManager::downloadLinks($record)->hiddenLabel()]),
 
-                Action::make('file')
-                    ->label(__('File to matter'))
-                    ->icon('heroicon-o-folder-arrow-down')
-                    ->color('primary')
-                    ->modalWidth('lg')
-                    ->schema(fn (MatterEmail $record): array => [
-                        Select::make('matter_id')
-                            ->label(__('Matter'))
-                            // The matters it may be about; any other by its number.
-                            ->options(fn (): array => self::matterLabels((array) $record->candidates))
-                            ->searchable()
-                            ->getSearchResultsUsing(fn (string $search): array => self::searchMatters($search))
-                            ->getOptionLabelUsing(fn ($value): ?string => self::matterLabels([(int) $value])[(int) $value] ?? null)
-                            ->default(count((array) $record->candidates) === 1 ? (int) $record->candidates[0] : null)
-                            ->required(),
-                    ])
-                    ->action(function (MatterEmail $record, array $data): void {
-                        $matter = Matter::findOrFail($data['matter_id']);
-                        abort_unless(self::mayFile($record, $matter), 403);
+                    Action::make('file')
+                        ->label(__('File to matter'))
+                        ->icon('heroicon-o-folder-arrow-down')
+                        ->color('primary')
+                        ->modalWidth('lg')
+                        ->schema(fn (MatterEmail $record): array => [
+                            Select::make('matter_id')
+                                ->label(__('Matter'))
+                                // The matters it may be about; any other by its number.
+                                ->options(fn (): array => self::matterLabels((array) $record->candidates))
+                                ->searchable()
+                                ->getSearchResultsUsing(fn (string $search): array => self::searchMatters($search))
+                                ->getOptionLabelUsing(fn ($value): ?string => self::matterLabels([(int) $value])[(int) $value] ?? null)
+                                ->default(count((array) $record->candidates) === 1 ? (int) $record->candidates[0] : null)
+                                ->required(),
+                        ])
+                        ->action(function (MatterEmail $record, array $data): void {
+                            $matter = Matter::findOrFail($data['matter_id']);
+                            abort_unless(self::mayFile($record, $matter), 403);
 
-                        // In the background (its files go to the matter and its OneDrive): told in the bell when done.
-                        match ((new FileUnfiledEmail((int) $record->getKey(), (int) $matter->getKey(), auth()->id()))->start()) {
-                            EmailJob::BUSY => Notification::make()->warning()->title(__('Something is already being done to this email. Try again in a minute.'))->send(),
-                            EmailJob::QUEUED => Notification::make()->success()->title(__('Being filed on matter :matter: you are told in the bell when it is done.', ['matter' => $matter->year.'/'.$matter->number]))->send(),
-                            default => null,
-                        };
-                    })
-                    ->databaseTransaction(false)
-                    ->hidden(fn (MatterEmail $record): bool => EmailJob::busy((int) $record->getKey(), $this->getTableRecords()) !== null),
+                            // In the background (its files go to the matter and its OneDrive): told in the bell when done.
+                            match ((new FileUnfiledEmail((int) $record->getKey(), (int) $matter->getKey(), auth()->id()))->start()) {
+                                EmailJob::BUSY => Notification::make()->warning()->title(__('Something is already being done to this email. Try again in a minute.'))->send(),
+                                EmailJob::QUEUED => Notification::make()->success()->title(__('Being filed on matter :matter: you are told in the bell when it is done.', ['matter' => $matter->year.'/'.$matter->number]))->send(),
+                                default => null,
+                            };
+                        })
+                        ->databaseTransaction(false)
+                        ->hidden(fn (MatterEmail $record): bool => EmailJob::busy((int) $record->getKey(), $this->getTableRecords()) !== null),
 
-                Action::make('ignore')
-                    ->label(__('Ignore sender'))
-                    ->icon('heroicon-o-no-symbol')
-                    ->color('gray')
-                    ->requiresConfirmation()
-                    ->modalHeading(fn (MatterEmail $record): string => __('Never check emails from :address?', ['address' => MatterEmail::addressOf((string) $record->from)]))
-                    ->modalDescription(__('Their emails waiting here are set aside, and new ones are not read (they stay unread in the mailbox). The address can be taken off the list in Settings → Collecting emails.'))
-                    ->visible(fn (): bool => auth()->user()?->can('View:SystemSettings') ?? false)
-                    ->action(function (MatterEmail $record): void {
-                        $address = MatterEmail::addressOf((string) $record->from);
-                        $count = app(MatterReplyCollector::class)->ignore($address);
+                    Action::make('ignore')
+                        ->label(__('Ignore sender'))
+                        ->icon('heroicon-o-no-symbol')
+                        ->color('gray')
+                        ->requiresConfirmation()
+                        ->modalHeading(fn (MatterEmail $record): string => __('Never check emails from :address?', ['address' => MatterEmail::addressOf((string) $record->from)]))
+                        ->modalDescription(__('Their emails waiting here are set aside, and new ones are not read (they stay unread in the mailbox). The address can be taken off the list in Settings → Collecting emails.'))
+                        ->visible(fn (): bool => auth()->user()?->can('View:SystemSettings') ?? false)
+                        ->action(function (MatterEmail $record): void {
+                            $address = MatterEmail::addressOf((string) $record->from);
+                            $count = app(MatterReplyCollector::class)->ignore($address);
 
-                        Notification::make()
-                            ->success()
-                            ->title(__(':address will not be checked again.', ['address' => $address]))
-                            ->body(trans_choice('{0} |{1} 1 waiting email set aside.|[2,*] :count waiting emails set aside.', $count, ['count' => $count]))
-                            ->send();
-                    }),
+                            Notification::make()
+                                ->success()
+                                ->title(__(':address will not be checked again.', ['address' => $address]))
+                                ->body(trans_choice('{0} |{1} 1 waiting email set aside.|[2,*] :count waiting emails set aside.', $count, ['count' => $count]))
+                                ->send();
+                        }),
 
-                Action::make('dismiss')
-                    ->label(__('About no matter'))
-                    ->icon('heroicon-o-archive-box-x-mark')
-                    ->color('danger')
-                    ->requiresConfirmation()
-                    ->modalDescription(__('It is set aside and its kept PDF and files deleted; the email stays in the mailbox.'))
-                    ->action(fn (MatterEmail $record) => app(MatterReplyCollector::class)->dismiss($record)),
+                    Action::make('dismiss')
+                        ->label(__('About no matter'))
+                        ->icon('heroicon-o-archive-box-x-mark')
+                        ->color('danger')
+                        ->requiresConfirmation()
+                        ->modalDescription(__('It is set aside and its kept PDF and files deleted; the email stays in the mailbox.'))
+                        ->action(fn (MatterEmail $record) => app(MatterReplyCollector::class)->dismiss($record)),
 
-                // Its PDF made wrongly: made again from the mailbox, its files in their places — last, in the row's "…" menu.
-                ActionGroup::make([RegenerateEmailAction::make(fn (): bool => true)]),
+                    // Its PDF made wrongly: made again from the mailbox, its files in their places — last, in the row's "…" menu.
+                    ActionGroup::make([RegenerateEmailAction::make(fn (): bool => true)])->dropdown(false),
+                ]),
             ])
             // The same, to the emails ticked.
             ->toolbarActions([

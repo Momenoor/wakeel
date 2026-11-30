@@ -9,6 +9,7 @@ use App\Models\EmployeeLoan;
 use App\Services\MMS\LoanScheduleService;
 use App\Support\Currency;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -29,14 +30,14 @@ class EmployeeLoansTable
                     ->label(__('Employee'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('kind')
+                TextColumn::make('kind')->visibleFrom('md')
                     ->label(__('Type'))
                     ->badge(),
                 TextColumn::make('principal')
                     ->label(Currency::label(__('Amount (AED)')))
                     ->numeric(decimalPlaces: 2)
                     ->sortable(),
-                TextColumn::make('months')
+                TextColumn::make('months')->visibleFrom('md')
                     ->label(__('Months')),
                 TextColumn::make('outstanding')
                     ->label(Currency::label(__('Outstanding (AED)')))
@@ -46,7 +47,7 @@ class EmployeeLoansTable
                     ->state(fn (EmployeeLoan $record): float => (float) $record->installments
                         ->whereNull('payslip_id')->sum('amount'))
                     ->numeric(decimalPlaces: 2),
-                TextColumn::make('starts_on')
+                TextColumn::make('starts_on')->visibleFrom('md')
                     ->label(__('First Instalment'))
                     ->date()
                     ->sortable(),
@@ -69,39 +70,39 @@ class EmployeeLoansTable
                     ->searchable(),
             ])
             ->recordActions([
-                Action::make('generate_schedule')
-                    ->label(__('Build Schedule'))
-                    ->icon('heroicon-o-calculator')
-                    ->color('warning')
-                    ->requiresConfirmation()
-                    ->modalDescription(__('Replaces the existing instalments. Only possible while nothing has been deducted.'))
-                    ->authorize('update')
-                    // Hidden once payroll has taken an instalment. The service
-                    // refuses in that case anyway; this keeps the operator from
-                    // meeting the refusal as an error message.
-                    ->visible(fn (EmployeeLoan $record): bool => $record->isEditable())
-                    ->action(function (EmployeeLoan $record, $livewire): void {
-                        $schedule = app(LoanScheduleService::class)->generateFor($record);
+                ActionGroup::make([
+                    Action::make('generate_schedule')
+                        ->label(__('Build Schedule'))
+                        ->icon('heroicon-o-calculator')
+                        ->color('warning')
+                        ->requiresConfirmation()
+                        ->modalDescription(__('Replaces the existing instalments. Only possible while nothing has been deducted.'))
+                        ->authorize('update')
+                        // Hidden once payroll has taken an instalment. The service
+                        // refuses in that case anyway; this keeps the operator from
+                        // meeting the refusal as an error message.
+                        ->visible(fn (EmployeeLoan $record): bool => $record->isEditable())
+                        ->action(function (EmployeeLoan $record, $livewire): void {
+                            $schedule = app(LoanScheduleService::class)->generateFor($record);
 
-                        Notification::make()
-                            ->success()
-                            ->title(__('Schedule built'))
-                            ->body(__(':count instalments created.', ['count' => count($schedule)]))
-                            ->send();
+                            Notification::make()
+                                ->success()
+                                ->title(__('Schedule built'))
+                                ->body(__(':count instalments created.', ['count' => count($schedule)]))
+                                ->send();
 
-                        // The outstanding column here and the instalments
-                        // relation manager both just changed.
-                        $livewire->dispatch(PayrollRefresh::EVENT);
-                    }),
-                // Always available, unlike Edit — a part-recovered advance still
-                // has a schedule worth reading.
-                ViewAction::make()->iconButton(),
-                EditAction::make()
-                    ->iconButton()
-                    ->visible(fn (EmployeeLoan $record): bool => $record->isEditable()),
-                DeleteAction::make()
-                    ->iconButton()
-                    ->visible(fn (EmployeeLoan $record): bool => $record->isEditable()),
+                            // The outstanding column here and the instalments
+                            // relation manager both just changed.
+                            $livewire->dispatch(PayrollRefresh::EVENT);
+                        }),
+                    // Always available, unlike Edit — a part-recovered advance still
+                    // has a schedule worth reading.
+                    ViewAction::make(),
+                    EditAction::make()
+                        ->visible(fn (EmployeeLoan $record): bool => $record->isEditable()),
+                    DeleteAction::make()
+                        ->visible(fn (EmployeeLoan $record): bool => $record->isEditable()),
+                ]),
             ])
             ->emptyStateHeading(__('No loans or advances'))
             ->emptyStateActions([

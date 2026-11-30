@@ -23,7 +23,7 @@ class LeasesTable
                 TextColumn::make('primary_tenant')
                     ->label(__('Primary Tenant'))
                     ->state(fn (Lease $record): string => $record->primaryTenant()?->party?->name ?? '—'),
-                TextColumn::make('start_date')
+                TextColumn::make('start_date')->visibleFrom('md')
                     ->label(__('Start Date'))
                     ->date()
                     ->sortable(),
@@ -37,7 +37,7 @@ class LeasesTable
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge(),
-                TextColumn::make('attestation_status')
+                TextColumn::make('attestation_status')->visibleFrom('md')
                     ->label(__('Attestation'))
                     ->badge(),
             ])

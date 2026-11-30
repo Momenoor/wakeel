@@ -10,6 +10,7 @@ use App\Services\MMS\Letters\LetterSendRequests;
 use App\Support\Dates;
 use App\Support\RequestMemo;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -85,12 +86,12 @@ class LettersToSendWidget extends TableWidget
                     ->label(__('Letter'))
                     ->description(fn (LetterSendRequest $record): ?string => $record->letter?->subject)
                     ->wrap(),
-                TextColumn::make('letter.recipients.name')
+                TextColumn::make('letter.recipients.name')->visibleFrom('md')
                     ->label(__('To'))
                     ->listWithLineBreaks()
                     ->limitList(3)
                     ->expandableLimitedList(),
-                TextColumn::make('requester.name')
+                TextColumn::make('requester.name')->visibleFrom('md')
                     ->label(__('Asked by'))
                     ->description(fn (LetterSendRequest $record): ?string => $record->created_at?->format(Dates::dateTimeFormat())),
                 TextColumn::make('pending')
@@ -98,20 +99,22 @@ class LettersToSendWidget extends TableWidget
                     ->state(fn (LetterSendRequest $record): array => $labels($record->pendingChannels()))
                     ->badge()
                     ->color('warning'),
-                TextColumn::make('sent')
+                TextColumn::make('sent')->visibleFrom('md')
                     ->label(__('Sent by'))
                     ->state(fn (LetterSendRequest $record): array => $labels($record->doneChannels()))
                     ->badge()
                     ->color('success'),
             ])
             ->recordActions([
-                LetterSendFields::action(),
-                LetterSendFields::whatsappAction(),
-                Action::make('pdf')
-                    ->label('PDF')
-                    ->icon('heroicon-o-document-arrow-down')
-                    ->color('gray')
-                    ->url(fn (LetterSendRequest $record): string => route('letters.pdf', $record->matter_letter_id), shouldOpenInNewTab: true),
+                ActionGroup::make([
+                    LetterSendFields::action(),
+                    LetterSendFields::whatsappAction(),
+                    Action::make('pdf')
+                        ->label('PDF')
+                        ->icon('heroicon-o-document-arrow-down')
+                        ->color('gray')
+                        ->url(fn (LetterSendRequest $record): string => route('letters.pdf', $record->matter_letter_id), shouldOpenInNewTab: true),
+                ]),
             ]);
     }
 }

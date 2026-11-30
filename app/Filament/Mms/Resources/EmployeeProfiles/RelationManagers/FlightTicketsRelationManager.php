@@ -7,8 +7,9 @@ use App\Filament\Concerns\HasRelationManagerPermission;
 use App\Models\EmployeeProfile;
 use App\Models\FlightTicket;
 use App\Support\Currency;
-use App\Support\ScreenPermissions;
 use App\Support\FlightTicketTable;
+use App\Support\ScreenPermissions;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -124,18 +125,18 @@ class FlightTicketsRelationManager extends RelationManager
                     ->visible(fn (): bool => $this->canManage()),
             ])
             ->recordActions([
-                FlightTicketTable::payWithSalaryAction(fn (): bool => $this->canManage()),
-                FlightTicketTable::markPaidAction(fn (): bool => $this->canManage()),
-                // Only while it is due: a ticket in a run or paid is part of
-                // that run's figures.
-                EditAction::make()
-                    ->iconButton()
-                    ->visible(fn (FlightTicket $record): bool => $this->canManage()
-                        && $record->status() === FlightTicketStatus::DUE),
-                DeleteAction::make()
-                    ->iconButton()
-                    ->visible(fn (FlightTicket $record): bool => $this->canManage()
-                        && $record->status() === FlightTicketStatus::DUE),
+                ActionGroup::make([
+                    FlightTicketTable::payWithSalaryAction(fn (): bool => $this->canManage()),
+                    FlightTicketTable::markPaidAction(fn (): bool => $this->canManage()),
+                    // Only while it is due: a ticket in a run or paid is part of
+                    // that run's figures.
+                    EditAction::make()
+                        ->visible(fn (FlightTicket $record): bool => $this->canManage()
+                            && $record->status() === FlightTicketStatus::DUE),
+                    DeleteAction::make()
+                        ->visible(fn (FlightTicket $record): bool => $this->canManage()
+                            && $record->status() === FlightTicketStatus::DUE),
+                ]),
             ])
             ->emptyStateHeading(__('No flight tickets yet'));
     }

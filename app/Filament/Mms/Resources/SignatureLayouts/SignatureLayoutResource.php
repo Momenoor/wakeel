@@ -12,6 +12,7 @@ use App\Models\SignatureLayout;
 use App\Services\MMS\Letters\SignatureLayouts;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ReplicateAction;
@@ -111,15 +112,17 @@ class SignatureLayoutResource extends Resource
                 TextColumn::make('updated_at')->label(__('Updated'))->since()->sortable(),
             ])
             ->recordActions([
-                Action::make('design')
-                    ->label(__('Design'))
-                    ->icon('heroicon-o-paint-brush')
-                    ->url(fn (SignatureLayout $record) => static::getUrl('design', ['record' => $record])),
-                ReplicateAction::make()
-                    ->label(__('Copy'))
-                    ->mutateRecordDataUsing(fn (array $data): array => [...$data, 'name' => $data['name'].' — '.__('copy')]),
-                EditAction::make(),
-                DeleteAction::make(),
+                ActionGroup::make([
+                    Action::make('design')
+                        ->label(__('Design'))
+                        ->icon('heroicon-o-paint-brush')
+                        ->url(fn (SignatureLayout $record) => static::getUrl('design', ['record' => $record])),
+                    ReplicateAction::make()
+                        ->label(__('Copy'))
+                        ->mutateRecordDataUsing(fn (array $data): array => [...$data, 'name' => $data['name'].' — '.__('copy')]),
+                    EditAction::make(),
+                    DeleteAction::make(),
+                ]),
             ]);
     }
 

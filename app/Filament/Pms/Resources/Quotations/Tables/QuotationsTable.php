@@ -22,17 +22,17 @@ class QuotationsTable
                     ->label(__('Prospect / Tenant'))
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('base_rent')
+                TextColumn::make('base_rent')->visibleFrom('md')
                     ->label(__('Base Rent'))
                     ->aed(),
-                TextColumn::make('vat_amount')
+                TextColumn::make('vat_amount')->visibleFrom('md')
                     ->label(__('VAT'))
                     ->aed(),
                 TextColumn::make('total_amount')
                     ->label(__('Total'))
                     ->aed()
                     ->weight('bold'),
-                TextColumn::make('validity_date')
+                TextColumn::make('validity_date')->visibleFrom('md')
                     ->label(__('Valid Until'))
                     ->date()
                     ->sortable(),

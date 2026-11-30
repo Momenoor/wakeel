@@ -8,6 +8,7 @@ use App\Filament\Shared\Clusters\Settings;
 use App\Models\WhatsAppTemplate;
 use App\Services\MMS\Letters\LetterComposer;
 use BackedEnum;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ReplicateAction;
@@ -139,16 +140,18 @@ class WhatsAppTemplateResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('name')->label(__('Name'))->weight('bold')->searchable(),
-                TextColumn::make('meta_name')->label(__('Template name in Meta'))->fontFamily('mono'),
+                TextColumn::make('meta_name')->visibleFrom('md')->label(__('Template name in Meta'))->fontFamily('mono'),
                 TextColumn::make('purpose')->label(__('Used for'))->formatStateUsing(fn (string $state) => WhatsAppTemplate::purposes()[$state] ?? $state),
-                TextColumn::make('language')->label(__('Language code')),
-                IconColumn::make('is_default')->label(__('Default'))->boolean(),
+                TextColumn::make('language')->visibleFrom('md')->label(__('Language code')),
+                IconColumn::make('is_default')->visibleFrom('md')->label(__('Default'))->boolean(),
                 IconColumn::make('is_active')->label(__('Active'))->boolean(),
             ])
             ->recordActions([
-                EditAction::make()->modalWidth('6xl'),
-                ReplicateAction::make(),
-                DeleteAction::make(),
+                ActionGroup::make([
+                    EditAction::make()->modalWidth('6xl'),
+                    ReplicateAction::make(),
+                    DeleteAction::make(),
+                ]),
             ]);
     }
 

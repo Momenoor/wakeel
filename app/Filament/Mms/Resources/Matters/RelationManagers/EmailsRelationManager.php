@@ -118,21 +118,21 @@ class EmailsRelationManager extends RelationManager
                     ->date()
                     ->description(fn (MatterEmail $record): ?string => $record->at ? Dates::time($record->at) : null)
                     ->sortable(),
-                TextColumn::make('direction')
+                TextColumn::make('direction')->visibleFrom('md')
                     ->label(__('Direction'))
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => $state === MatterEmail::SENT ? __('Sent') : __('Received'))
                     ->color(fn (string $state): string => $state === MatterEmail::SENT ? 'info' : 'success'),
                 // What became of it, sent or received, from Microsoft 365's message trace (MessageTrace): the worst of its
                 // addresses, each one's in the tooltip. Shown only while that is on.
-                TextColumn::make('delivery_status')
+                TextColumn::make('delivery_status')->visibleFrom('md')
                     ->label(__('Delivery'))
                     ->badge()
                     ->tooltip(fn (MatterEmail $record): ?string => self::deliveryTooltip($record))
                     ->placeholder(__('Not yet known'))
                     ->visible(fn (): bool => MessageTrace::enabled())
                     ->toggleable(),
-                TextColumn::make('party')
+                TextColumn::make('party')->visibleFrom('md')
                     ->label(__('From / To'))
                     ->state(fn (MatterEmail $record): string => $record->direction === MatterEmail::SENT
                         ? implode('، ', (array) $record->to)
@@ -208,270 +208,272 @@ class EmailsRelationManager extends RelationManager
                     ->query(fn (Builder $query): Builder => MatterCreditors::withoutCreditor($query)),
             ])
             ->recordActions([
-                // The email's PDF, as kept — on the row, with Reply and Details.
-                Action::make('open')
-                    ->label(__('Open the email'))
-                    ->icon('heroicon-o-document-text')
-                    ->color('gray')
-                    ->visible(fn (MatterEmail $record): bool => self::pdfUrl($record) !== null)
-                    // Opened: read by whoever opened it.
-                    ->extraAttributes(fn (MatterEmail $record): array => ['wire:click' => 'markEmailRead('.$record->getKey().')'])
-                    ->url(fn (MatterEmail $record): ?string => self::pdfUrl($record), shouldOpenInNewTab: true),
-                // An answer to an email that came in: to whoever wrote it (and their party's own address when they wrote
-                // from another of theirs), copied to the others it reached, under the same thread — kept beside it.
-                Action::make('reply')
-                    ->label(__('Reply'))
-                    ->icon('heroicon-o-arrow-uturn-left')
-                    ->color('success')
-                    ->modalWidth('4xl')
-                    ->modalSubmitActionLabel(__('Send'))
-                    ->visible(fn (MatterEmail $record): bool => $record->direction === MatterEmail::RECEIVED && $record->matter_id !== null
-                        && SenderMailer::options() !== [] && (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false))
-                    ->fillForm(fn (MatterEmail $record): array => [
-                        // From the mailbox it came to, when the user may send from it.
-                        'sender' => array_key_exists((string) $record->sender_key, SenderMailer::options()) ? $record->sender_key : EmailSendFields::defaultSender(),
-                        'to' => EmailReplySender::to($record),
-                        'cc' => EmailReplySender::cc($record),
-                        'contacts_cc' => EmailSendFields::startingContactsCc($this->getOwnerRecord(), EmailReplySender::to($record), EmailReplySender::partyIds($record)),
-                        'subject' => EmailReplySender::subject($record),
-                        // The email replied to, quoted under what is written.
-                        'body' => EmailReplySender::startingBody($record),
-                    ])
-                    ->schema(function (MatterEmail $record): array {
-                        // Whom the reply goes to, for the folder of the files shared by link.
-                        $to = fn (Get $get): array => Addresses::emails((array) ($get('to') ?? []));
-                        $shareWhenOver = EmailSendFields::shareWhenOver($this->getOwnerRecord(), $record, EmailReplySender::subject($record), $to);
-
-                        return [
-                            EmailSendFields::sender(),
-                            TagsInput::make('to')
-                                ->label(__('To'))
-                                ->helperText(__('Whoever wrote — and, when they wrote from another address of a party\'s, the party\'s own.'))
-                                ->placeholder('name@example.com')
-                                ->splitKeys(['Tab', ' ', ',', 'Enter'])
-                                ->nestedRecursiveRules(['email'])
-                                ->required(),
-                            EmailSendFields::ccEntity(),
-                            EmailSendFields::cc(),
-                            // The other addresses they brought in, to copy in or not.
-                            EmailSendFields::contactsCc($this->getOwnerRecord(), EmailReplySender::to($record), EmailReplySender::partyIds($record)),
-                            TextInput::make('subject')
-                                ->label(__('Subject'))
-                                ->required()
-                                ->maxLength(255),
-                            RichText::make('body')
-                                ->label(__('Email'))
-                                ->email()
-                                ->contentDirection(preg_match('/\p{Arabic}/u', (string) $record->subject) ? 'rtl' : 'ltr')
-                                ->required()
-                                // An email kept before its text was: the text read from the mailbox now, quoted under what is written.
-                                ->hintAction(Action::make('quoteText')
-                                    ->label(__('Quote its text'))
-                                    ->icon('heroicon-o-chat-bubble-bottom-center-text')
-                                    ->visible($record->body === null)
-                                    ->action(function (Get $get, Set $set) use ($record): void {
-                                        $text = app(MatterReplyCollector::class)->bodyOf($record);
-
-                                        if ($text === null) {
-                                            Notification::make()->warning()->title(__('Its text is no longer in the mailbox it came to.'))->send();
-
-                                            return;
-                                        }
-
-                                        $set('body', EmailReplySender::withText((string) $get('body'), $record, $text));
-                                    })),
-                            EmailSendFields::attachments('reply-attachments', __('Sent with the reply, for this email only.'), $shareWhenOver),
-                            EmailSendFields::oneDriveFiles($this->getOwnerRecord(), $shareWhenOver),
-                            // The files shared by link now, to copy the link into the reply by hand.
-                            ...EmailSendFields::sharedLink($this->getOwnerRecord(), $record, EmailReplySender::subject($record), $to),
-                        ];
-                    })
-                    ->action(function (MatterEmail $record, array $data): void {
-                        try {
-                            $result = app(EmailReplySender::class)->send($record, $data, auth()->id());
-                        } catch (\Throwable $e) {
-                            Notification::make()->danger()->title(__('The reply could not be sent'))->body($e->getMessage())->send();
-
-                            return;
-                        }
-
-                        $notification = Notification::make()
-                            ->title($result['sent'] ? __('The reply is sent') : __('The reply could not be sent'))
-                            ->body($result['errors'] !== [] ? implode("\n", $result['errors']) : null);
-                        match (true) {
-                            ! $result['sent'] => $notification->danger(),
-                            $result['errors'] !== [] => $notification->warning(),
-                            default => $notification->success(),
-                        };
-                        $notification->send();
-                    }),
-                Action::make('view')
-                    ->label(__('Details'))
-                    ->icon('heroicon-o-eye')
-                    // Its details opened: read by whoever opened them.
-                    ->mountUsing(fn (MatterEmail $record) => $record->markReadBy(auth()->user()))
-                    ->modalHeading(fn (MatterEmail $record): string => (string) ($record->subject ?: __('(no subject)')))
-                    ->schema(fn (MatterEmail $record): array => self::details($record))
-                    ->modalSubmitAction(false)
-                    ->modalCancelActionLabel(__('Close')),
-                // Open, Reply and Details on the row; everything else in its "…" menu.
                 ActionGroup::make([
-                    // Filed on the wrong matter: to another, with its files and its step in the progress.
-                    Action::make('move')
-                        ->label(__('Move to another matter'))
-                        ->icon('heroicon-o-arrows-right-left')
-                        ->color('warning')
-                        ->visible(fn (MatterEmail $record): bool => $record->direction === MatterEmail::RECEIVED && (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false))
-                        ->modalWidth('lg')
-                        ->modalDescription(__('Its PDF, original and attachments go to the other matter (in the system and its OneDrive), and its step in the progress with them.'))
-                        ->schema([
-                            Select::make('matter_id')
-                                ->label(__('Matter'))
-                                ->searchable()
-                                ->getSearchResultsUsing(fn (string $search): array => array_diff_key(UnfiledEmails::searchMatters($search), [$this->getOwnerRecord()->getKey() => true]))
-                                ->getOptionLabelUsing(fn ($value): ?string => UnfiledEmails::matterLabels([(int) $value])[(int) $value] ?? null)
-                                ->helperText(__('Search by its number: 986, 986/2026 or 2026/986.'))
-                                ->required(),
-                        ])
-                        ->action(function (MatterEmail $record, array $data): void {
-                            $matter = Matter::findOrFail($data['matter_id']);
-                            abort_unless(auth()->user()?->can('update', $matter), 403);
-
-                            try {
-                                $oneDrive = app(MatterReplyCollector::class)->move($record, $matter, auth()->id());
-                            } catch (\Throwable $e) {
-                                Notification::make()->danger()->title(__('The email could not be moved'))->body($e->getMessage())->send();
-
-                                return;
-                            }
-
-                            Notification::make()
-                                ->success()
-                                ->title(__('Moved to matter :matter.', ['matter' => $matter->year.'/'.$matter->number]))
-                                ->body($oneDrive['moved'] ? null : __('Nothing of it was found in this matter\'s OneDrive to move.'))
-                                ->actions([Action::make('open')->label(__('View'))->url(MatterResource::getUrl('view', ['record' => $matter]))])
-                                ->send();
-                        }),
-                    // A reply kept as a new email (it named no email the system knew): linked by hand to the one it answers.
-                    Action::make('linkReply')
-                        ->label(__('Is a reply to an email sent'))
-                        ->icon('heroicon-o-link')
+                    // The email's PDF, as kept — on the row, with Reply and Details.
+                    Action::make('open')
+                        ->label(__('Open the email'))
+                        ->icon('heroicon-o-document-text')
                         ->color('gray')
-                        ->visible(fn (MatterEmail $record): bool => $record->direction === MatterEmail::RECEIVED
-                            && $record->parent_id === null
-                            && (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false))
-                        ->modalWidth('2xl')
-                        ->modalDescription(__('Kept as a new email: choose the email sent from the system it answers, and it is shown as its reply.'))
+                        ->visible(fn (MatterEmail $record): bool => self::pdfUrl($record) !== null)
+                        // Opened: read by whoever opened it.
+                        ->extraAttributes(fn (MatterEmail $record): array => ['wire:click' => 'markEmailRead('.$record->getKey().')'])
+                        ->url(fn (MatterEmail $record): ?string => self::pdfUrl($record), shouldOpenInNewTab: true),
+                    // An answer to an email that came in: to whoever wrote it (and their party's own address when they wrote
+                    // from another of theirs), copied to the others it reached, under the same thread — kept beside it.
+                    Action::make('reply')
+                        ->label(__('Reply'))
+                        ->icon('heroicon-o-arrow-uturn-left')
+                        ->color('success')
+                        ->modalWidth('4xl')
+                        ->modalSubmitActionLabel(__('Send'))
+                        ->visible(fn (MatterEmail $record): bool => $record->direction === MatterEmail::RECEIVED && $record->matter_id !== null
+                            && SenderMailer::options() !== [] && (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false))
+                        ->fillForm(fn (MatterEmail $record): array => [
+                            // From the mailbox it came to, when the user may send from it.
+                            'sender' => array_key_exists((string) $record->sender_key, SenderMailer::options()) ? $record->sender_key : EmailSendFields::defaultSender(),
+                            'to' => EmailReplySender::to($record),
+                            'cc' => EmailReplySender::cc($record),
+                            'contacts_cc' => EmailSendFields::startingContactsCc($this->getOwnerRecord(), EmailReplySender::to($record), EmailReplySender::partyIds($record)),
+                            'subject' => EmailReplySender::subject($record),
+                            // The email replied to, quoted under what is written.
+                            'body' => EmailReplySender::startingBody($record),
+                        ])
                         ->schema(function (MatterEmail $record): array {
-                            $sent = $record->mayAnswer();
+                            // Whom the reply goes to, for the folder of the files shared by link.
+                            $to = fn (Get $get): array => Addresses::emails((array) ($get('to') ?? []));
+                            $shareWhenOver = EmailSendFields::shareWhenOver($this->getOwnerRecord(), $record, EmailReplySender::subject($record), $to);
 
                             return [
-                                Select::make('sent_id')
-                                    ->label(__('The email it answers'))
-                                    ->options($sent->mapWithKeys(fn (MatterEmail $email): array => [$email->getKey() => implode(' — ', array_filter([
-                                        $email->subject ?: __('(no subject)'),
-                                        $email->at ? Dates::dateTime($email->at) : null,
-                                        implode('، ', (array) $email->to),
-                                    ]))])->all())
-                                    // The one it most likely answers: from one it went to, of the same subject.
-                                    ->default(MatterReplyCollector::answers(['from' => MatterEmail::addressOf((string) $record->from), 'subject' => (string) $record->subject, 'at' => $record->at?->toDateTimeString()], $sent)?->getKey())
-                                    ->searchable()
+                                EmailSendFields::sender(),
+                                TagsInput::make('to')
+                                    ->label(__('To'))
+                                    ->helperText(__('Whoever wrote — and, when they wrote from another address of a party\'s, the party\'s own.'))
+                                    ->placeholder('name@example.com')
+                                    ->splitKeys(['Tab', ' ', ',', 'Enter'])
+                                    ->nestedRecursiveRules(['email'])
                                     ->required(),
+                                EmailSendFields::ccEntity(),
+                                EmailSendFields::cc(),
+                                // The other addresses they brought in, to copy in or not.
+                                EmailSendFields::contactsCc($this->getOwnerRecord(), EmailReplySender::to($record), EmailReplySender::partyIds($record)),
+                                TextInput::make('subject')
+                                    ->label(__('Subject'))
+                                    ->required()
+                                    ->maxLength(255),
+                                RichText::make('body')
+                                    ->label(__('Email'))
+                                    ->email()
+                                    ->contentDirection(preg_match('/\p{Arabic}/u', (string) $record->subject) ? 'rtl' : 'ltr')
+                                    ->required()
+                                    // An email kept before its text was: the text read from the mailbox now, quoted under what is written.
+                                    ->hintAction(Action::make('quoteText')
+                                        ->label(__('Quote its text'))
+                                        ->icon('heroicon-o-chat-bubble-bottom-center-text')
+                                        ->visible($record->body === null)
+                                        ->action(function (Get $get, Set $set) use ($record): void {
+                                            $text = app(MatterReplyCollector::class)->bodyOf($record);
+
+                                            if ($text === null) {
+                                                Notification::make()->warning()->title(__('Its text is no longer in the mailbox it came to.'))->send();
+
+                                                return;
+                                            }
+
+                                            $set('body', EmailReplySender::withText((string) $get('body'), $record, $text));
+                                        })),
+                                EmailSendFields::attachments('reply-attachments', __('Sent with the reply, for this email only.'), $shareWhenOver),
+                                EmailSendFields::oneDriveFiles($this->getOwnerRecord(), $shareWhenOver),
+                                // The files shared by link now, to copy the link into the reply by hand.
+                                ...EmailSendFields::sharedLink($this->getOwnerRecord(), $record, EmailReplySender::subject($record), $to),
                             ];
                         })
                         ->action(function (MatterEmail $record, array $data): void {
-                            $record->linkAsReplyTo(MatterEmail::query()->findOrFail($data['sent_id']));
-                            Notification::make()->success()->title(__('Linked as a reply.'))->send();
-                        }),
-                    // A matter with creditors (a bankruptcy's): its sender one of them, or their agent — the emails from
-                    // them moved to the creditor's folder, as those from them go from now on.
-                    Action::make('creditor')
-                        ->label(__('Sender is a creditor or their agent'))
-                        ->icon('heroicon-o-banknotes')
-                        ->color('gray')
-                        ->visible(fn (MatterEmail $record): bool => $record->direction === MatterEmail::RECEIVED
-                            && MatterCreditors::kept($this->getOwnerRecord())
-                            && (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false))
-                        ->modalWidth('lg')
-                        ->modalDescription(fn (MatterEmail $record): string => __('Its emails that came in on this matter, and those that come from :address from now on, are saved in the creditor\'s folder.', ['address' => MatterEmail::addressOf((string) $record->from)]))
-                        ->schema(fn (MatterEmail $record): array => CreditorFields::schema($this->getOwnerRecord(), MatterContact::split((string) $record->from)[0] ?: MatterEmail::addressOf((string) $record->from), MatterEmail::addressOf((string) $record->from)))
-                        ->action(function (MatterEmail $record, array $data): void {
                             try {
-                                [$creditor, $moved] = CreditorFields::save($this->getOwnerRecord(), $data, [MatterEmail::addressOf((string) $record->from)]);
+                                $result = app(EmailReplySender::class)->send($record, $data, auth()->id());
                             } catch (\Throwable $e) {
-                                Notification::make()->danger()->title(__('The emails could not be moved'))->body($e->getMessage())->send();
+                                Notification::make()->danger()->title(__('The reply could not be sent'))->body($e->getMessage())->send();
 
                                 return;
                             }
 
-                            Notification::make()->success()
-                                ->title(__('Saved as :creditor\'s', ['creditor' => $creditor->name]))
-                                ->body(__(':count emails moved to the creditor\'s folder.', ['count' => $moved]))
-                                ->send();
+                            $notification = Notification::make()
+                                ->title($result['sent'] ? __('The reply is sent') : __('The reply could not be sent'))
+                                ->body($result['errors'] !== [] ? implode("\n", $result['errors']) : null);
+                            match (true) {
+                                ! $result['sent'] => $notification->danger(),
+                                $result['errors'] !== [] => $notification->warning(),
+                                default => $notification->success(),
+                            };
+                            $notification->send();
                         }),
-                    Action::make('markRead')
-                        ->label(__('Mark as read'))
-                        ->icon('heroicon-o-envelope-open')
-                        ->color('gray')
-                        ->visible(fn (MatterEmail $record): bool => ! $record->isReadBy(auth()->user()))
-                        ->action(fn (MatterEmail $record) => $record->markReadBy(auth()->user())),
-                    // Read from OneDrive itself what is there.
-                    Action::make('checkOneDrive')
-                        ->label(__('Check OneDrive'))
-                        ->icon('heroicon-o-cloud-arrow-down')
-                        ->visible(fn (MatterEmail $record): bool => $record->direction === MatterEmail::RECEIVED)
-                        ->action(fn (MatterEmail $record) => $this->checkOneDrive([$record])),
-                    Action::make('markUnread')
-                        ->label(__('Mark as unread'))
-                        ->icon('heroicon-o-envelope')
-                        ->visible(fn (MatterEmail $record): bool => $record->isReadBy(auth()->user()) && ! ($record->direction === MatterEmail::SENT && (int) $record->user_id === (int) auth()->id()))
-                        ->action(fn (MatterEmail $record) => $record->markUnreadBy(auth()->user())),
-                    // Its PDF made wrongly (garbled letters): made again from the mailbox, its files in their places.
-                    RegenerateEmailAction::make(fn (): bool => auth()->user()?->can('update', $this->getOwnerRecord()) ?? false),
-                    // A sent email marked as the first mail to a creditor-to-be: with the others, its day theirs.
-                    Action::make('firstMail')
-                        ->label(fn (MatterEmail $record): string => $record->first_mail ? __('Not a first mail to a creditor') : __('First mail to a creditor'))
-                        ->icon(fn (MatterEmail $record): string => $record->first_mail ? 'heroicon-o-x-circle' : 'heroicon-o-flag')
-                        ->visible(fn (MatterEmail $record): bool => $record->direction === MatterEmail::SENT
-                            && MatterCreditors::kept($this->getOwnerRecord())
-                            && (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false))
-                        ->requiresConfirmation()
-                        ->modalDescription(fn (MatterEmail $record): string => $record->first_mail
-                            ? __('It goes back to the other sent emails, and its day is no longer the first email sent to whom it went to.')
-                            : __('It is saved with the other first mails to creditors (Settings → OneDrive Folders), named as set there, and its day is the first email sent to whom it went to (the Contacts tab).'))
-                        ->action(function (MatterEmail $record): void {
-                            try {
-                                $record->first_mail ? app(CreditorFirstMails::class)->unmark($record) : app(CreditorFirstMails::class)->mark($record);
-                            } catch (\Throwable $e) {
-                                Notification::make()->danger()->title(__('The email could not be moved'))->body($e->getMessage())->send();
+                    Action::make('view')
+                        ->label(__('Details'))
+                        ->icon('heroicon-o-eye')
+                        // Its details opened: read by whoever opened them.
+                        ->mountUsing(fn (MatterEmail $record) => $record->markReadBy(auth()->user()))
+                        ->modalHeading(fn (MatterEmail $record): string => (string) ($record->subject ?: __('(no subject)')))
+                        ->schema(fn (MatterEmail $record): array => self::details($record))
+                        ->modalSubmitAction(false)
+                        ->modalCancelActionLabel(__('Close')),
+                    // Open, Reply and Details on the row; everything else in its "…" menu.
+                    ActionGroup::make([
+                        // Filed on the wrong matter: to another, with its files and its step in the progress.
+                        Action::make('move')
+                            ->label(__('Move to another matter'))
+                            ->icon('heroicon-o-arrows-right-left')
+                            ->color('warning')
+                            ->visible(fn (MatterEmail $record): bool => $record->direction === MatterEmail::RECEIVED && (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false))
+                            ->modalWidth('lg')
+                            ->modalDescription(__('Its PDF, original and attachments go to the other matter (in the system and its OneDrive), and its step in the progress with them.'))
+                            ->schema([
+                                Select::make('matter_id')
+                                    ->label(__('Matter'))
+                                    ->searchable()
+                                    ->getSearchResultsUsing(fn (string $search): array => array_diff_key(UnfiledEmails::searchMatters($search), [$this->getOwnerRecord()->getKey() => true]))
+                                    ->getOptionLabelUsing(fn ($value): ?string => UnfiledEmails::matterLabels([(int) $value])[(int) $value] ?? null)
+                                    ->helperText(__('Search by its number: 986, 986/2026 or 2026/986.'))
+                                    ->required(),
+                            ])
+                            ->action(function (MatterEmail $record, array $data): void {
+                                $matter = Matter::findOrFail($data['matter_id']);
+                                abort_unless(auth()->user()?->can('update', $matter), 403);
 
-                                return;
-                            }
+                                try {
+                                    $oneDrive = app(MatterReplyCollector::class)->move($record, $matter, auth()->id());
+                                } catch (\Throwable $e) {
+                                    Notification::make()->danger()->title(__('The email could not be moved'))->body($e->getMessage())->send();
 
-                            Notification::make()->success()->title(__('Saved'))->send();
-                        }),
-                    // A super admin's: deleted for good, with all its files.
-                    Action::make('delete')
-                        ->label(__('Delete'))
-                        ->icon('heroicon-o-trash')
-                        ->color('danger')
-                        ->visible(fn (): bool => MatterEmailDeletion::allowed())
-                        ->requiresConfirmation()
-                        ->modalHeading(fn (MatterEmail $record): string => __('Delete the email').': '.($record->subject ?: __('(no subject)')))
-                        ->modalDescription(__('It is deleted for good with its PDF, original and attachments — in the system and in the matter\'s OneDrive (to its recycle bin), the copies in other folders too — and its step in the progress and the contacts learnt from it. Its replies stay.'))
-                        ->action(function (MatterEmail $record): void {
-                            abort_unless(MatterEmailDeletion::allowed(), 403);
+                                    return;
+                                }
 
-                            try {
-                                app(MatterEmailDeletion::class)->delete($record);
-                            } catch (\Throwable $e) {
-                                Notification::make()->danger()->title(__('The email could not be deleted'))->body($e->getMessage())->send();
+                                Notification::make()
+                                    ->success()
+                                    ->title(__('Moved to matter :matter.', ['matter' => $matter->year.'/'.$matter->number]))
+                                    ->body($oneDrive['moved'] ? null : __('Nothing of it was found in this matter\'s OneDrive to move.'))
+                                    ->actions([Action::make('open')->label(__('View'))->url(MatterResource::getUrl('view', ['record' => $matter]))])
+                                    ->send();
+                            }),
+                        // A reply kept as a new email (it named no email the system knew): linked by hand to the one it answers.
+                        Action::make('linkReply')
+                            ->label(__('Is a reply to an email sent'))
+                            ->icon('heroicon-o-link')
+                            ->color('gray')
+                            ->visible(fn (MatterEmail $record): bool => $record->direction === MatterEmail::RECEIVED
+                                && $record->parent_id === null
+                                && (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false))
+                            ->modalWidth('2xl')
+                            ->modalDescription(__('Kept as a new email: choose the email sent from the system it answers, and it is shown as its reply.'))
+                            ->schema(function (MatterEmail $record): array {
+                                $sent = $record->mayAnswer();
 
-                                return;
-                            }
+                                return [
+                                    Select::make('sent_id')
+                                        ->label(__('The email it answers'))
+                                        ->options($sent->mapWithKeys(fn (MatterEmail $email): array => [$email->getKey() => implode(' — ', array_filter([
+                                            $email->subject ?: __('(no subject)'),
+                                            $email->at ? Dates::dateTime($email->at) : null,
+                                            implode('، ', (array) $email->to),
+                                        ]))])->all())
+                                        // The one it most likely answers: from one it went to, of the same subject.
+                                        ->default(MatterReplyCollector::answers(['from' => MatterEmail::addressOf((string) $record->from), 'subject' => (string) $record->subject, 'at' => $record->at?->toDateTimeString()], $sent)?->getKey())
+                                        ->searchable()
+                                        ->required(),
+                                ];
+                            })
+                            ->action(function (MatterEmail $record, array $data): void {
+                                $record->linkAsReplyTo(MatterEmail::query()->findOrFail($data['sent_id']));
+                                Notification::make()->success()->title(__('Linked as a reply.'))->send();
+                            }),
+                        // A matter with creditors (a bankruptcy's): its sender one of them, or their agent — the emails from
+                        // them moved to the creditor's folder, as those from them go from now on.
+                        Action::make('creditor')
+                            ->label(__('Sender is a creditor or their agent'))
+                            ->icon('heroicon-o-banknotes')
+                            ->color('gray')
+                            ->visible(fn (MatterEmail $record): bool => $record->direction === MatterEmail::RECEIVED
+                                && MatterCreditors::kept($this->getOwnerRecord())
+                                && (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false))
+                            ->modalWidth('lg')
+                            ->modalDescription(fn (MatterEmail $record): string => __('Its emails that came in on this matter, and those that come from :address from now on, are saved in the creditor\'s folder.', ['address' => MatterEmail::addressOf((string) $record->from)]))
+                            ->schema(fn (MatterEmail $record): array => CreditorFields::schema($this->getOwnerRecord(), MatterContact::split((string) $record->from)[0] ?: MatterEmail::addressOf((string) $record->from), MatterEmail::addressOf((string) $record->from)))
+                            ->action(function (MatterEmail $record, array $data): void {
+                                try {
+                                    [$creditor, $moved] = CreditorFields::save($this->getOwnerRecord(), $data, [MatterEmail::addressOf((string) $record->from)]);
+                                } catch (\Throwable $e) {
+                                    Notification::make()->danger()->title(__('The emails could not be moved'))->body($e->getMessage())->send();
 
-                            Notification::make()->success()->title(__('The email is deleted'))->send();
-                        }),
+                                    return;
+                                }
+
+                                Notification::make()->success()
+                                    ->title(__('Saved as :creditor\'s', ['creditor' => $creditor->name]))
+                                    ->body(__(':count emails moved to the creditor\'s folder.', ['count' => $moved]))
+                                    ->send();
+                            }),
+                        Action::make('markRead')
+                            ->label(__('Mark as read'))
+                            ->icon('heroicon-o-envelope-open')
+                            ->color('gray')
+                            ->visible(fn (MatterEmail $record): bool => ! $record->isReadBy(auth()->user()))
+                            ->action(fn (MatterEmail $record) => $record->markReadBy(auth()->user())),
+                        // Read from OneDrive itself what is there.
+                        Action::make('checkOneDrive')
+                            ->label(__('Check OneDrive'))
+                            ->icon('heroicon-o-cloud-arrow-down')
+                            ->visible(fn (MatterEmail $record): bool => $record->direction === MatterEmail::RECEIVED)
+                            ->action(fn (MatterEmail $record) => $this->checkOneDrive([$record])),
+                        Action::make('markUnread')
+                            ->label(__('Mark as unread'))
+                            ->icon('heroicon-o-envelope')
+                            ->visible(fn (MatterEmail $record): bool => $record->isReadBy(auth()->user()) && ! ($record->direction === MatterEmail::SENT && (int) $record->user_id === (int) auth()->id()))
+                            ->action(fn (MatterEmail $record) => $record->markUnreadBy(auth()->user())),
+                        // Its PDF made wrongly (garbled letters): made again from the mailbox, its files in their places.
+                        RegenerateEmailAction::make(fn (): bool => auth()->user()?->can('update', $this->getOwnerRecord()) ?? false),
+                        // A sent email marked as the first mail to a creditor-to-be: with the others, its day theirs.
+                        Action::make('firstMail')
+                            ->label(fn (MatterEmail $record): string => $record->first_mail ? __('Not a first mail to a creditor') : __('First mail to a creditor'))
+                            ->icon(fn (MatterEmail $record): string => $record->first_mail ? 'heroicon-o-x-circle' : 'heroicon-o-flag')
+                            ->visible(fn (MatterEmail $record): bool => $record->direction === MatterEmail::SENT
+                                && MatterCreditors::kept($this->getOwnerRecord())
+                                && (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false))
+                            ->requiresConfirmation()
+                            ->modalDescription(fn (MatterEmail $record): string => $record->first_mail
+                                ? __('It goes back to the other sent emails, and its day is no longer the first email sent to whom it went to.')
+                                : __('It is saved with the other first mails to creditors (Settings → OneDrive Folders), named as set there, and its day is the first email sent to whom it went to (the Contacts tab).'))
+                            ->action(function (MatterEmail $record): void {
+                                try {
+                                    $record->first_mail ? app(CreditorFirstMails::class)->unmark($record) : app(CreditorFirstMails::class)->mark($record);
+                                } catch (\Throwable $e) {
+                                    Notification::make()->danger()->title(__('The email could not be moved'))->body($e->getMessage())->send();
+
+                                    return;
+                                }
+
+                                Notification::make()->success()->title(__('Saved'))->send();
+                            }),
+                        // A super admin's: deleted for good, with all its files.
+                        Action::make('delete')
+                            ->label(__('Delete'))
+                            ->icon('heroicon-o-trash')
+                            ->color('danger')
+                            ->visible(fn (): bool => MatterEmailDeletion::allowed())
+                            ->requiresConfirmation()
+                            ->modalHeading(fn (MatterEmail $record): string => __('Delete the email').': '.($record->subject ?: __('(no subject)')))
+                            ->modalDescription(__('It is deleted for good with its PDF, original and attachments — in the system and in the matter\'s OneDrive (to its recycle bin), the copies in other folders too — and its step in the progress and the contacts learnt from it. Its replies stay.'))
+                            ->action(function (MatterEmail $record): void {
+                                abort_unless(MatterEmailDeletion::allowed(), 403);
+
+                                try {
+                                    app(MatterEmailDeletion::class)->delete($record);
+                                } catch (\Throwable $e) {
+                                    Notification::make()->danger()->title(__('The email could not be deleted'))->body($e->getMessage())->send();
+
+                                    return;
+                                }
+
+                                Notification::make()->success()->title(__('The email is deleted'))->send();
+                            }),
+                    ])->dropdown(false),
                 ]),
             ])
             ->headerActions([

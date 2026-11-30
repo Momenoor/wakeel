@@ -44,11 +44,11 @@ class LeaseExpiryReport extends PmsReport
                     ->state(fn (Lease $lease) => static::tenantOf($lease))
                     ->weight('bold')
                     ->wrap(),
-                TextColumn::make('units_label')
+                TextColumn::make('units_label')->visibleFrom('md')
                     ->label(__('Units'))
                     ->state(fn (Lease $lease) => static::unitsOf($lease))
                     ->wrap(),
-                TextColumn::make('start_date')
+                TextColumn::make('start_date')->visibleFrom('md')
                     ->label(__('Start'))
                     ->date()
                     ->sortable()
@@ -70,18 +70,18 @@ class LeaseExpiryReport extends PmsReport
                         $state <= 60 => 'warning',
                         default => 'info',
                     }),
-                TextColumn::make('annual_rent')
+                TextColumn::make('annual_rent')->visibleFrom('md')
                     ->label(__('Annual rent'))
                     ->aed()
                     ->alignEnd()
                     ->sortable()
                     ->summarize(Sum::make()->label('')->aed()),
-                TextColumn::make('renewal')
+                TextColumn::make('renewal')->visibleFrom('md')
                     ->label(__('Renewal'))
                     ->state(fn (Lease $lease) => $lease->renewals_count > 0 ? __('Started') : __('Not started'))
                     ->badge()
                     ->color(fn (Lease $lease) => $lease->renewals_count > 0 ? 'success' : 'gray'),
-                TextColumn::make('dispute_status')
+                TextColumn::make('dispute_status')->visibleFrom('md')
                     ->label(__('Dispute'))
                     ->badge()
                     ->placeholder('—')
