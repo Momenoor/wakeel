@@ -108,16 +108,18 @@ class MinutesSender
             $copied = Addresses::without(Addresses::emails([...$cc, ...$theirs]), $emails);
 
             $record = null;
-            $raw = null;
+            $raws = [];
             $refused = [];
             $deliveries = [];
-            $sent = $this->attempt($minutes, array_values($group['rows']), MinutesDelivery::EMAIL, Str::limit(implode(', ', $emails), 250, ''), $userId, $result, function () use ($senderKey, $email, $group, $copied, $minutes, $userId, &$record, &$raw, &$refused) {
+            $sent = $this->attempt($minutes, array_values($group['rows']), MinutesDelivery::EMAIL, Str::limit(implode(', ', $emails), 250, ''), $userId, $result, function () use ($senderKey, $email, $group, $copied, $minutes, $userId, &$record, &$raws, &$refused) {
                 $sender = SenderMailer::sender($senderKey);
                 $to = self::addressed($group['rows']);
                 $cc = $copied;
 
                 try {
-                    $message = SenderMailer::using($sender, fn () => Mail::to($to)->cc($cc)->send($email));
+                    // Each address alone, no name beside it: so it is seen in the mailbox's Sent Items.
+                    $message = SenderMailer::using($sender, fn () => Mail::to(Addresses::bare($to))->cc($cc)->send($email));
+                    $copies = [$message];
                 } catch (\Throwable $refusal) {
                     if (! LetterMailer::refusedAddress($refusal)) {
                         throw $refusal;
@@ -125,11 +127,12 @@ class MinutesSender
 
                     // An address that does not exist stops the whole email at the mail server ("550 No Such User Here"):
                     // each is tried on its own, as a letter's — the others get it, and the ones refused are named.
-                    [$message, $reached, $cc, $refused] = LetterMailer::withoutRefused($sender, $email, array_column($to, 'email'), $cc, $refusal, array_column($to, 'name', 'email'));
+                    [$message, $reached, $cc, $refused, $copies] = LetterMailer::withoutRefused($sender, $email, array_column($to, 'email'), $cc, $refusal);
                     $to = array_values(array_filter($to, fn (array $address): bool => in_array($address['email'], $reached, true)));
                 }
 
-                $raw = $message?->toString();
+                // Every email that went — one an address when they went one by one.
+                $raws = array_map(fn ($copy): ?string => $copy?->toString(), $copies);
                 // Remembered, for its replies.
                 $record = MatterEmail::recordSent($minutes->matter_id, $minutes, $senderKey, $message?->getMessageId(), $email->emailSubject, [...array_column($to, 'email'), ...$cc], $userId);
 
@@ -156,8 +159,10 @@ class MinutesSender
 
             if ($sent) {
                 // A copy in the sender's Sent folder, as a letter's.
-                if ($notCopied = SentFolder::copyQuietly($senderKey, $raw)) {
-                    $result['errors'][] = $notCopied;
+                foreach ($raws as $raw) {
+                    if ($notCopied = SentFolder::copyQuietly($senderKey, $raw)) {
+                        $result['errors'][] = $notCopied;
+                    }
                 }
 
                 $reachedRows += array_diff_key(array_fill_keys(array_keys($group['rows']), true), $refusedRows);

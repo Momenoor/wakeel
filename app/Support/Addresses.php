@@ -58,6 +58,18 @@ class Addresses
         return array_values(array_map(fn (array $a): array => ['email' => $a['email'], 'name' => implode(' / ', $a['names'])], $to));
     }
 
+    /**
+     * The addresses alone, for an email's To or Cc — no one's name beside them: Outlook's Sent Items shows a
+     * recipient's name in place of the address, and which address it went to could not be seen there.
+     *
+     * @param  iterable<string|array{email: string, name?: ?string}>  $addresses
+     * @return list<string>
+     */
+    public static function bare(iterable $addresses): array
+    {
+        return self::emails(collect($addresses)->map(fn ($address) => is_array($address) ? ($address['email'] ?? '') : $address));
+    }
+
     public static function emailKey(string $email): string
     {
         return mb_strtolower(trim($email));

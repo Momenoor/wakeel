@@ -147,7 +147,9 @@ class LetterMailer
 
             try {
                 try {
-                    $sent = SenderMailer::using($sender, fn () => Mail::to($to ? $named : $groupCc)->cc($to ? $groupCc : [])->send($email));
+                    // Each address alone, no name beside it: so it is seen in the mailbox's Sent Items.
+                    $sent = SenderMailer::using($sender, fn () => Mail::to(Addresses::bare($to ? $named : $groupCc))->cc($to ? $groupCc : [])->send($email));
+                    $copies = [$sent];
                 } catch (\Throwable $refusal) {
                     if (! self::refusedAddress($refusal)) {
                         throw $refusal;
@@ -155,7 +157,7 @@ class LetterMailer
 
                     // An address that does not exist stops the whole email at the mail server ("550 No Such User Here"):
                     // each is tried on its own, the others get it, and the ones refused are named.
-                    [$sent, $to, $groupCc, $refused] = self::withoutRefused($sender, $email, $to, $groupCc, $refusal, array_column($named, 'name', 'email'));
+                    [$sent, $to, $groupCc, $refused, $copies] = self::withoutRefused($sender, $email, $to, $groupCc, $refusal);
                     $named = array_values(array_filter($named, fn (array $address): bool => in_array($address['email'], $to, true)));
                     $result['errors'][] = __('The mail server refused these addresses (they do not exist or cannot receive): :addresses', ['addresses' => implode(', ', $refused)]);
                 }
@@ -167,8 +169,11 @@ class LetterMailer
                 $withoutRecipients['sent'] += $group->isEmpty() ? 1 : 0;
                 $names = [...$names, ...($unit['name'] !== null ? [$unit['name']] : $group->pluck('name')->all())];
 
-                if ($notCopied = SentFolder::copyQuietly($senderKey, $sent?->toString())) {
-                    $result['errors'][] = $notCopied;
+                // Every email that went, each in the Sent folder — one an address when they went one by one.
+                foreach ($copies as $copy) {
+                    if ($notCopied = SentFolder::copyQuietly($senderKey, $copy?->toString())) {
+                        $result['errors'][] = $notCopied;
+                    }
                 }
 
                 // Kept with the matter, as it went — once the page has
@@ -498,13 +503,14 @@ class LetterMailer
      *
      * @param  list<string>  $to
      * @param  list<string>  $cc
-     * @return array{0: mixed, 1: list<string>, 2: list<string>, 3: list<string>} the sent message, who it reached in To and in Cc, who was refused
+     * @return array{0: mixed, 1: list<string>, 2: list<string>, 3: list<string>, 4: list<mixed>} the first sent message, who it reached in To and in Cc, who was refused, and every message sent (each to be copied to the Sent folder)
      *
      * @throws \Throwable when no address took it, or for another reason
      */
-    public static function withoutRefused(array $sender, LetterEmail $email, array $to, array $cc, \Throwable $refusal, array $names = []): array
+    public static function withoutRefused(array $sender, LetterEmail $email, array $to, array $cc, \Throwable $refusal): array
     {
         $sent = null;
+        $all = [];
         $reached = [];
         $refused = [];
 
@@ -516,8 +522,9 @@ class LetterMailer
             $fresh->bcc = [];
 
             try {
-                $one = SenderMailer::using($sender, fn () => Mail::to([['email' => $address, 'name' => $names[$address] ?? '']])->send($fresh));
+                $one = SenderMailer::using($sender, fn () => Mail::to($address)->send($fresh));
                 $sent ??= $one;
+                $all[] = $one;
                 $reached[] = $address;
             } catch (\Throwable $e) {
                 if (! self::refusedAddress($e)) {
@@ -532,6 +539,6 @@ class LetterMailer
             throw new \RuntimeException(__('The mail server refused every address (they do not exist or cannot receive): :addresses', ['addresses' => implode(', ', $refused)]), 0, $refusal);
         }
 
-        return [$sent, array_values(array_intersect($to, $reached)), array_values(array_intersect($cc, $reached)), $refused];
+        return [$sent, array_values(array_intersect($to, $reached)), array_values(array_intersect($cc, $reached)), $refused, $all];
     }
 }

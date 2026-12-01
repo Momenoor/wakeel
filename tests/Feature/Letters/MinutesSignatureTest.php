@@ -230,15 +230,15 @@ class MinutesSignatureTest extends TestCase
 
         app(MinutesSender::class)->send($this->minutes, $lines, 'iflas', grouping: EmailGrouping::SEPARATE);
         $this->assertSame([['m@law.ae'], ['salem@co.ae'], ['visitor@x.ae']], [$to(0), $to(1), $to(2)]);
-        // Each addressed by name and capacity — on the To and in the greeting.
-        $this->assertSame(['السيد/ سالم الموظف - مفوضاً عن (المدعي)'], $named(1));
+        // Each greeted by name and capacity; on the To, the address alone (Outlook's Sent Items shows the name instead).
+        $this->assertSame([''], $named(1));
         $this->assertStringContainsString('السيد/ سالم الموظف المحترم - مفوضاً عن (المدعي)،', $this->sent[1]->getHtmlBody());
 
         // By party: the company with who attended for it — each greeted, by name and capacity.
         $this->sent = [];
         $result = app(MinutesSender::class)->send($this->minutes, $lines, 'iflas', grouping: EmailGrouping::BY_PARTY);
         $this->assertSame([['m@law.ae', 'salem@co.ae'], ['visitor@x.ae']], [$to(0), $to(1)]);
-        $this->assertSame(['الأستاذ/ محمد عبد المقصود - المدعي', 'السيد/ سالم الموظف - مفوضاً عن (المدعي)'], $named(0));
+        $this->assertSame(['', ''], $named(0));
         // Each on their own line.
         $this->assertMatchesRegularExpression('#الأستاذ/ محمد عبد المقصود المحترم - المدعي<br\s*/?>\s*السيد/ سالم الموظف المحترم - مفوضاً عن \(المدعي\)،#u', $this->sent[0]->getHtmlBody());
         $this->assertStringNotContainsString("\u{2028}", $this->sent[0]->getHtmlBody().$this->sent[0]->getSubject());
@@ -261,17 +261,17 @@ class MinutesSignatureTest extends TestCase
 
         app(MinutesSender::class)->send($this->minutes, $lines, 'iflas', grouping: EmailGrouping::SEPARATE);
 
-        // The one inbox, an email to each — addressed and greeted as them.
+        // The one inbox, an email to each — greeted as them, the address alone on the To.
         $this->assertCount(2, $this->sent);
-        $this->assertSame('السادة/ شركة المهاد - المدعى عليها', $this->sent[0]->getTo()[0]->getName());
-        $this->assertSame('السيد/ سالم الجديد - مفوضاً عن (السادة/ شركة المهاد - المدعى عليها)', $this->sent[1]->getTo()[0]->getName());
+        $this->assertSame(['', 'office@almehad.ae'], [$this->sent[0]->getTo()[0]->getName(), $this->sent[0]->getTo()[0]->getAddress()]);
+        $this->assertSame('', $this->sent[1]->getTo()[0]->getName());
         $this->assertStringContainsString('السيد/ سالم الجديد المحترم', $this->sent[1]->getHtmlBody());
 
-        // Sent together: the inbox once, under both.
+        // Sent together: the inbox once.
         $this->sent = [];
         app(MinutesSender::class)->send($this->minutes, $lines, 'iflas', grouping: EmailGrouping::ALL);
         $this->assertCount(1, $this->sent[0]->getTo());
-        $this->assertSame('السادة/ شركة المهاد - المدعى عليها / السيد/ سالم الجديد - مفوضاً عن (السادة/ شركة المهاد - المدعى عليها)', $this->sent[0]->getTo()[0]->getName());
+        $this->assertSame('', $this->sent[0]->getTo()[0]->getName());
     }
 
     public function test_the_email_templates_own_cc_is_added_to_the_minutes(): void

@@ -89,7 +89,7 @@ class SentFolder
     {
         $folders = $client->getFolders(false)->all();
 
-        if ($found = self::pick($folders)) {
+        if ($found = self::pick($folders, self::markedSent($client))) {
             return $found;
         }
 
@@ -106,11 +106,44 @@ class SentFolder
      * Gesendet …). The plainest name first; never Drafts, Trash, Junk. Null when
      * there is none.
      *
+     * The one the server marks as the sent one (\Sent, RFC 6154) before any: it
+     * is the folder Outlook, a phone and webmail show as Sent Items. A mailbox
+     * with both "INBOX.Sent" and "INBOX.Sent Items" had its copies put in the
+     * one by name while Outlook showed the other — so they were not there.
+     *
      * @param  iterable<object>  $folders  each with full_name, name and no_select
+     * @param  list<string>  $markedSent  the full names of those the server marks \Sent
      */
-    public static function pick(iterable $folders): ?object
+    public static function pick(iterable $folders, array $markedSent = []): ?object
     {
-        return collect(self::candidates($folders))->first();
+        $marked = collect($folders)
+            ->reject(fn ($folder) => $folder->no_select ?? false)
+            // By its path as the server lists it (a non-English name comes encoded), else its name.
+            ->first(fn ($folder) => in_array((string) ($folder->path ?? $folder->full_name), $markedSent, true));
+
+        return $marked ?? collect(self::candidates($folders))->first();
+    }
+
+    /**
+     * The full names of the mailbox's folders its server marks as the sent one (\Sent) — none when it marks
+     * none, or the list cannot be read (the folders are then picked by name).
+     *
+     * @return list<string>
+     */
+    private static function markedSent(Client $client): array
+    {
+        try {
+            $listed = $client->getConnection()->folders('', '*')->validatedData();
+        } catch (Throwable) {
+            return [];
+        }
+
+        return collect(is_array($listed) ? $listed : [])
+            ->filter(fn ($item) => collect((array) ($item['flags'] ?? []))->contains(fn ($flag) => strcasecmp((string) $flag, '\Sent') === 0))
+            ->keys()
+            ->map(fn ($name): string => (string) $name)
+            ->values()
+            ->all();
     }
 
     /**

@@ -52,6 +52,19 @@ class SentFolderTest extends TestCase
         $this->assertSame(['INBOX.Sent', 'Sent Items'], $names);
     }
 
+    public function test_the_folder_the_server_marks_as_sent_wins_over_any_name(): void
+    {
+        // Outlook shows the \Sent folder as Sent Items: the copy goes there, not to "INBOX.Sent" by its name.
+        $folders = $this->folders(['INBOX', 'INBOX.Sent', 'INBOX.Sent Items', 'INBOX.Drafts']);
+        $this->assertSame('INBOX.Sent Items', SentFolder::pick($folders, ['INBOX.Sent Items'])?->full_name);
+
+        // Marked, but cannot be opened: picked by name instead.
+        $this->assertSame('INBOX.Sent', SentFolder::pick($this->folders(['INBOX.Sent', ['INBOX.Sent Items', true]]), ['INBOX.Sent Items'])?->full_name);
+
+        // None marked: by name, as before.
+        $this->assertSame('INBOX.Sent', SentFolder::pick($folders, [])?->full_name);
+    }
+
     public function test_never_drafts_trash_or_a_folder_that_cannot_be_opened(): void
     {
         $this->assertNull($this->pick(['INBOX', 'INBOX.Drafts', 'INBOX.Trash', 'INBOX.Unsent Messages', 'INBOX.Consent forms', 'INBOX.Outbox']));

@@ -220,7 +220,7 @@ class LetterEmailTest extends TestCase
         $this->assertSame(['mona@example.com', 'office@law.ae', 'saeed@example.com'], $to(0));
     }
 
-    public function test_each_address_in_to_is_named_after_whose_it_is(): void
+    public function test_each_address_in_to_goes_alone_with_no_name_beside_it(): void
     {
         $letter = app(LetterIssuer::class)->issue($this->letter->template, $this->letter->matter, [
             ['name' => 'منى أحمد', 'role' => 'المدعي', 'emails' => ['mona@example.com'],
@@ -229,21 +229,23 @@ class LetterEmailTest extends TestCase
         ], []);
         $to = fn (int $i): array => array_map(fn ($a) => [$a->getName(), $a->getAddress()], $this->sent[$i]->getTo());
 
-        // By party: the party's name on the party's address, the lawyer's on the lawyer's — an address they share, both names.
+        // The address alone, no name: Outlook's Sent Items shows a name in place of the address, which then could
+        // not be seen there. By party: the party's addresses and the lawyer's together.
         app(LetterMailer::class)->send($letter, 'iflas', LetterMailer::ATTACHMENT, null, ['pdf'], separate: EmailGrouping::BY_PARTY);
-        $this->assertSame([['منى أحمد / مكتب المزروعي', 'mona@example.com'], ['مكتب المزروعي', 'office@law.ae']], $to(0));
-        $this->assertSame([['سعيد', 'saeed@example.com']], $to(1));
+        $this->assertSame([['', 'mona@example.com'], ['', 'office@law.ae']], $to(0));
+        $this->assertSame([['', 'saeed@example.com']], $to(1));
+        $this->assertStringNotContainsString('منى', $this->sent[0]->getHeaders()->get('To')->getBodyAsString());
 
         // All in one email: the same, everyone's together.
         $this->sent = [];
         app(LetterMailer::class)->send($letter, 'iflas', LetterMailer::ATTACHMENT, null, ['pdf'], separate: EmailGrouping::ALL);
-        $this->assertSame([['منى أحمد / مكتب المزروعي', 'mona@example.com'], ['مكتب المزروعي', 'office@law.ae'], ['سعيد', 'saeed@example.com']], $to(0));
+        $this->assertSame([['', 'mona@example.com'], ['', 'office@law.ae'], ['', 'saeed@example.com']], $to(0));
 
         // Each person: the party, then the lawyer on their own.
         $this->sent = [];
         app(LetterMailer::class)->send($letter, 'iflas', LetterMailer::ATTACHMENT, null, ['pdf'], separate: EmailGrouping::SEPARATE);
-        $this->assertSame([['منى أحمد', 'mona@example.com']], $to(0));
-        $this->assertSame([['مكتب المزروعي', 'office@law.ae']], $to(1));
+        $this->assertSame([['', 'mona@example.com']], $to(0));
+        $this->assertSame([['', 'office@law.ae']], $to(1));
     }
 
     public function test_an_inbox_shared_by_recipients_gets_the_letter_once(): void
@@ -557,6 +559,9 @@ class LetterEmailTest extends TestCase
         $this->assertContains('boss@jpa.ae', $to);
         $this->assertNotContains('gone@jpaemirates.com', $to);
         $this->assertSame(LetterStatus::SENT, $this->letter->fresh()->status);
+        // Each email that went one by one is in the Sent folder — not only the first.
+        app(SentFolder::class)->shouldHaveReceived('saveFor')->times(count($this->sent));
+        $this->assertGreaterThan(1, count($this->sent));
 
         // Told apart from other failures.
         $this->assertTrue(LetterMailer::refusedAddress(new \RuntimeException('Expected response code "250/251/252" but got code "550", with message "550 No Such User Here".')));
