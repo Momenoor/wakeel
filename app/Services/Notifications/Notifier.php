@@ -7,6 +7,7 @@ use App\Enums\NotificationType;
 use App\Mail\UserNotificationMail;
 use App\Models\Attachment;
 use App\Models\User;
+use App\Models\WhatsAppMessage;
 use App\Models\WhatsAppTemplate;
 use App\Services\WhatsAppCloud;
 use App\Services\WhatsAppService;
@@ -96,10 +97,14 @@ class Notifier
      * after it as a plain file, which Meta delivers only within 24 hours of their last message to the
      * office's number; one not delivered is logged, and the files are with the email and on the page.
      *
+     * With $track (matter_id, matter_request_id, purpose …), each message is logged (WhatsAppMessage), with
+     * what became of it.
+     *
      * @param  Collection<int, User>  $users
      * @param  iterable<Attachment>  $files
+     * @param  array<string, mixed>  $track
      */
-    public static function whatsapp(Collection $users, string $title, ?string $body, ?string $url, iterable $files = []): void
+    public static function whatsapp(Collection $users, string $title, ?string $body, ?string $url, iterable $files = [], array $track = []): void
     {
         $template = WhatsAppTemplate::default(WhatsAppTemplate::NOTIFICATION);
         $files = collect($files)->filter(fn (Attachment $file): bool => $file->fileExists())->values();
@@ -114,8 +119,12 @@ class Notifier
 
         // Once the answer has gone back: each message is a call to Meta, and whoever approved a leave or filed a
         // request waited a second or more for them all.
-        defer(function () use ($users, $template, $withFile, $files, $oneLine, $title, $body, $url): void {
+        defer(function () use ($users, $template, $withFile, $files, $oneLine, $title, $body, $url, $track): void {
             $cloud = app(WhatsAppCloud::class);
+            // Sent, and logged when asked to be: Meta's message id.
+            $sent = fn (User $user, string $phone, string $name, Closure $send): string => $track === []
+                ? $send()
+                : (string) WhatsAppMessage::track([...$track, 'user_id' => $user->getKey(), 'phone' => $phone, 'template' => $name], $send)->message_id;
             $media = [];
             // Each file uploaded once, for everyone: its media id and the name it is sent under.
             $uploaded = function (int $index) use (&$media, $files, $cloud): array {
@@ -144,18 +153,21 @@ class Notifier
                 try {
                     if ($withFile) {
                         foreach ($files->keys() as $index) {
-                            $cloud->sendTemplate($phone, $withFile->meta_name, $withFile->language, $withFile->parameterValues([...$values, 'file' => $oneLine($files[$index]->name, 100)]), $uploaded($index));
+                            $sent($user, $phone, $withFile->meta_name, fn (): string => $cloud->sendTemplate($phone, $withFile->meta_name, $withFile->language, $withFile->parameterValues([...$values, 'file' => $oneLine($files[$index]->name, 100)]), $uploaded($index)));
                         }
 
                         continue;
                     }
 
-                    $cloud->sendTemplate($phone, $template->meta_name, $template->language, $template->parameterValues($values));
+                    $sent($user, $phone, $template->meta_name, fn (): string => $cloud->sendTemplate($phone, $template->meta_name, $template->language, $template->parameterValues($values)));
 
                     foreach ($files->keys() as $index) {
                         try {
-                            $document = $uploaded($index);
-                            $cloud->sendDocument($phone, $document['id'], $document['filename']);
+                            $sent($user, $phone, $template->meta_name, function () use ($uploaded, $index, $cloud, $phone): string {
+                                $document = $uploaded($index);
+
+                                return $cloud->sendDocument($phone, $document['id'], $document['filename']);
+                            });
                         } catch (Throwable $e) {
                             Log::warning('A notification\'s file not sent on WhatsApp (sent as a plain file: Meta delivers one within 24 hours of their last message only — a "Notification with a file" template reaches anyone)', ['user' => $user->getKey(), 'file' => $files[$index]->name, 'error' => $e->getMessage()]);
                         }

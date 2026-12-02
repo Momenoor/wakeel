@@ -5737,5 +5737,18 @@
     "Is shared": "مشترك",
     "Black list": "القائمة السوداء",
     "Trn": "الرقم الضريبي",
-    "Bank name": "اسم البنك"
+    "Bank name": "اسم البنك",
+    "Being sent": "قيد الإرسال",
+    "No valid WhatsApp number.": "لا يوجد رقم واتساب صالح.",
+    "Resend WhatsApp message": "إعادة إرسال رسالة واتساب",
+    "Resend the request on WhatsApp": "إعادة إرسال الطلب على واتساب",
+    "Nobody to send it to on WhatsApp.": "لا يوجد من يُرسل إليه على واتساب.",
+    "Sent on WhatsApp.": "أُرسلت على واتساب.",
+    "Some messages were not sent.": "لم تُرسل بعض الرسائل.",
+    "Sent: :sent — not sent: :failed. See WhatsApp messages below.": "أُرسلت: :sent — لم تُرسل: :failed. راجع رسائل واتساب بالأسفل.",
+    "WhatsApp messages": "رسائل واتساب",
+    "WhatsApp message": "رسالة واتساب",
+    "No WhatsApp messages yet": "لا توجد رسائل واتساب بعد",
+    "Sender": "المُرسِل",
+    "Why it failed": "سبب الفشل"
 }

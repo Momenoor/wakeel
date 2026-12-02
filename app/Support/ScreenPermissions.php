@@ -72,6 +72,8 @@ final class ScreenPermissions
 
     public const MATTER_EMAILS_TAB = 'View:MatterEmailsTab';
 
+    public const MATTER_WHATSAPP_TAB = 'View:MatterWhatsAppTab';
+
     public const MATTER_CONTACTS_TAB = 'View:MatterContactsTab';
 
     public const MATTER_HISTORY_TAB = 'View:MatterHistoryTab';
@@ -184,6 +186,7 @@ final class ScreenPermissions
             self::MATTER_PROGRESS_TAB => $matterViewers,
             self::MATTER_BULK_MAIL_TAB => $matterViewers,
             self::MATTER_EMAILS_TAB => $matterViewers,
+            self::MATTER_WHATSAPP_TAB => $matterViewers,
             self::MATTER_CONTACTS_TAB => $matterViewers,
             self::MATTER_HISTORY_TAB => $matterViewers,
 

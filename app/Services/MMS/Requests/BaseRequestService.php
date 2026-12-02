@@ -14,6 +14,7 @@ use App\Mail\RequestActionNotificationMail;
 use App\Models\Matter;
 use App\Models\MatterRequest;
 use App\Models\User;
+use App\Models\WhatsAppMessage;
 use App\Services\MMS\MatterPeople;
 use App\Services\Notifications\NotificationPreferences;
 use App\Services\Notifications\Notifier;
@@ -294,7 +295,11 @@ abstract class BaseRequestService
         $this->notify($type, $title, $body, $assistants);
         $this->mailEach($type, $assistants, fn () => new RequestActionNotificationMail($this->request->matter, $this->request, $statusLabel));
         // The decision's files go back to them with it: with the email, and on WhatsApp (Notifier::whatsapp()).
-        Notifier::whatsapp(NotificationPreferences::wanting($type, $assistants, NotificationChannel::WHATSAPP), $title, $body, $this->requestUrl(), $this->request->decisionAttachments());
+        Notifier::whatsapp(NotificationPreferences::wanting($type, $assistants, NotificationChannel::WHATSAPP), $title, $body, $this->requestUrl(), $this->request->decisionAttachments(), [
+            'matter_id' => $this->request->matter_id,
+            'matter_request_id' => $this->request->getKey(),
+            'purpose' => WhatsAppMessage::REQUEST_DECISION,
+        ]);
     }
 
     /**
@@ -303,7 +308,7 @@ abstract class BaseRequestService
      *
      * @return Collection<int, User>
      */
-    protected static function admins(?Matter $matter): Collection
+    public static function admins(?Matter $matter): Collection
     {
         // By name rather than User::role(), which throws for a role an installation does not have.
         return User::query()->whereHas('roles', fn ($query) => $query->whereIn('name', ['admin', Utils::getSuperAdminName()]))->get()

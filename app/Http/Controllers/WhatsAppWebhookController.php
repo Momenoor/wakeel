@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\WhatsAppMessage;
 use App\Services\MMS\Letters\MinutesSignedCopies;
 use App\Services\MMS\Requests\ReportReviewWhatsApp;
 use App\Services\WhatsAppCloud;
@@ -13,7 +14,8 @@ use function Illuminate\Support\defer;
 
 /**
  * Meta's WhatsApp webhook (set in the Meta app as the callback URL, with
- * the verify token from WhatsApp settings; subscribed to "messages").
+ * the verify token from WhatsApp settings; subscribed to "messages", which
+ * also brings the status of each message sent: delivered, read, failed).
  *
  * GET  — Meta checking the URL: the challenge back, for the right token.
  * POST — messages people sent in, signed with the app secret: a file sent
@@ -36,12 +38,27 @@ class WhatsAppWebhookController extends Controller
     {
         abort_unless(WhatsAppCloud::validSignature($request->getContent(), $request->header('X-Hub-Signature-256')), 403);
 
-        $messages = collect($request->input('entry', []))
-            ->flatMap(fn ($entry) => (array) ($entry['changes'] ?? []))
+        $changes = collect($request->input('entry', []))
+            ->flatMap(fn ($entry) => (array) ($entry['changes'] ?? []));
+
+        $messages = $changes
             ->flatMap(fn ($change) => (array) ($change['value']['messages'] ?? []))
             ->filter(fn ($message) => is_array($message))
             ->values()
             ->all();
+
+        // What became of the messages sent from here: sent, delivered, read, failed — a row each, quick enough to
+        // note before answering.
+        $changes
+            ->flatMap(fn ($change) => (array) ($change['value']['statuses'] ?? []))
+            ->filter(fn ($status) => is_array($status))
+            ->each(function (array $status): void {
+                try {
+                    WhatsAppMessage::applyStatus($status);
+                } catch (\Throwable $e) {
+                    Log::error('WhatsApp status not taken in', ['id' => $status['id'] ?? null, 'error' => $e->getMessage()]);
+                }
+            });
 
         if ($messages !== []) {
             defer(function () use ($messages, $copies, $reviews) {

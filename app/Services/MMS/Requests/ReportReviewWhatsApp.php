@@ -7,6 +7,7 @@ use App\Enums\RequestType;
 use App\Models\MatterRequest;
 use App\Models\ReportReviewDelivery;
 use App\Models\User;
+use App\Models\WhatsAppMessage;
 use App\Models\WhatsAppTemplate;
 use App\Services\MMS\MatterOneDriveExplorer;
 use App\Services\Placeholders\MatterPlaceholders;
@@ -70,15 +71,18 @@ class ReportReviewWhatsApp
 
     /**
      * The report to each reviewer. Nothing when it is not a report request, WhatsApp is not set up, no
-     * template for it is, or the assistant has no reviewers — the request goes as before.
+     * template for it is, or the assistant has no reviewers — the request goes as before. Each message is
+     * logged (WhatsAppMessage), with what became of it.
      *
+     * @param  list<int>|null  $only  just these reviewers (their user ids) — sent again by hand to some of them
      * @return array{sent: int, failed: int, reached: list<int>} the ids of the reviewers it reached
      */
-    public function send(MatterRequest $request): array
+    public function send(MatterRequest $request, ?array $only = null): array
     {
         $result = ['sent' => 0, 'failed' => 0, 'reached' => []];
         $template = WhatsAppTemplate::default(WhatsAppTemplate::REPORT_REVIEW);
-        $reviewers = self::reviewersOf($request);
+        $reviewers = self::reviewersOf($request)
+            ->when($only !== null, fn (Collection $reviewers) => $reviewers->filter(fn (User $user): bool => in_array($user->getKey(), $only, true))->values());
 
         if (! self::supports($request) || ! $template || $reviewers->isEmpty() || ! WhatsAppCloud::configured()) {
             return $result;
@@ -98,18 +102,27 @@ class ReportReviewWhatsApp
             ]);
 
             try {
-                if ($template->header === 'document' && $file !== null) {
-                    $mediaId ??= $this->whatsapp->upload((string) $file['attachment']->storage()->get($file['attachment']->path), $file['mime'], $file['name']);
-                }
+                $messageId = WhatsAppMessage::track([
+                    'matter_id' => $request->matter_id,
+                    'matter_request_id' => $request->getKey(),
+                    'user_id' => $reviewer->getKey(),
+                    'phone' => $delivery->phone,
+                    'purpose' => WhatsAppMessage::REPORT_REVIEW,
+                    'template' => $template->meta_name,
+                ], function () use ($template, $file, &$mediaId, $delivery, $request, $reviewer): string {
+                    if ($template->header === 'document' && $file !== null) {
+                        $mediaId ??= $this->whatsapp->upload((string) $file['attachment']->storage()->get($file['attachment']->path), $file['mime'], $file['name']);
+                    }
 
-                $messageId = $this->whatsapp->sendTemplate(
-                    $delivery->phone,
-                    $template->meta_name,
-                    $template->language,
-                    $template->parameterValues($this->values($request, $reviewer, $file)),
-                    $template->header === 'document' && $mediaId !== null ? ['id' => $mediaId, 'filename' => $file['name']] : null,
-                    [self::payload($delivery, 'approve'), self::payload($delivery, 'reject'), self::payload($delivery, 'changes')],
-                );
+                    return $this->whatsapp->sendTemplate(
+                        $delivery->phone,
+                        $template->meta_name,
+                        $template->language,
+                        $template->parameterValues($this->values($request, $reviewer, $file)),
+                        $template->header === 'document' && $mediaId !== null ? ['id' => $mediaId, 'filename' => $file['name']] : null,
+                        [self::payload($delivery, 'approve'), self::payload($delivery, 'reject'), self::payload($delivery, 'changes')],
+                    );
+                })->message_id;
 
                 $delivery->update(['message_id' => $messageId, 'sent_at' => now()]);
                 $result['sent']++;

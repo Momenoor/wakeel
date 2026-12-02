@@ -13,6 +13,7 @@ use App\Filament\Mms\Actions\Request\RejectRequestAction;
 use App\Filament\Mms\Actions\Request\ReplaceRequestFileAction;
 use App\Filament\Mms\Actions\Request\RequestChangesAction;
 use App\Filament\Mms\Actions\Request\ResubmitRequestAction;
+use App\Filament\Mms\RelationManagers\WhatsAppMessagesRelationManager;
 use App\Filament\Mms\Resources\CalendarEvents\CalendarEventResource;
 use App\Filament\Mms\Resources\Incentive\MatterTypeIncentiveConfigs\MatterTypeIncentiveConfigResource;
 use App\Filament\Mms\Resources\MatterRequests\Schemas\RequestHistoryEntry;
@@ -255,6 +256,16 @@ class MatterInfolist
                                     'ownerRecord' => $record,
                                     'pageClass' => ViewMatter::class,
                                 ])->key('matter-emails'),
+                            ]),
+                        // The WhatsApp messages sent about its requests, and what became of each.
+                        Tab::make(__('WhatsApp'))->key('whatsapp', isInheritable: false)
+                            ->icon('heroicon-o-chat-bubble-oval-left-ellipsis')
+                            ->visible(fn ($record): bool => WhatsAppMessagesRelationManager::canViewForRecord($record, ViewMatter::class))
+                            ->schema([
+                                Livewire::make(WhatsAppMessagesRelationManager::class, fn ($record) => [
+                                    'ownerRecord' => $record,
+                                    'pageClass' => ViewMatter::class,
+                                ])->key('matter-whatsapp'),
                             ]),
                         // Everyone it dealt with, and how to reach them.
                         Tab::make(__('Contacts'))

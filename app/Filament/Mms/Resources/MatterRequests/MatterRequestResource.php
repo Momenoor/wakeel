@@ -4,6 +4,7 @@ namespace App\Filament\Mms\Resources\MatterRequests;
 
 use App\Enums\RequestStatus;
 use App\Enums\RequestType;
+use App\Filament\Mms\RelationManagers\WhatsAppMessagesRelationManager;
 use App\Filament\Mms\Resources\MatterRequests\Pages\ListMatterRequests;
 use App\Filament\Mms\Resources\MatterRequests\Pages\ViewMatterRequest;
 use App\Filament\Mms\Resources\MatterRequests\Schemas\MatterRequestInfolist;
@@ -132,7 +133,8 @@ class MatterRequestResource extends Resource
     public static function getRelations(): array
     {
         return [
-            //
+            // Each WhatsApp message sent about it, and what became of it.
+            WhatsAppMessagesRelationManager::class,
         ];
     }
 

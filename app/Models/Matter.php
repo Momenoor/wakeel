@@ -361,6 +361,12 @@ class Matter extends Model implements AttachmentOwner
         return $this->hasMany(MatterEmail::class);
     }
 
+    /** The WhatsApp messages sent about its requests, and what became of each. */
+    public function whatsappMessages(): HasMany
+    {
+        return $this->hasMany(WhatsAppMessage::class);
+    }
+
     /**
      * Its bulk mail campaigns.
      *
