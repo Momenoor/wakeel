@@ -2,11 +2,14 @@
 //   1. what is in the file but never shown goes — objects nothing refers to any more (left by edits and earlier
 //      saves), page thumbnails, and the private data an application keeps for itself (PieceInfo);
 //   2. what is in it twice is kept once — the same font, colour profile or picture in every part of a merged file;
-//   3. its pictures — the scanned pages that make most court papers heavy — drawn again at a lower resolution and
+//   3. its fonts cut down to what the pages show (fonts.js): no tables a PDF never reads, no glyphs never shown;
+//   4. its pictures — the scanned pages that make most court papers heavy — drawn again at the resolution the level
+//      gives them where they stand on the page (so many dots an inch of the size they are shown at, read from the
+//      pages by usage.js; a picture shown small keeps few pixels however large it was scanned), and
 //      saved as JPEG at the level's quality, whatever kind they are: what the browser reads itself (JPEG, 8-bit RGB
 //      or grey) directly, anything else (JPEG 2000, CMYK, a palette, 16 bits, Lab, a Decode array …) drawn by
 //      pdf.js first (draw-image.js); several at once, each in a worker of its own (image-pool.js, encode-image.js);
-//   4. its text, lines and fonts kept as they are (still sharp, still searchable), but packed: a stream stored
+//   5. its text and lines kept as they are (still sharp, still searchable), but packed: a stream stored
 //      uncompressed, or in an old encoding (ASCII, LZW, run length), compressed again with Flate; its small objects
 //      packed together (object streams).
 // A picture that would not come out clearly smaller, a black-and-white one (already as small as it gets), a mask,
@@ -14,15 +17,18 @@
 import { zlibSync } from 'fflate';
 import { PDFArray, PDFBool, PDFDict, PDFName, PDFNumber, PDFRawStream, PDFRef, PDFStream, decodePDFRawStream } from 'pdf-lib';
 import { loadPdf, pause } from '../pdf-splitter/split.js';
+import { trimFonts } from './fonts.js';
 import { imagePool } from './image-pool.js';
+import { readUsage } from './usage.js';
 
-// The longest side a picture keeps (an A4 page's long side is 11.7 inches: 1500 px is about 130 dpi, a screen's
-// sharpness), and the JPEG quality it is saved at.
+// The resolution a picture keeps where it stands on the page (dots an inch of the size it is shown at), the longest
+// side it keeps wherever it is shown (an A4 page's long side is 11.7 inches: 1500 px is about 130 dpi), and the
+// JPEG quality it is saved at; and whether fonts keep their hinting (fonts.js).
 export const LEVELS = {
-    light: { maxSide: 2000, quality: 0.7 },
-    balanced: { maxSide: 1500, quality: 0.55 },
-    strong: { maxSide: 1150, quality: 0.45 },
-    maximum: { maxSide: 900, quality: 0.35 },
+    light: { dpi: 200, maxSide: 2400, quality: 0.7, hinting: true },
+    balanced: { dpi: 130, maxSide: 1500, quality: 0.55, hinting: true },
+    strong: { dpi: 100, maxSide: 1150, quality: 0.45, hinting: false },
+    maximum: { dpi: 75, maxSide: 900, quality: 0.4, hinting: false },
 };
 
 // A picture smaller than this is not worth redrawing. Small, because a scanner may cut each page into strips of
@@ -45,8 +51,16 @@ export async function compressPdf(bytes, level, { signal, workerUrl, onImage = (
     }
 
     await pause(signal);
-    const twins = await keepOnce(context, signal);
+    // How the pages show each picture and font: read before anything changes.
+    const usage = await readUsage(doc, () => pause(signal));
+    // Copies of a font kept once first, so the one kept keeps the glyphs every copy showed; then the fonts cut down,
+    // and what is alike once cut down kept once too.
+    let twins = await keepOnce(context, signal);
+    const fonts = await trimFonts(context, usage, () => pause(signal), { hinting: settings.hinting });
+    twins += await keepOnce(context, signal);
     collectGarbage(context);
+    // Read again for the pictures: a picture kept once now stands wherever its copies stood.
+    const shown = twins ? (await readUsage(doc, () => pause(signal))).pictures : usage.pictures;
 
     const images = [];
     // Masks stay as they are: a soft mask must stay grey, a stencil one bit deep.
@@ -76,7 +90,7 @@ export async function compressPdf(bytes, level, { signal, workerUrl, onImage = (
     try {
         // Several pictures on the way at once, each made smaller in a worker of its own.
         await atOnce(images, pool.size, signal, async ([ref, image]) => {
-            let outcome = masks.has(ref.toString()) ? 'mask' : plan(context, image, settings);
+            let outcome = masks.has(ref.toString()) ? 'mask' : plan(context, image, settings, shown.get(ref.toString()));
 
             if (typeof outcome !== 'string') {
                 try {
@@ -110,7 +124,7 @@ export async function compressPdf(bytes, level, { signal, workerUrl, onImage = (
     // Never larger than it came: a PDF with nothing to gain is given back as it was.
     const result = saved.length < bytes.length ? saved : bytes;
 
-    console.info('Compress PDF', { level, before: bytes.length, after: saved.length, images: images.length, redrawn, kept, twins, packed });
+    console.info('Compress PDF', { level, before: bytes.length, after: saved.length, images: images.length, redrawn, kept, fonts, fontsSure: usage.fontsSure, twins, packed });
 
     return { blob: new Blob([result], { type: 'application/pdf' }), pages: doc.getPageCount(), images: images.length, redrawn, smaller: result !== bytes };
 }
@@ -130,7 +144,8 @@ async function atOnce(items, limit, signal, task) {
 }
 
 // How a picture is to be made smaller — its size to be, and how it is read — or why it is left as it was.
-function plan(context, image, { maxSide, quality }) {
+// `shown` is the largest size it is shown at on a page, in inches (null or missing: not known).
+export function plan(context, image, { dpi, maxSide, quality }, shown) {
     const dict = image.dict;
     const filters = filtersOf(dict);
     const bits = numberOf(dict.get(N('BitsPerComponent')));
@@ -155,7 +170,7 @@ function plan(context, image, { maxSide, quality }) {
         return 'unreadable';
     }
 
-    const scale = Math.min(1, maxSide / Math.max(width, height));
+    const scale = Math.min(1, maxSide / Math.max(width, height), shown ? Math.max((shown.width * dpi) / width, (shown.height * dpi) / height) : 1);
     const channels = channelsOf(context, dict.get(N('ColorSpace')));
     const lossy = filters.some((filter) => filter === 'DCTDecode' || filter === 'JPXDecode');
 
@@ -361,7 +376,8 @@ function collectGarbage(context) {
     }
 }
 
-// Streams stored uncompressed or in an old encoding, compressed with Flate when that makes them smaller.
+// Streams stored uncompressed or in an old encoding, compressed with Flate — and those already in Flate compressed
+// again as tightly as it goes (most programs save quickly, not small) — when that makes them smaller.
 async function pack(context, signal) {
     let packed = 0;
 
@@ -372,7 +388,7 @@ async function pack(context, signal) {
 
         const filters = filtersOf(object.dict);
 
-        if ((filters.length === 1 && filters[0] === 'FlateDecode') || ! filters.every((filter) => PACKABLE.has(filter)) || (filters.length && object.dict.has(N('DecodeParms')))) {
+        if (! filters.every((filter) => PACKABLE.has(filter)) || (filters.length && object.dict.has(N('DecodeParms')))) {
             continue;
         }
 
