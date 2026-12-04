@@ -81,6 +81,41 @@ class Addresses
     }
 
     /**
+     * The phone numbers, each once (the first spelling kept), in order — one typed "0502254994" and one
+     * "502254994", "+971 50 225 4994" or "04 2572778" and "042572778" are one number. Several in one
+     * ("506766630;509700057") are each a number.
+     *
+     * @param  iterable<mixed>  $phones
+     * @return list<string>
+     */
+    public static function phones(iterable $phones): array
+    {
+        $kept = [];
+
+        foreach (collect($phones)->flatten() as $value) {
+            foreach (preg_split('/[;,،\/\n]+/u', (string) $value) ?: [] as $phone) {
+                $phone = trim($phone);
+                $key = self::localPhoneKey($phone);
+
+                if ($key !== '') {
+                    $kept[$key] ??= $phone;
+                }
+            }
+        }
+
+        return array_values($kept);
+    }
+
+    /** A phone number as it is dialled in the UAE without its leading 0: no +971, 00971 or 971 before it. */
+    public static function localPhoneKey(string $phone): string
+    {
+        $digits = (string) preg_replace('/\D+/', '', $phone);
+        $digits = (string) preg_replace('/^(?:00)?971/', '', $digits);
+
+        return ltrim($digits, '0');
+    }
+
+    /**
      * $emails without those in $already (compared as inboxes).
      *
      * @param  list<string>  $emails

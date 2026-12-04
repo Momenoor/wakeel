@@ -13,6 +13,7 @@ use App\Models\MatterParty;
 use App\Models\Party;
 use App\Models\Type;
 use App\Support\Addresses;
+use App\Support\PartyNames;
 use Illuminate\Support\Str;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\Style;
@@ -25,7 +26,9 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  * sheet: its parties and their representatives, attendees and external
  * entities, its letters' and minutes' recipients, its bulk mail's
  * recipients (creditors …), anyone else its emails went to or came from —
- * each once, however many of these they are —
+ * each once, however many of these they are: the same party, an address
+ * of theirs, or their name however typed (a creditor entered as "أحمد
+ * راشد إسماعيل" and the party "احمد راشد اسماعيل" on one line) —
  * with the addresses they brought in by replying (MatterContact) and,
  * for those who are no party, their details as corrected (MatterContactDetail).
  */
@@ -36,6 +39,9 @@ class MatterContactsExport
 
     /** @var array<string, string> address => its row */
     private array $byEmail = [];
+
+    /** @var array<string, string> a name, as it is compared (PartyNames::key()) => its row */
+    private array $byName = [];
 
     public function __construct(private readonly Matter $matter) {}
 
@@ -122,7 +128,7 @@ class MatterContactsExport
             'capacity' => implode('، ', array_unique($row['capacity'])),
             'for' => implode('، ', array_unique($row['for'])),
             'source' => implode('، ', array_unique($row['source'])),
-            'phones' => implode(', ', array_unique($row['phones'])),
+            'phones' => implode(', ', Addresses::phones($row['phones'])),
             'emails' => implode(', ', Addresses::emails($row['emails'])),
             'theirs' => implode(', ', Addresses::without(Addresses::emails($row['theirs']), $row['emails'])),
             'party_id' => str_starts_with($key, 'p:') ? (int) substr($key, 2) : null,
@@ -301,7 +307,9 @@ class MatterContactsExport
 
     /**
      * Someone on their line — the party's, else the one with any of these
-     * addresses — or a new one. Their line.
+     * addresses, else the one of the same name however typed (two words or
+     * more: a first name alone, or a mailbox's "DoNotReply", may be anyone)
+     * — or a new one. Their line.
      *
      * @param  list<mixed>  $emails
      * @param  list<mixed>  $phones
@@ -310,6 +318,8 @@ class MatterContactsExport
     {
         $emails = Addresses::emails($emails);
         $phones = array_values(array_filter(array_map(fn ($p) => trim((string) $p), $phones)));
+        $nameKey = PartyNames::key($name);
+        $nameKey = str_contains($nameKey, ' ') ? $nameKey : '';
 
         if ($key === null || ! isset($this->rows[$key])) {
             foreach ($emails as $email) {
@@ -317,6 +327,10 @@ class MatterContactsExport
                     $key = $this->byEmail[mb_strtolower($email)];
                     break;
                 }
+            }
+
+            if (($key === null || ! isset($this->rows[$key])) && isset($this->byName[$nameKey])) {
+                $key = $this->byName[$nameKey];
             }
         }
 
@@ -333,6 +347,10 @@ class MatterContactsExport
 
         foreach ($emails as $email) {
             $this->byEmail[mb_strtolower($email)] ??= $key;
+        }
+
+        if ($nameKey !== '') {
+            $this->byName[$nameKey] ??= $key;
         }
 
         return $key;

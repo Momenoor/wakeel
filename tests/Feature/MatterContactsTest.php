@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\MMS\MatterContactsExport;
 use App\Services\MMS\MatterReplyCollector;
 use App\Services\MMS\SentFolder;
+use App\Support\Addresses;
 use App\Support\MatterEvents;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
@@ -146,6 +147,37 @@ class MatterContactsTest extends TestCase
         Livewire::test(ViewMatter::class, ['record' => $this->matter->getRouteKey()])
             ->callAction('exportContacts')
             ->assertFileDownloaded();
+    }
+
+    public function test_a_creditor_entered_again_under_the_same_name_however_typed_is_one_line_with_the_party(): void
+    {
+        // Parties of the insolvency matter with no email; the creditors list entered later, spelt its own way.
+        foreach (['راشد معيوف راشد سيف الدرمكى' => '0507481444', 'احمد راشد اسماعيل مرزوق' => '0506766630', 'فاطمه على سويدان خميس الكعبى' => '0504060906'] as $name => $phone) {
+            $party = Party::factory()->create(['name' => $name, 'email' => [], 'phone' => [$phone]]);
+            MatterParty::create(['matter_id' => $this->matter->id, 'party_id' => $party->id, 'role' => 'party', 'type' => 'creditor']);
+        }
+        $this->matter->creditors()->create(['name' => 'راشد معيوف راشد سيف الدرمكي', 'number' => 4, 'phones' => ['507481444']]);
+        $this->matter->creditors()->create(['name' => 'أحمد راشد إسماعيل مرزوق', 'number' => 8, 'phones' => ['506766630;509700057']]);
+        $this->matter->creditors()->create(['name' => 'فاطمة على سويدان خميس الكعبي', 'number' => 9, 'phones' => ['504060906']]);
+        // A one-word name may be anyone: not matched by it.
+        $this->matter->creditors()->create(['name' => 'MMMM', 'number' => 10]);
+
+        $rows = collect((new MatterContactsExport($this->matter))->rows());
+
+        $this->assertCount(5, $rows);
+        $rashed = $rows->firstWhere('name', 'راشد معيوف راشد سيف الدرمكى');
+        $this->assertNotNull($rashed['party_id']);
+        $this->assertNotNull($rashed['creditor_id']);
+        $this->assertSame(4, $rashed['number']);
+        $this->assertSame('0507481444', $rashed['phones']);
+        $this->assertSame('0506766630, 509700057', $rows->firstWhere('name', 'احمد راشد اسماعيل مرزوق')['phones']);
+        $this->assertSame(9, $rows->firstWhere('name', 'فاطمه على سويدان خميس الكعبى')['number']);
+        $this->assertSame(2, $rows->where('name', 'MMMM')->count());
+    }
+
+    public function test_phones_are_listed_once_however_written(): void
+    {
+        $this->assertSame(['0502254994', '042572778', '600 52 22 29'], Addresses::phones(['0502254994', '+971 50 225 4994', '502254994', '042572778, 04 2572778', '600 52 22 29']));
     }
 
     public function test_the_contacts_tab_lists_them_and_their_other_emails_are_corrected_there(): void
