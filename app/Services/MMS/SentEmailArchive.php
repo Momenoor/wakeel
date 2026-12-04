@@ -127,12 +127,13 @@ class SentEmailArchive
      */
     /**
      * @param  list<string>  $to  whom it went to — for a creditor's own folder (MatterOneDriveFolders::sentEmailsFolderFor())
-     * @param  bool  $firstMail  a first mail to a creditor (CreditorFirstMails): in the first mails folder, named as set
+     * @param  bool  $firstMail  a first mail to a creditor (CreditorFirstMails), named as set: in the creditor's sent
+     *                           folder when it is on the list already, else in the first mails folder
      * @param  ?MatterEmail  $record  the email as remembered: an answer goes beside the email it answers
      */
     public function keep(Matter $matter, string $pdf, string $party, string $about, ?int $userId, bool $asAttachment = true, array $to = [], bool $firstMail = false, ?MatterEmail $record = null): array
     {
-        $firstFolder = $firstMail ? MatterOneDriveFolders::firstToCreditorsFolderFor($matter) : '';
+        $firstFolder = $firstMail ? MatterOneDriveFolders::firstMailFolderFor($matter, null, $to) : '';
 
         if ($firstFolder !== '') {
             $name = CreditorFirstMails::name($matter, $party, $about, now(), (string) ($to[0] ?? '')).'.pdf';

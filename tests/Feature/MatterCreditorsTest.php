@@ -433,16 +433,17 @@ class MatterCreditorsTest extends TestCase
         $other = $this->received('claims@mashreq.ae', 'وارد 3');
         $other->update(['at' => now()->addMinutes(2)]);
 
-        // Made a creditor: its emails and mine to it, each with what it answers — 01, 02; the notice stays.
+        // Made a creditor: the notice, its emails and mine to it, each with what it answers — 01, 02.
         CreditorFields::save($this->matter, ['name' => 'بنك المشرق'], ['claims@mashreq.ae']);
         $files = $this->oneDrive->files();
-        $this->assertContains('مطالبات الدائنين/000 الإخطارات/بنك المشرق.pdf', $files);
+        $this->assertContains('مطالبات الدائنين/001 بنك المشرق/01/بنك المشرق.pdf', $files);
+        $this->assertNotContains('مطالبات الدائنين/000 الإخطارات/بنك المشرق.pdf', $files);
         $this->assertContains('مطالبات الدائنين/001 بنك المشرق/01/وارد 1.pdf', $files);
         $this->assertContains('مطالبات الدائنين/001 بنك المشرق/01/وارد 1.eml', $files);
         $this->assertContains('مطالبات الدائنين/001 بنك المشرق/01/وارد 2.pdf', $files);
         $this->assertContains('مطالبات الدائنين/001 بنك المشرق/02/وارد 3.pdf', $files);
         $this->assertSame('مطالبات الدائنين/001 بنك المشرق/01', MatterOneDriveFolders::emailFolder($mine->fresh(), $this->matter));
-        $this->assertSame('مطالبات الدائنين/000 الإخطارات', MatterOneDriveFolders::emailFolder($notice->fresh(), $this->matter));
+        $this->assertSame('مطالبات الدائنين/001 بنك المشرق/01', MatterOneDriveFolders::emailFolder($notice->fresh(), $this->matter));
 
         // My answer to its last: beside it; a new email to it: the next number.
         $reply = $sent(['claims@mashreq.ae'], 'رد', $other->id);
@@ -455,6 +456,74 @@ class MatterCreditorsTest extends TestCase
         $rows = collect((new MatterContactsExport($this->matter))->rows());
         $this->assertSame($notice->at->toDateString(), $rows->firstWhere('name', 'بنك المشرق')['first_sent']->toDateString());
         $this->assertSame(now()->subDay()->toDateString(), $rows->firstWhere('emails', 'court@dubai.gov.ae')['first_sent']->toDateString());
+    }
+
+    public function test_all_of_a_creditors_correspondence_is_in_its_folder_what_is_sent_under_outgoing_and_what_comes_under_incoming(): void
+    {
+        Storage::fake('public');
+        Setting::set(MatterOneDriveFolders::SENT_EMAILS, '03 الإجراءات/صادر', 'onedrive');
+        Setting::set(MatterOneDriveFolders::FIRST_TO_CREDITORS, '04 مطالبات الدائنين/الرسالة الأولى', 'onedrive');
+        Setting::set(ReceivedEmailFiling::FOLDER_SETTINGS[ReceivedEmailFiling::CREDITOR], '04 مطالبات الدائنين/{{creditor.number}} {{creditor}}/الوارد/{{serial}}', 'onedrive');
+        Setting::set(ReceivedEmailFiling::ATTACHMENTS_SETTINGS[ReceivedEmailFiling::CREDITOR], '04 مطالبات الدائنين/{{creditor.number}} {{creditor}}/الوارد/{{serial}}', 'onedrive');
+        Setting::set(MatterOneDriveFolders::SENT_TO_CREDITORS, '04 مطالبات الدائنين/{{creditor.number}} {{creditor}}/الصادر', 'onedrive');
+        Setting::clearCache();
+        $archive = app(SentEmailArchive::class);
+        $sent = fn (array $to, string $subject, ?int $parent = null, bool $first = false) => MatterEmail::create([
+            'matter_id' => $this->matter->id, 'direction' => MatterEmail::SENT, 'sender_key' => 'iflas', 'subject' => $subject,
+            'to' => $to, 'at' => now(), 'parent_id' => $parent, 'first_mail' => $first,
+        ]);
+        $claim = '04 مطالبات الدائنين/001 بنك المشرق';
+
+        // The claim request to whoever may be a creditor: in the first mails folder until it is on the list.
+        $notice = $sent(['claims@mashreq.ae'], 'طلب مطالبة', first: true);
+        $notice->noteKept($archive->keep($this->matter, '%PDF', 'بنك المشرق', 'طلب مطالبة', null, false, ['claims@mashreq.ae'], firstMail: true, record: $notice), 0);
+        $this->assertContains('04 مطالبات الدائنين/الرسالة الأولى/بنك المشرق.pdf', $this->oneDrive->files());
+
+        // Its answer, before it is on the list: with everyone's.
+        $answer = $this->received('Mashreq <claims@mashreq.ae>', 'وارد 1');
+        $answer->update(['parent_id' => $notice->id]);
+
+        // Made a creditor: the claim request under الصادر, its answer under الوارد — nothing left in the general folders.
+        CreditorFields::save($this->matter, ['name' => 'بنك المشرق'], ['claims@mashreq.ae']);
+        $files = $this->oneDrive->files();
+        $this->assertContains($claim.'/الصادر/بنك المشرق.pdf', $files);
+        $this->assertContains($claim.'/الوارد/1/وارد 1.pdf', $files);
+        $this->assertContains($claim.'/الوارد/1/وارد 1.eml', $files);
+        $this->assertSame([], array_values(array_filter($files, fn (string $file): bool => ! str_starts_with($file, $claim.'/'))));
+
+        // My answer to its email: under الصادر, not beside what it answers; its next email: the next under الوارد.
+        $mine = $sent(['claims@mashreq.ae'], 'رد', $answer->id);
+        $this->assertSame($claim.'/الصادر', $archive->keep($this->matter, '%PDF', 'بنك المشرق', 'رد', null, false, ['claims@mashreq.ae'], record: $mine)['folder']);
+        $this->assertSame($claim.'/الوارد/2', MatterOneDriveFolders::receivedEmailsFolderFor($this->matter, now(), ReceivedEmailFiling::CREDITOR, 'claims@mashreq.ae'));
+
+        // A first mail to one on the list already: straight under its الصادر, named as first mails are.
+        $again = $sent(['claims@mashreq.ae'], 'تذكير', first: true);
+        $this->assertSame($claim.'/الصادر', $archive->keep($this->matter, '%PDF', 'بنك المشرق', 'تذكير', null, false, ['claims@mashreq.ae'], firstMail: true, record: $again)['folder']);
+    }
+
+    public function test_a_sent_email_to_a_creditor_marked_as_a_first_mail_goes_under_its_outgoing_folder_and_stays_there_unmarked(): void
+    {
+        Storage::fake('public');
+        Setting::set(MatterOneDriveFolders::SENT_EMAILS, '03 الإجراءات/صادر', 'onedrive');
+        Setting::set(MatterOneDriveFolders::FIRST_TO_CREDITORS, '04 مطالبات الدائنين/الرسالة الأولى', 'onedrive');
+        Setting::set(MatterOneDriveFolders::SENT_TO_CREDITORS, '04 مطالبات الدائنين/{{creditor}}/الصادر', 'onedrive');
+        Setting::set(CreditorFirstMails::NAME_SETTING, 'الرسالة الأولى — {{name}}', 'onedrive');
+        Setting::clearCache();
+        MatterCreditor::assign($this->matter, null, 'بنك دبي', 'claims@dib.ae');
+        $this->oneDrive->put('03 الإجراءات/صادر/طلب.pdf');
+        $email = MatterEmail::create([
+            'matter_id' => $this->matter->id, 'direction' => MatterEmail::SENT, 'sender_key' => 'iflas', 'subject' => 'طلب مطالبة', 'to' => ['claims@dib.ae'], 'at' => now(),
+            'files' => [['name' => 'طلب.pdf', 'path' => null]], 'onedrive' => ['pdf' => true, 'folder' => '03 الإجراءات/صادر'],
+        ]);
+
+        app(CreditorFirstMails::class)->mark($email);
+        $this->assertSame(['04 مطالبات الدائنين/بنك دبي/الصادر/الرسالة الأولى — بنك دبي.pdf'], $this->oneDrive->files());
+
+        // Not one after all: it is a letter to the creditor all the same — it stays under its الصادر, named as sent ones are.
+        app(CreditorFirstMails::class)->unmark($email->fresh());
+        $this->assertFalse($email->fresh()->first_mail);
+        $this->assertStringStartsWith('04 مطالبات الدائنين/بنك دبي/الصادر/', $this->oneDrive->files()[0]);
+        $this->assertStringNotContainsString('الرسالة الأولى', $this->oneDrive->files()[0]);
     }
 
     public function test_a_sent_email_is_marked_as_a_first_mail_on_the_emails_tab_and_back(): void

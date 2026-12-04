@@ -14,7 +14,8 @@ use Throwable;
  * (Matter types → Edit → "Apply to existing matters", RefileTypeEmails): each worked out as a new one would be —
  * a received email by its sender's side (general, plaintiff, defendant, creditor) into that side's received-emails
  * folder, under that side's name, the files it came with into that side's attachments folder; a sent one into the
- * sent-emails folder; a first mail to a creditor into the first mails folder, under the first mails' name — its
+ * sent-emails folder (a creditor's own when it went to one); a first mail to a creditor into that creditor's sent
+ * folder when it is on the list, else into the first mails folder, under the first mails' name — its
  * PDF, original and the folder of its files moved and renamed together, and its record with them
  * (MatterOneDriveFolders::moveEmailWithin()). One where it should be already, named as it should be, is left
  * alone — so it can be run again. An answer in a numbered folder ({{serial}}) goes beside the email it answers.
@@ -86,8 +87,9 @@ class ExistingEmailsRefiling
         $apartWanted = null;
 
         if ($email->first_mail) {
-            $under = MatterOneDriveFolders::firstToCreditorsFolderFor($matter, $at);
-            $next = fn (): string => $under;
+            // With the creditor's sent emails when it is on the list, else in the first mails folder.
+            $under = MatterOneDriveFolders::firstMailFolderFor($matter, $at, CreditorFirstMails::recipients($email), nextSerial: false);
+            $next = fn (): string => MatterOneDriveFolders::firstMailFolderFor($matter, $at, CreditorFirstMails::recipients($email));
             $name = CreditorFirstMails::name($matter, CreditorFirstMails::whom($email), (string) $email->subject, $at, (string) (((array) $email->to)[0] ?? ''));
         } elseif ($email->direction === MatterEmail::RECEIVED) {
             $from = MatterEmail::addressOf((string) $email->from);

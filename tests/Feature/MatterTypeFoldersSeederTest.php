@@ -36,7 +36,8 @@ class MatterTypeFoldersSeederTest extends TestCase
 
         foreach ([$bankruptcy, $insolvency] as $type) {
             $this->assertSame(MatterTypeFoldersSeeder::bankruptcy()['onedrive_subfolders'], $type->fresh()->onedrive_subfolders);
-            $this->assertSame('{{matter.phase}}/05 مطالبات الدائنين/{{creditor.number}} {{creditor}}/صادر', $type->fresh()->onedrive_sent_creditors);
+            $this->assertSame('{{matter.phase}}/05 مطالبات الدائنين/{{creditor.number}} {{creditor}}/الصادر', $type->fresh()->onedrive_sent_creditors);
+            $this->assertSame('{{matter.phase}}/05 مطالبات الدائنين/{{creditor.number}} {{creditor}}/الوارد/{{serial}}', $type->fresh()->onedrive_received_creditors);
         }
         $this->assertSame(MatterTypeFoldersSeeder::standard()['onedrive_subfolders'], $expertise->fresh()->onedrive_subfolders);
         $this->assertNull($expertise->fresh()->onedrive_received_creditors);
@@ -57,11 +58,14 @@ class MatterTypeFoldersSeederTest extends TestCase
         $at = Carbon::parse('2026-10-16 10:00', config('app.timezone'));
 
         // The claim's folder: number and name, the name no longer than 25 characters; the email and its files in its
-        // numbered folder; what we send it anew under صادر.
+        // numbered folder under الوارد; what we send it under الصادر.
         $claim = 'المرحلة الأولى/05 مطالبات الدائنين/001 بنك المشرق للتمويل الإسلا…';
-        $this->assertSame($claim.'/1', MatterOneDriveFolders::receivedEmailsFolderFor($matter, $at, ReceivedEmailFiling::CREDITOR, 'claims@mashreq.ae'));
-        $this->assertSame($claim.'/1', MatterOneDriveFolders::attachmentsFolderFor($matter, $at, ReceivedEmailFiling::CREDITOR, 'claims@mashreq.ae', 'بنك المشرق'));
-        $this->assertSame($claim.'/صادر', MatterOneDriveFolders::sentEmailsFolderFor($matter, $at, ['claims@mashreq.ae']));
+        $this->assertSame($claim.'/الوارد/1', MatterOneDriveFolders::receivedEmailsFolderFor($matter, $at, ReceivedEmailFiling::CREDITOR, 'claims@mashreq.ae'));
+        $this->assertSame($claim.'/الوارد/1', MatterOneDriveFolders::attachmentsFolderFor($matter, $at, ReceivedEmailFiling::CREDITOR, 'claims@mashreq.ae', 'بنك المشرق'));
+        $this->assertSame($claim.'/الصادر', MatterOneDriveFolders::sentEmailsFolderFor($matter, $at, ['claims@mashreq.ae']));
+        // A first mail: to it, under الصادر; to someone not on the list yet, in the first mails folder.
+        $this->assertSame($claim.'/الصادر', MatterOneDriveFolders::firstMailFolderFor($matter, $at, ['claims@mashreq.ae']));
+        $this->assertSame('المرحلة الأولى/05 مطالبات الدائنين/الرسالة الأولى', MatterOneDriveFolders::firstMailFolderFor($matter, $at, ['new@bank.ae']));
 
         // A party's: in the proceedings by day and number, its files with the party; sent under صادر.
         $this->assertSame('المرحلة الأولى/04 الإجراءات/بريد وارد/2026-10-16/1', MatterOneDriveFolders::receivedEmailsFolderFor($matter, $at, ReceivedEmailFiling::PLAINTIFF, 'debtor@x.ae'));

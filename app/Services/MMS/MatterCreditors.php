@@ -44,8 +44,9 @@ final class MatterCreditors
      * where those from them go now: their creditor's (a creditor, or one's agent), their side's (a party, or one's
      * representative), else the general one — the sent ones only when they are a creditor's (with the claim). In the
      * order they came, each with the email it answers when that is where its kind go: an email and its answers in one
-     * numbered folder ({{serial.2}}: 01, 02 …). Not one in a periodic report, one put in OneDrive by hand, nor a
-     * first mail to creditors (kept with the others). How many moved.
+     * numbered folder ({{serial.2}}: 01, 02 …). A first mail to a creditor goes with what else is sent to it, when
+     * its sent folder is set (else it stays with the first mails). Not one in a periodic report, nor one put in
+     * OneDrive by hand. How many moved.
      *
      * @param  list<string>  $addresses
      */
@@ -59,7 +60,6 @@ final class MatterCreditors
 
         $emails = $matter->emails()->orderBy('at')->orderBy('id')->get()
             ->filter(fn (MatterEmail $email): bool => $ours($email)
-                && ! $email->first_mail
                 && $email->matched_by !== MatterEmail::BY_ONEDRIVE
                 && (((array) $email->onedrive)['report'] ?? null) === null);
 
@@ -79,7 +79,10 @@ final class MatterCreditors
                 if (! in_array(ReceivedEmailFiling::CREDITOR, $sides['sent:'.$address] ??= ReceivedEmailFiling::sidesOf($matter, $address), true)) {
                     continue;
                 }
-                $folderFor = fn (bool $next): string => MatterOneDriveFolders::sentEmailsFolderFor($matter, $email->at, $to, nextSerial: $next);
+                // A first mail to it: with what else goes to it, named as first mails are (firstMailFolderFor()).
+                $folderFor = $email->first_mail
+                    ? fn (bool $next): string => MatterOneDriveFolders::firstMailFolderFor($matter, $email->at, $to, nextSerial: $next)
+                    : fn (bool $next): string => MatterOneDriveFolders::sentEmailsFolderFor($matter, $email->at, $to, nextSerial: $next);
             }
 
             // Where theirs go — without the number ({{serial}}): one already under it stays where it is.

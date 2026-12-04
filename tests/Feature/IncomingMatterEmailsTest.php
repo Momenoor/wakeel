@@ -30,6 +30,7 @@ use App\Services\MMS\IncomingEmailMatcher;
 use App\Services\MMS\MatterOneDriveFolders;
 use App\Services\MMS\MatterReplyCollector;
 use App\Services\MMS\ReceivedEmailFiling;
+use App\Services\MMS\SenderMailer;
 use App\Services\MMS\SentFolder;
 use App\Services\Notifications\NotificationPreferences as Prefs;
 use App\Support\Tolerant;
@@ -1297,7 +1298,7 @@ class IncomingMatterEmailsTest extends TestCase
         $momen->update(['mailbox_reads' => false]);
         $this->assertTrue(MatterReplyCollector::keepsAll('momen-shared'));
         MailSender::query()->where('key', 'momen-shared')->update(['keep_all_inbox' => false]);
-        \App\Services\MMS\SenderMailer::forget();
+        SenderMailer::forget();
         $this->assertFalse(MatterReplyCollector::keepsAll('momen-shared'));
     }
 
@@ -1474,6 +1475,26 @@ class IncomingMatterEmailsTest extends TestCase
         // Not a reply: where the sent emails go.
         $this->assertSame(1, $this->collect($this->email(['message_id' => '<new-1@jpa.ae>', 'from' => 'amr@jpa.ae', 'subject' => 'طلب — القضية 987/2026', 'to' => ['office@albanna.ae'], 'cc' => ['iflas@jpa.ae'], 'attachments' => []])));
         $this->assertSame('صادرة', MatterEmail::where('message_id', 'new-1@jpa.ae')->sole()->onedrive['folder']);
+    }
+
+    public function test_a_reply_written_from_outlook_to_a_creditors_email_goes_under_its_outgoing_folder_not_beside_it(): void
+    {
+        MatterCreditor::assign($this->second, null, 'مكتب البنا', 'office@albanna.ae');
+        Setting::set(MatterOneDriveFolders::SENT_EMAILS, '03 الإجراءات/صادر', 'onedrive');
+        Setting::set(ReceivedEmailFiling::FOLDER_SETTINGS[ReceivedEmailFiling::CREDITOR], '04 مطالبات الدائنين/{{creditor}}/الوارد/{{serial}}', 'onedrive');
+        Setting::set(MatterOneDriveFolders::SENT_TO_CREDITORS, '04 مطالبات الدائنين/{{creditor}}/الصادر', 'onedrive');
+        Setting::clearCache();
+        User::factory()->create(['email' => 'amr@jpa.ae']);
+
+        $this->collect($this->email(['message_id' => '<claim-1@albanna.ae>', 'subject' => 'مطالبة في القضية 987/2026', 'at' => '2026-10-16 09:00:00']));
+        $received = MatterEmail::where('direction', MatterEmail::RECEIVED)->sole();
+        $this->assertSame('04 مطالبات الدائنين/مكتب البنا/الوارد/1', $received->onedrive['folder']);
+
+        $this->collect($this->email([
+            'message_id' => '<reply-1@jpa.ae>', 'references' => ['<claim-1@albanna.ae>'], 'from' => 'amr@jpa.ae', 'from_name' => 'عمرو',
+            'subject' => 'RE: مطالبة', 'to' => ['office@albanna.ae'], 'cc' => ['iflas@jpa.ae'], 'at' => '2026-10-18 11:00:00', 'attachments' => [],
+        ]));
+        $this->assertSame('04 مطالبات الدائنين/مكتب البنا/الصادر', MatterEmail::where('direction', MatterEmail::SENT)->sole()->onedrive['folder']);
     }
 
     public function test_an_email_from_someone_with_two_capacities_is_saved_in_each_capacitys_folders(): void

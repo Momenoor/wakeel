@@ -1308,13 +1308,40 @@ class MatterOneDriveFolders
     }
 
     /**
+     * Where a first mail to a creditor goes: to one on the matter's list already (its own address or its agent's),
+     * its own sent folder — with all else that goes to it (الصادر) — when one is set; else the first mails folder.
+     * Empty: neither is set.
+     *
+     * @param  list<string>  $to  whom it went to
+     */
+    public static function firstMailFolderFor(Matter $matter, ?CarbonInterface $at = null, array $to = [], bool $nextSerial = true): string
+    {
+        if (self::toCreditor($matter, $to) && self::sentToCreditorsTemplate($matter) !== '') {
+            return self::sentEmailsFolderFor($matter, $at, $to, $nextSerial);
+        }
+
+        return self::firstToCreditorsFolderFor($matter, $at);
+    }
+
+    /**
+     * Whether an email to these went to one of the matter's creditors (its own address or its agent's).
+     *
+     * @param  list<string>  $to
+     */
+    public static function toCreditor(Matter $matter, array $to): bool
+    {
+        return self::sentCreditorValues($matter, $to) !== [];
+    }
+
+    /**
      * Where an email answering $parent goes when it is to go where its own kind go ($folder: its sender's side's, a
      * creditor's): beside $parent — in the same numbered folder ({{serial}}) — when $parent is under the same folder
-     * ($base, the structure without the number); else null. A first mail's answer is never kept beside it.
+     * ($base, the structure without the number); else null. A first mail in the first mails folder is under no
+     * such folder: its answer is kept with the others.
      */
     public static function threadFolder(?MatterEmail $parent, Matter $matter, string $base): ?string
     {
-        if (! $parent || $parent->first_mail || $parent->matter_id !== $matter->getKey() || $base === '') {
+        if (! $parent || $parent->matter_id !== $matter->getKey() || $base === '') {
             return null;
         }
 

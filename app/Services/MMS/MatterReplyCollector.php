@@ -1028,8 +1028,14 @@ class MatterReplyCollector
         $name = SentEmailArchive::emailName(true, self::partyName($outside[0]) ?? $outside[0], (string) ($message['subject'] ?? ''), $at, false);
 
         // A reply: beside the email it answers, in its folder — not beside a first mail to creditors, kept with the
-        // others; else where the sent emails go (a creditor's, the sent folder).
-        $folder = $answered !== null && $answered->matter_id === $matter->getKey() && ! $answered->first_mail ? MatterOneDriveFolders::emailFolder($answered, $matter) : '';
+        // others; else where the sent emails go (a creditor's, the sent folder). To a creditor: beside it only when
+        // that is where what is sent to it goes (a numbered folder of both), else in its sent folder (الصادر).
+        $folder = '';
+        if ($answered !== null && $answered->matter_id === $matter->getKey()) {
+            $folder = MatterOneDriveFolders::toCreditor($matter, $outside)
+                ? (MatterOneDriveFolders::threadFolder($answered, $matter, MatterOneDriveFolders::sentEmailsFolderFor($matter, $at, $outside, nextSerial: false)) ?? '')
+                : (! $answered->first_mail ? MatterOneDriveFolders::emailFolder($answered, $matter) : '');
+        }
         $kept = $this->keepIn($matter, $folder !== '' ? $folder : MatterOneDriveFolders::sentEmailsFolderFor($matter, $at, $outside), $pdf, $files, $name, $userId, $source, $oneDrive);
         $email->update(['files' => $kept, 'links' => $links, 'onedrive' => $oneDrive]);
 

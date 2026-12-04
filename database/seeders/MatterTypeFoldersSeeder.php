@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Type;
+use App\Services\MMS\CreditorFolderLayout;
 use App\Services\MMS\MatterOneDriveFolders;
 use Illuminate\Database\Seeder;
 
@@ -12,8 +13,8 @@ use Illuminate\Database\Seeder;
  *
  *  - a bankruptcy or insolvency type (إفلاس, إعسار in its name): a phase's folder with the system's, each side's by its
  *    capacity, the proceedings (correspondence there, the files with the party), the creditors' claims (a folder a
- *    creditor, numbered and named, each email with its files in a numbered folder inside, replies beside what they
- *    answer and new letters under صادر), the signed minutes and the periodic reports;
+ *    creditor, numbered and named, what comes from it under الوارد — each email with its files in a numbered folder —
+ *    and what is sent to it under الصادر), the signed minutes and the periodic reports;
  *  - a liquidation or consultancy type (تصفية, استشار): left as it is;
  *  - any other: the system's, each side's by its capacity, the correspondence (sent under صادر, received under بريد
  *    وارد by day and number, the files with the party), the report to file and the signed minutes.
@@ -66,7 +67,7 @@ class MatterTypeFoldersSeeder extends Seeder
     public static function bankruptcy(): array
     {
         $phase = MatterOneDriveFolders::PHASE;
-        $claim = $phase.'/05 مطالبات الدائنين/{{creditor.number}} {{creditor}}';
+        $claim = $phase.'/05 '.CreditorFolderLayout::CLAIMS.'/'.CreditorFolderLayout::CREDITOR;
 
         return [
             'onedrive_subfolders' => implode("\n", [
@@ -83,11 +84,13 @@ class MatterTypeFoldersSeeder extends Seeder
             'onedrive_attachments_plaintiff' => $phase.'/02 {{matter.plaintiff_capacity}}',
             'onedrive_attachments_defendant' => $phase.'/03 {{matter.defendant_capacity}}',
             'onedrive_sent_emails' => $phase.'/04 الإجراءات/صادر',
-            // A creditor's: its own folder, numbered and named; each email with its files in a numbered folder of its
-            // own; what we send it anew under صادر (a reply goes beside the email it answers by itself).
-            'onedrive_received_creditors' => $claim.'/{{serial}}',
-            'onedrive_attachments_creditors' => $claim.'/{{serial}}',
-            'onedrive_sent_creditors' => $claim.'/صادر',
+            // A creditor's: its own folder, numbered and named; what comes from it under الوارد, each email with its
+            // files in a numbered folder of its own; what we send it under الصادر, the first mail too once it is on the list.
+            'onedrive_received_creditors' => $claim.'/'.CreditorFolderLayout::INCOMING.'/{{serial}}',
+            'onedrive_attachments_creditors' => $claim.'/'.CreditorFolderLayout::INCOMING.'/{{serial}}',
+            'onedrive_sent_creditors' => $claim.'/'.CreditorFolderLayout::OUTGOING,
+            // The first mails to those not on the list yet.
+            'onedrive_first_to_creditors' => $phase.'/05 '.CreditorFolderLayout::CLAIMS.'/الرسالة الأولى',
             'onedrive_signed_minutes' => $phase.'/06 محاضر موقعة',
             'onedrive_periodic_reports' => $phase.'/07 تقارير دورية/تقرير دوري رقم {{number}}',
         ];

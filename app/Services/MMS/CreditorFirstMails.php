@@ -85,30 +85,68 @@ final class CreditorFirstMails
     }
 
     /**
-     * A sent email marked as the first mail to a creditor: its files moved to the first mails folder, named as set.
-     * Marked even when it has no files in OneDrive, or no folder is set — its day counts all the same.
+     * A sent email marked as the first mail to a creditor: its files moved, named as set, to the creditor's sent
+     * folder when it is on the matter's list already, else to the first mails folder (MatterOneDriveFolders::
+     * firstMailFolderFor()). Marked even when it has no files in OneDrive, or no folder is set — its day counts all
+     * the same.
      */
     public function mark(MatterEmail $email): void
     {
         $matter = $email->matter;
         $email->update(['first_mail' => true]);
-        $folder = $matter ? MatterOneDriveFolders::firstToCreditorsFolderFor($matter, $email->at) : '';
+        $where = (string) (((array) $email->onedrive)['folder'] ?? '');
+        // In its creditor's sent folder already: it stays where it is, named anew.
+        $folder = $matter ? (self::under($where, self::folderFor($email, $matter, false)) ? $where : self::folderFor($email, $matter)) : '';
 
         if ($folder !== '') {
             $this->folders->moveEmailWithin($email, $matter, $folder, name: self::name($matter, self::whom($email), (string) $email->subject, $email->at, (string) (((array) $email->to)[0] ?? '')));
         }
     }
 
-    /** No first mail after all: back with the other sent emails, named as they are. */
+    /**
+     * No first mail after all: named as the other sent emails are — moved back with them from the first mails
+     * folder; in a creditor's sent folder, where they go too, left there.
+     */
     public function unmark(MatterEmail $email): void
     {
         $matter = $email->matter;
         $email->update(['first_mail' => false]);
+        $where = (string) (((array) $email->onedrive)['folder'] ?? '');
 
-        if ($matter && (((array) $email->onedrive)['folder'] ?? '') === MatterOneDriveFolders::firstToCreditorsFolderFor($matter, $email->at)) {
-            $to = Addresses::emails((array) $email->to);
-            $this->folders->moveEmailWithin($email, $matter, MatterOneDriveFolders::sentEmailsFolderFor($matter, $email->at, $to), name: SentEmailArchive::emailName(true, self::whom($email), (string) $email->subject, $email->at));
+        if (! $matter || $where === '') {
+            return;
         }
+
+        $to = self::recipients($email);
+        $name = SentEmailArchive::emailName(true, self::whom($email), (string) $email->subject, $email->at);
+
+        if ($where === MatterOneDriveFolders::firstToCreditorsFolderFor($matter, $email->at)) {
+            $this->folders->moveEmailWithin($email, $matter, MatterOneDriveFolders::sentEmailsFolderFor($matter, $email->at, $to), name: $name);
+        } elseif (MatterOneDriveFolders::toCreditor($matter, $to) && self::under($where, MatterOneDriveFolders::sentEmailsFolderFor($matter, $email->at, $to, nextSerial: false))) {
+            $this->folders->moveEmailWithin($email, $matter, $where, name: $name);
+        }
+    }
+
+    /** Where a first mail goes on its matter now: its creditor's sent folder, else the first mails folder (firstMailFolderFor()). */
+    public static function folderFor(MatterEmail $email, Matter $matter, bool $nextSerial = true): string
+    {
+        return MatterOneDriveFolders::firstMailFolderFor($matter, $email->at, self::recipients($email), $nextSerial);
+    }
+
+    /**
+     * Whom a sent email went to, copied in too.
+     *
+     * @return list<string>
+     */
+    public static function recipients(MatterEmail $email): array
+    {
+        return Addresses::emails([...(array) $email->to, ...(array) $email->cc]);
+    }
+
+    /** Whether a folder is $base or inside it. */
+    private static function under(string $folder, string $base): bool
+    {
+        return $base !== '' && str_starts_with(mb_strtolower($folder).'/', mb_strtolower(rtrim($base, '/')).'/');
     }
 
     /**
