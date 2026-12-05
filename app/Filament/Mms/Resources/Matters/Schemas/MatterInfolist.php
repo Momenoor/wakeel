@@ -763,6 +763,10 @@ class MatterInfolist
                             ->label(__('Name'))
                             ->icon('heroicon-o-user-circle')
                             ->weight(FontWeight::SemiBold)
+                            // An external assistant with the external expert they assist.
+                            ->formatStateUsing(fn ($state, $record) => $record?->type === 'external-assistant' && filled($record->assists_party_id) && ($expert = Party::rememberedName($record->assists_party_id))
+                                ? $state.' ('.__('Assisting :name', ['name' => $expert]).')'
+                                : $state)
                             ->columnSpan(['default' => 2, 'md' => 5]),
                     ]),
             ]);

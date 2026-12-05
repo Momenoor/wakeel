@@ -6,6 +6,7 @@ use App\Events\MinutesLiveUpdated;
 use App\Filament\Mms\Resources\Matters\Schemas\MinutesRecordForm;
 use App\Models\Letterhead;
 use App\Models\LetterTemplate;
+use App\Models\Matter;
 use App\Models\MatterMinutes;
 use App\Models\MatterParty;
 use App\Models\Party;
@@ -16,6 +17,7 @@ use App\Support\FileName;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -29,6 +31,9 @@ use Illuminate\Support\Str;
  */
 class MinutesService
 {
+    /** How an external expert's assistant attends: with the external expert ("represents" their party). */
+    public const EXTERNAL_ASSISTANT = 'external_assistant';
+
     /**
      * @param  bool  $live  for the live view: the questions and comments switched off there left out
      */
@@ -227,24 +232,131 @@ class MinutesService
     {
         $arabic = self::arabic($minutes);
         $candidates = LetterComposer::candidates($minutes->matter, $arabic);
-        $parties = Party::query()->whereIn('id', collect($candidates)->pluck('party_id')->filter())->get()->keyBy('id');
-
-        return collect($candidates)
+        $lines = collect($candidates)
             ->map(fn (array $c): array => [
-                'present' => false,
-                'title' => self::isCompany($c['name']) ? ($arabic ? 'السادة/' : 'Messrs.') : ($arabic ? 'الأستاذ/' : 'Mr.'),
                 'name' => $c['name'],
                 'capacity' => $c['role'],
-                'id_number' => $parties->get($c['party_id'])?->extra['id_number'] ?? null,
-                'phone' => $parties->get($c['party_id'])?->latestPhone(),
-                'email' => $parties->get($c['party_id'])?->latestEmail(),
                 'party_id' => $c['party_id'],
                 // A representative stands for their party; a party for itself.
                 'represents' => filled($c['of'] ?? null) && filled($candidates[$c['of']]['party_id'] ?? null) ? (int) $candidates[$c['of']]['party_id'] : null,
                 'as' => filled($c['of'] ?? null) ? 'agent' : null,
             ])
             ->values()
+            ->concat(self::expertLines($minutes));
+        $parties = Party::query()->whereIn('id', $lines->pluck('party_id')->filter())->get()->keyBy('id');
+
+        return $lines
+            ->map(fn (array $c): array => [
+                'present' => false,
+                'title' => self::isCompany((string) $c['name']) ? ($arabic ? 'السادة/' : 'Messrs.') : ($arabic ? 'الأستاذ/' : 'Mr.'),
+                'name' => $c['name'],
+                'capacity' => $c['capacity'],
+                'id_number' => $parties->get($c['party_id'])?->extra['id_number'] ?? null,
+                'phone' => $parties->get($c['party_id'])?->latestPhone(),
+                'email' => $parties->get($c['party_id'])?->latestEmail(),
+                'party_id' => $c['party_id'],
+                'represents' => $c['represents'],
+                'as' => $c['as'],
+            ])
+            ->values()
             ->all();
+    }
+
+    /**
+     * The matter's external experts, each followed by the external assistants assisting them (linked on the
+     * matter's experts), then any assistant of none: attendee lines, the assistant with their expert.
+     *
+     * @return Collection<int, array{name: string, capacity: string, party_id: int, represents: ?int, as: ?string}>
+     */
+    private static function expertLines(MatterMinutes $minutes): Collection
+    {
+        $arabic = self::arabic($minutes);
+        $experts = self::expertRows($minutes->matter, 'external');
+        $assistants = self::expertRows($minutes->matter, 'external-assistant');
+        $expertIds = $experts->pluck('party_id')->map(fn ($id): int => (int) $id)->all();
+        $assistantLine = fn (MatterParty $mp): array => [
+            'name' => (string) $mp->party->nameIn($arabic),
+            'capacity' => (string) (self::capacityFor($minutes, $mp->assists_party_id, self::EXTERNAL_ASSISTANT) ?? self::expertCapacity('external-assistant', $arabic)),
+            'party_id' => (int) $mp->party_id,
+            'represents' => in_array((int) $mp->assists_party_id, $expertIds, true) ? (int) $mp->assists_party_id : null,
+            'as' => self::EXTERNAL_ASSISTANT,
+        ];
+
+        return $experts
+            ->flatMap(fn (MatterParty $expert): array => [
+                [
+                    'name' => (string) $expert->party->nameIn($arabic),
+                    'capacity' => self::expertCapacity('external', $arabic),
+                    'party_id' => (int) $expert->party_id,
+                    'represents' => null,
+                    'as' => null,
+                ],
+                ...$assistants->filter(fn (MatterParty $mp): bool => (int) $mp->assists_party_id === (int) $expert->party_id)->map($assistantLine)->values()->all(),
+            ])
+            ->concat($assistants->reject(fn (MatterParty $mp): bool => in_array((int) $mp->assists_party_id, $expertIds, true))->map($assistantLine))
+            ->values();
+    }
+
+    /**
+     * The matter's experts of one type (external, external-assistant), each party once.
+     *
+     * @return Collection<int, MatterParty>
+     */
+    private static function expertRows(?Matter $matter, string $type): Collection
+    {
+        if (! $matter) {
+            return collect();
+        }
+
+        $matter->loadMissing('matterParties.party');
+
+        return $matter->matterParties
+            ->filter(fn (MatterParty $mp): bool => empty($mp->parent_id) && $mp->role === 'expert' && $mp->type === $type && $mp->party !== null)
+            ->unique('party_id')
+            ->values()
+            ->toBase();
+    }
+
+    /** "الخبير الخارجي", "مساعد الخبير الخارجي" — an external expert's, or their assistant's, capacity. */
+    public static function expertCapacity(string $type, bool $arabic): string
+    {
+        return $type === 'external'
+            ? ($arabic ? 'الخبير الخارجي' : 'External expert')
+            : ($arabic ? 'مساعد الخبير الخارجي' : "External expert's assistant");
+    }
+
+    /**
+     * Whom an external assistant can attend with: the matter's external experts — party id =>
+     * "الأستاذ/ name - الخبير الخارجي".
+     *
+     * @return array<int, string>
+     */
+    public static function externalExperts(MatterMinutes $minutes): array
+    {
+        $arabic = self::arabic($minutes);
+
+        return self::expertRows($minutes->matter, 'external')
+            ->mapWithKeys(fn (MatterParty $mp): array => [(int) $mp->party_id => self::standsForLabel($minutes, [
+                'name' => (string) $mp->party->nameIn($arabic),
+                'role' => self::expertCapacity('external', $arabic),
+            ])])
+            ->all();
+    }
+
+    /** Whether this party is one of the matter's external experts. */
+    public static function isExternalExpert(MatterMinutes $minutes, mixed $partyId): bool
+    {
+        return filled($partyId) && array_key_exists((int) $partyId, self::externalExperts($minutes));
+    }
+
+    /** How one who stands for this party attends unless said otherwise: with an external expert, their assistant; else their agent. */
+    public static function defaultAs(MatterMinutes $minutes, mixed $represents): ?string
+    {
+        if (blank($represents)) {
+            return null;
+        }
+
+        return self::isExternalExpert($minutes, $represents) ? self::EXTERNAL_ASSISTANT : 'agent';
     }
 
     /**
@@ -325,19 +437,31 @@ class MinutesService
             }
 
             $party = filled($attendee['party_id'] ?? null) ? $known->get((int) $attendee['party_id']) : null;
+            // With one of the matter's external experts, as their assistant: an expert of the matter, of that type.
+            $assists = ($attendee['as'] ?? null) === self::EXTERNAL_ASSISTANT && $rows->contains(fn (MatterParty $mp): bool => empty($mp->parent_id)
+                && $mp->role === 'expert' && $mp->type === 'external' && (int) $mp->party_id === (int) ($attendee['represents'] ?? 0))
+                ? (int) $attendee['represents'] : null;
 
             if (! $party) {
                 $party = $byName->get(self::nameKey($name))
                     ?? Party::query()->where('name', $name)->oldest('id')->first()
                     ?? Party::create([
                         'name' => $name,
-                        'role' => ['role' => ['attendee']],
+                        'role' => $assists ? ['role' => ['expert'], 'type' => ['external-assistant']] : ['role' => ['attendee']],
                         'extra' => filled($attendee['id_number'] ?? null) ? ['id_number' => trim((string) $attendee['id_number'])] : null,
                     ]);
 
                 $attendee['party_id'] = $party->getKey();
                 $byName->put(self::nameKey($name), $party);
                 $changed = true;
+            }
+
+            if ($assists) {
+                if ((int) $party->getKey() !== $assists) {
+                    self::keepAsExternalAssistant($matter, $party, $assists, $rows);
+                }
+
+                return $attendee;
             }
 
             $represents = filled($attendee['represents'] ?? null) && (int) $attendee['represents'] !== (int) $party->getKey()
@@ -372,6 +496,48 @@ class MinutesService
 
         if ($changed) {
             $minutes->update(['attendees' => $attendees->values()->all()]);
+        }
+    }
+
+    /**
+     * An external expert's assistant who attended, kept on the matter as an expert of type external assistant
+     * assisting them: their party an expert of that type too; their line as an attendee, if they had one,
+     * becomes it. One assisting no one yet now assists this expert.
+     *
+     * @param  Collection<int, MatterParty>  $rows  the matter's rows, the one added pushed on
+     */
+    private static function keepAsExternalAssistant(Matter $matter, Party $party, int $expertId, Collection $rows): void
+    {
+        $role = (array) ($party->role ?? []);
+        $roles = (array) ($role['role'] ?? []);
+        $types = (array) ($role['type'] ?? []);
+        if (! in_array('expert', $roles, true) || ! in_array('external-assistant', $types, true)) {
+            $party->update(['role' => [
+                ...$role,
+                'role' => array_values(array_unique([...$roles, 'expert'])),
+                'type' => array_values(array_unique([...$types, 'external-assistant'])),
+            ]]);
+        }
+
+        $mine = $rows->filter(fn (MatterParty $mp): bool => (int) $mp->party_id === (int) $party->getKey());
+        $row = $mine->first(fn (MatterParty $mp): bool => $mp->role === 'expert' && $mp->type === 'external-assistant')
+            ?? $mine->first(fn (MatterParty $mp): bool => $mp->role === 'attendee');
+
+        if (! $row) {
+            $rows->push($matter->matterParties()->create([
+                'party_id' => $party->getKey(),
+                'role' => 'expert',
+                'type' => 'external-assistant',
+                'assists_party_id' => $expertId,
+            ])->setRelation('party', $party));
+
+            return;
+        }
+
+        if ($row->role === 'attendee') {
+            $row->update(['role' => 'expert', 'type' => 'external-assistant', 'parent_id' => null, 'assists_party_id' => $expertId]);
+        } elseif (blank($row->assists_party_id)) {
+            $row->update(['assists_party_id' => $expertId]);
         }
     }
 
@@ -421,6 +587,7 @@ class MinutesService
         $roles = [
             'agent' => __('Agent for'),
             'authorized' => __('Authorized for'),
+            self::EXTERNAL_ASSISTANT => __('External expert\'s assistant'),
         ];
 
         if (filled($current) && ! isset($roles[$current]) && isset(self::EARLIER_ROLES[$current])) {
@@ -451,6 +618,16 @@ class MinutesService
         }
 
         $arabic = self::arabic($minutes);
+
+        // With an external expert: their assistant — "مساعد الخبير الخارجي (الأستاذ/ …)".
+        if (self::isExternalExpert($minutes, $represents) || $as === self::EXTERNAL_ASSISTANT) {
+            $expert = self::expertRows($minutes->matter, 'external')->first(fn (MatterParty $mp): bool => (int) $mp->party_id === (int) $represents);
+            $name = (string) $expert?->party->nameIn($arabic);
+            $title = self::isCompany($name) ? ($arabic ? 'السادة/' : 'Messrs.') : ($arabic ? 'الأستاذ/' : 'Mr.');
+
+            return self::expertCapacity('external-assistant', $arabic).($expert ? ' ('.$title.' '.$name.')' : '');
+        }
+
         $candidate = collect(LetterComposer::candidates($minutes->matter, $arabic))
             ->first(fn (array $c): bool => (int) ($c['party_id'] ?? 0) === (int) $represents);
 

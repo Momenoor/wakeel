@@ -218,6 +218,7 @@ class MatterForm
                                                 Repeater\TableColumn::make(__('Type'))->width(250),
                                                 Repeater\TableColumn::make(__('Name')),
                                                 Repeater\TableColumn::make(__('Commission %')),
+                                                Repeater\TableColumn::make(__('Assists')),
                                             ])
                                             ->defaultItems(1)
                                             ->default([['type' => 'certified', 'party_id' => 7358]])
@@ -246,6 +247,7 @@ class MatterForm
                                                     ->afterStateUpdated(function (Set $set) {
                                                         $set('role', 'expert');
                                                         $set('party_id', null);
+                                                        $set('assists_party_id', null);
                                                     })
                                                     ->columnSpan(1),
 
@@ -273,6 +275,13 @@ class MatterForm
                                                     ->maxValue(100)
                                                     ->suffix('%')
                                                     ->visible(fn (Get $get) => in_array($get('type'), ['assistant', 'external-assistant'])),
+
+                                                // An external assistant assists one of the matter's external experts: shown with them in the minutes.
+                                                Select::make('assists_party_id')
+                                                    ->label(__('Assists'))
+                                                    ->placeholder('—')
+                                                    ->options(fn (Get $get): array => self::externalExpertOptions((array) ($get('../../expertsOnly') ?? [])))
+                                                    ->visible(fn (Get $get) => $get('type') === 'external-assistant'),
 
                                                 Hidden::make('matter_id'),
                                                 Hidden::make('role')->default('expert'),
@@ -572,6 +581,23 @@ class MatterForm
                 'role' => 'marketer',
             ]),
         ];
+    }
+
+    /**
+     * The external experts picked on the form, party id => name: whom an external assistant can assist.
+     *
+     * @param  array<array-key, mixed>  $experts  the experts' rows as on the form
+     * @return array<int, string>
+     */
+    public static function externalExpertOptions(array $experts): array
+    {
+        $ids = collect($experts)
+            ->filter(fn ($row): bool => is_array($row) && ($row['type'] ?? null) === 'external' && filled($row['party_id'] ?? null))
+            ->map(fn (array $row): int => (int) $row['party_id'])
+            ->unique()
+            ->values();
+
+        return $ids->mapWithKeys(fn (int $id): array => [$id => (string) Party::rememberedName($id)])->filter()->all();
     }
 
     /**

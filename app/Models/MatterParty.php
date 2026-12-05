@@ -29,6 +29,7 @@ class MatterParty extends Model
         'matter_id',
         'party_id',
         'parent_id',
+        'assists_party_id',
         'type',
         'role',
         'commission_percentage',
@@ -124,6 +125,16 @@ class MatterParty extends Model
     {
         return $this->hasMany(MatterParty::class, 'parent_id', 'id')
             ->where('role', 'representative');
+    }
+
+    /**
+     * The external expert (their party) an external assistant assists on this matter.
+     *
+     * @return BelongsTo<Party, $this>
+     */
+    public function assists(): BelongsTo
+    {
+        return $this->belongsTo(Party::class, 'assists_party_id');
     }
 
     public function matter_assistants(): HasMany

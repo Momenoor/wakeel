@@ -237,6 +237,15 @@ class MinutesRecordForm
                                     $set('as', $as ?: 'agent');
                                     self::followCapacity($minutes, $get, $set, null, $as);
                                 }
+
+                                // An external assistant of the matter attends with the external expert they assist.
+                                $expert = blank($get('represents')) ? self::assistedExpert($minutes, $party) : null;
+                                if ($expert !== null) {
+                                    $as = $get('as');
+                                    $set('represents', $expert);
+                                    $set('as', MinutesService::EXTERNAL_ASSISTANT);
+                                    self::followCapacity($minutes, $get, $set, null, $as);
+                                }
                             })
                             ->columnSpan(4),
                         TextInput::make('name')->label(__('Name'))->required()->columnSpan(5),
@@ -244,15 +253,17 @@ class MinutesRecordForm
                         // ("وكيلاً عن (السادة/ … - المدعي)"), still editable.
                         Select::make('represents')
                             ->label(__('Represents'))
-                            // Not themselves: one can't stand for oneself.
-                            ->options(fn (Get $get): array => array_diff_key(MinutesService::mainParties($minutes), filled($get('party_id')) ? [(int) $get('party_id') => true] : []))
+                            // Not themselves: one can't stand for oneself. An external expert's assistant attends with them.
+                            ->options(fn (Get $get): array => array_diff_key(MinutesService::mainParties($minutes) + MinutesService::externalExperts($minutes), filled($get('party_id')) ? [(int) $get('party_id') => true] : []))
                             ->placeholder(__('Themselves'))
                             ->live()
                             ->afterStateUpdated(function ($old, Get $get, Set $set) use ($minutes): void {
                                 $as = $get('as');
-                                // Standing for someone: their agent, unless said otherwise.
-                                if (filled($get('represents')) && blank($as)) {
-                                    $set('as', 'agent');
+                                // Standing for someone: their agent, unless said otherwise; with an external expert,
+                                // their assistant (and no longer their assistant with a party).
+                                $default = MinutesService::defaultAs($minutes, $get('represents'));
+                                if ($default !== null && (blank($as) || ($as === MinutesService::EXTERNAL_ASSISTANT) !== ($default === MinutesService::EXTERNAL_ASSISTANT))) {
+                                    $set('as', $default);
                                 }
 
                                 self::followCapacity($minutes, $get, $set, $old, $as);
@@ -424,6 +435,19 @@ class MinutesRecordForm
                             ->columnSpanFull(),
                     ]),
             ]);
+    }
+
+    /** The external expert (their party id) this party assists on the matter, as its experts say. */
+    private static function assistedExpert(MatterMinutes $minutes, Party $party): ?int
+    {
+        $expert = $minutes->matter?->matterParties()
+            ->where('party_id', $party->getKey())
+            ->where('role', 'expert')
+            ->where('type', 'external-assistant')
+            ->whereNotNull('assists_party_id')
+            ->value('assists_party_id');
+
+        return $expert !== null && MinutesService::isExternalExpert($minutes, $expert) ? (int) $expert : null;
     }
 
     /**

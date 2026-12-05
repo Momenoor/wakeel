@@ -784,9 +784,9 @@ class MinutesTest extends TestCase
 
         $this->assertSame('وكيلاً عن (السادة/ مكتب محمد البنا للمحاماة - وكيل المدعي)', MinutesService::capacityFor($minutes, $this->lawyer->id, 'agent'));
         $this->assertSame('مفوضاً عن (السادة/ مكتب محمد البنا للمحاماة - وكيل المدعي)', MinutesService::capacityFor($minutes, $this->lawyer->id, 'authorized'));
-        // Only these two — an earlier choice still read on its line.
-        $this->assertSame(['agent', 'authorized'], array_keys(MinutesService::attendeeRoles()));
-        $this->assertSame(['agent', 'authorized', 'employee'], array_keys(MinutesService::attendeeRoles('employee')));
+        // Only these (an external expert's assistant with the expert) — an earlier choice still read on its line.
+        $this->assertSame(['agent', 'authorized', MinutesService::EXTERNAL_ASSISTANT], array_keys(MinutesService::attendeeRoles()));
+        $this->assertSame(['agent', 'authorized', MinutesService::EXTERNAL_ASSISTANT, 'employee'], array_keys(MinutesService::attendeeRoles('employee')));
         $this->assertSame('موظف عن (السادة/ مكتب محمد البنا للمحاماة - وكيل المدعي)', MinutesService::capacityFor($minutes, $this->lawyer->id, 'employee'));
 
         // Only مؤمن attended, for the lawyer's office: the office and its party still get the minutes.
