@@ -7,6 +7,7 @@ use App\Filament\Mms\Resources\Types\Pages\EditType;
 use App\Filament\Mms\Resources\Types\Pages\ListTypes;
 use App\Filament\Mms\Resources\Types\Pages\ViewType;
 use App\Filament\Mms\Resources\Types\RelationManagers\FieldDefinitionsRelationManager;
+use App\Filament\Mms\Resources\Types\RelationManagers\ProceduresRelationManager;
 use App\Filament\Mms\Resources\Types\Schemas\TypeForm;
 use App\Filament\Mms\Resources\Types\Schemas\TypeInfolist;
 use App\Filament\Mms\Resources\Types\Tables\TypesTable;
@@ -63,6 +64,7 @@ class TypeResource extends Resource
     {
         return [
             FieldDefinitionsRelationManager::class,
+            ProceduresRelationManager::class,
         ];
     }
 

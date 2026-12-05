@@ -8,8 +8,10 @@ use App\Filament\Concerns\RefreshesMatterPage;
 use App\Filament\Mms\Exports\MatterProgressExporter;
 use App\Models\MatterPeriodicReport;
 use App\Models\MatterProgress;
+use App\Models\Procedure;
 use App\Services\MMS\PeriodicReports;
 use App\Support\ScreenPermissions;
+use Carbon\CarbonInterface;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -34,6 +36,8 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+use Throwable;
 
 /**
  * A matter's progress, newest first: what Wakeel recorded as it happened
@@ -76,6 +80,29 @@ class ProgressRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema->columns(2)->components([
+            // One of the matter type's procedures: the step's type, name and details (its wording, on the step's date) from it.
+            Select::make('procedure_id')
+                ->label(__('Procedure'))
+                ->options(fn (): array => Procedure::optionsFor($this->getOwnerRecord()->type))
+                ->searchable()
+                ->placeholder(__('None — a step of its own'))
+                ->helperText(fn (Get $get): ?string => ($procedure = $this->procedure($get('procedure_id')))
+                    ? trim(($procedure->direction?->getLabel() ? $procedure->direction->getLabel().': ' : '').$procedure->summary)
+                    : null)
+                ->visible(fn (): bool => $this->getOwnerRecord()->type?->procedures()->exists() ?? false)
+                ->live()
+                ->afterStateUpdated(function ($state, Get $get, Set $set): void {
+                    if (! $procedure = $this->procedure($state)) {
+                        return;
+                    }
+
+                    if ($procedure->progress_type) {
+                        $set('type', $procedure->progress_type->value);
+                    }
+                    $set('title', $procedure->name);
+                    $set('details', $procedure->wordingOn(self::date($get('happened_at'))));
+                })
+                ->columnSpanFull(),
             Select::make('type')
                 ->label(__('Type'))
                 ->options(ProgressType::class)
@@ -95,7 +122,16 @@ class ProgressRelationManager extends RelationManager
                 ->label(__('Date'))
                 ->seconds(false)
                 ->default(now())
-                ->required(),
+                ->required()
+                ->live(onBlur: true)
+                // A procedure's wording, as it was written: on the new date.
+                ->afterStateUpdated(function ($state, $old, Get $get, Set $set): void {
+                    $procedure = $this->procedure($get('procedure_id'));
+
+                    if ($procedure && trim((string) $get('details')) === $procedure->wordingOn(self::date($old))) {
+                        $set('details', $procedure->wordingOn(self::date($state)));
+                    }
+                }),
             TextInput::make('title')
                 ->label(__('Name'))
                 ->placeholder(__('e.g. Documents received from the plaintiff'))
@@ -107,6 +143,21 @@ class ProgressRelationManager extends RelationManager
                 ->rows(3)
                 ->columnSpanFull(),
         ]);
+    }
+
+    /** One of the matter type's procedures, by id. */
+    private function procedure(mixed $id): ?Procedure
+    {
+        return filled($id) ? $this->getOwnerRecord()->type?->procedures()->find($id) : null;
+    }
+
+    private static function date(mixed $value): ?CarbonInterface
+    {
+        try {
+            return filled($value) ? Carbon::parse($value) : null;
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     public function table(Table $table): Table
@@ -129,6 +180,10 @@ class ProgressRelationManager extends RelationManager
                     ->description(fn (MatterProgress $record): ?string => $record->details)
                     ->wrap()
                     ->searchable(['title', 'details']),
+                TextColumn::make('procedure.name')
+                    ->label(__('Procedure'))
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->placeholder('—'),
                 TextColumn::make('user.name')->toggledHiddenOnPhone()
                     ->label(__('By'))
                     ->placeholder('—'),
@@ -146,7 +201,7 @@ class ProgressRelationManager extends RelationManager
                     ->color('success')
                     ->placeholder('—'),
             ])
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('periodicReport:id,number'))
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['periodicReport:id,number', 'procedure:id,name']))
             ->filters([
                 SelectFilter::make('type')->label(__('Type'))->options(ProgressType::class)->multiple(),
                 // Those not in a report yet first: the next report's.

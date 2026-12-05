@@ -5750,5 +5750,21 @@
     "WhatsApp message": "رسالة واتساب",
     "No WhatsApp messages yet": "لا توجد رسائل واتساب بعد",
     "Sender": "المُرسِل",
-    "Why it failed": "سبب الفشل"
+    "Why it failed": "سبب الفشل",
+    "Procedure": "الإجراء",
+    "Procedures": "الإجراءات",
+    "Section": "القسم",
+    "Report clause": "بند التقرير",
+    "Incoming / outgoing": "وارد / صادر",
+    "Confirmation": "تأكيد",
+    "Progress step type": "نوع الخطوة",
+    "Suggested wording": "الصياغة المقترحة",
+    "No procedures": "لا توجد إجراءات",
+    "The clause of the report its wording goes in.": "بند التقرير الذي تُضاف إليه صياغته.",
+    "What to note of it.": "ما يُسجَّل عنه.",
+    "The type of the progress step added as this procedure.": "نوع الخطوة التي تُضاف إلى سير القضية بهذا الإجراء.",
+    "What goes in the report for it; what is to be filled in [in brackets]. The date it opens with — \"بتاريخ [التاريخ]\" — is written as the step's date.": "ما يُضاف إلى التقرير عنه؛ وما يُستكمل بين [قوسين]. التاريخ الذي يبدأ به — «بتاريخ [التاريخ]» — يُكتب بتاريخ الخطوة.",
+    "The procedure is shared: a change to it is a change on these types too.": "الإجراء مشترك: تعديله تعديل له في هذه الأنواع أيضًا.",
+    "Add the procedures of this type's work, or attach those another type has; they are offered when a step is added to a matter's progress.": "أضف إجراءات عمل هذا النوع، أو اربط إجراءات نوع آخر؛ تُعرض عند إضافة خطوة إلى سير القضية.",
+    "None — a step of its own": "بدون — خطوة مستقلة"
 }

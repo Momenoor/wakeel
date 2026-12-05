@@ -70,6 +70,7 @@ return [
         'view_party_matters_relation' => 'عرض قضايا الطرف',
         'view_payroll_run_payslips_relation' => 'عرض قسائم رواتب المسير',
         'view_type_field_definitions_relation' => 'عرض حقول نوع القضية',
+        'view_type_procedures_relation' => 'عرض إجراءات نوع القضية',
         'view_condition_template_items_relation' => 'عرض بنود قالب الشروط',
         'view_lease_print_template_pages_relation' => 'عرض صفحات قالب طباعة العقد',
         'view_lease_installments_relation' => 'عرض أقساط عقد الإيجار',

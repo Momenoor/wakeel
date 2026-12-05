@@ -41,6 +41,8 @@ final class ScreenPermissions
 
     public const TYPE_FIELD_DEFINITIONS = 'View:TypeFieldDefinitionsRelation';
 
+    public const TYPE_PROCEDURES = 'View:TypeProceduresRelation';
+
     public const CONDITION_TEMPLATE_ITEMS = 'View:ConditionTemplateItemsRelation';
 
     public const PRINT_TEMPLATE_PAGES = 'View:LeasePrintTemplatePagesRelation';
@@ -170,6 +172,7 @@ final class ScreenPermissions
             self::PARTY_MATTERS => ['View:Party'],
             self::PAYROLL_PAYSLIPS => ['View:PayrollRun'],
             self::TYPE_FIELD_DEFINITIONS => ['View:Type'],
+            self::TYPE_PROCEDURES => ['View:Type'],
             self::CONDITION_TEMPLATE_ITEMS => ['View:ConditionTemplate'],
             self::PRINT_TEMPLATE_PAGES => ['View:LeasePrintTemplate'],
             self::LEASE_INSTALLMENTS => ['View:Lease'],

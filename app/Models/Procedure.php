@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\ProcedureDirection;
+use App\Enums\ProgressType;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Collection;
+
+/**
+ * One of the procedures of a matter type's work (an accounting expertise's: the assignment received, a meeting held,
+ * the initial report sent …): what it is, which way it goes, what to note of it, and the wording that goes in the
+ * report for it, with what is to be filled in [in brackets]. Offered when a step is added to a matter's progress —
+ * the step's name, type and details filled from it. One procedure is shared by the types it is linked to.
+ */
+class Procedure extends Model
+{
+    protected $fillable = ['section', 'report_clause', 'name', 'direction', 'summary', 'wording', 'progress_type', 'sort_order'];
+
+    protected function casts(): array
+    {
+        return [
+            'direction' => ProcedureDirection::class,
+            'progress_type' => ProgressType::class,
+            'sort_order' => 'integer',
+        ];
+    }
+
+    public function types(): BelongsToMany
+    {
+        return $this->belongsToMany(Type::class, 'procedure_type');
+    }
+
+    /** In the order they happen. */
+    public function scopeOrdered(Builder $query): Builder
+    {
+        return $query->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * The wording for a step on a date: its first [date] — the one "بتاريخ" opens it with — written as that date;
+     * the rest left [in brackets] to be filled in.
+     */
+    public function wordingOn(?CarbonInterface $date): string
+    {
+        $wording = trim((string) $this->wording);
+
+        if ($date === null) {
+            return $wording;
+        }
+
+        return (string) preg_replace('/^(\s*بتاريخ\s*)\[[^\]]*\]/u', '${1}'.$date->format('d/m/Y'), $wording, 1);
+    }
+
+    /**
+     * A type's procedures to choose from, in groups by section.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public static function optionsFor(?Type $type): array
+    {
+        if ($type === null) {
+            return [];
+        }
+
+        return self::forType($type)
+            ->groupBy(fn (self $procedure): string => (string) $procedure->section)
+            ->map(fn (Collection $group): array => $group->pluck('name', 'id')->all())
+            ->all();
+    }
+
+    /**
+     * A type's procedures, in order.
+     *
+     * @return Collection<int, self>
+     */
+    public static function forType(Type $type): Collection
+    {
+        return $type->procedures()->ordered()->get()->toBase();
+    }
+}

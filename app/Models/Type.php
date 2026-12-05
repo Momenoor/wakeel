@@ -275,6 +275,12 @@ class Type extends Model
         return $this->belongsToMany(MatterFieldDefinition::class, 'matter_field_definition_type');
     }
 
+    /** Its procedures (shared with the other types linked to them), offered when a step is added to its matters' progress. */
+    public function procedures(): BelongsToMany
+    {
+        return $this->belongsToMany(Procedure::class, 'procedure_type');
+    }
+
     /** Its own OneDrive folders (Settings → OneDrive Folders): empty — the default one. */
     /**
      * Where its emails go in OneDrive and what they are named: changed, the existing matters' emails can be put in
@@ -402,7 +408,7 @@ class Type extends Model
 
     /**
      * This type merged into another — the same type written another way: its matters (deleted ones too), its custom
-     * fields and the letters and letter items offered for it go to that one (offered for either, still offered),
+     * fields, its procedures and the letters and letter items offered for it go to that one (offered for either, still offered),
      * then it is deleted. The other keeps its own name, folders, capacities and incentive settings. How many
      * matters moved.
      */
@@ -419,6 +425,7 @@ class Type extends Model
                 [...$into->offeredLetterTemplates()->pluck('letter_templates.id')->all(), ...$this->offeredLetterTemplates()->pluck('letter_templates.id')->all()],
                 $into->excludedLetterTemplates()->pluck('letter_templates.id')->all(),
             );
+            $into->procedures()->syncWithoutDetaching($this->procedures()->pluck('procedures.id')->all());
             DB::table('letter_item_type')->insertOrIgnore(
                 DB::table('letter_item_type')->where('type_id', $this->getKey())->pluck('letter_item_id')
                     ->map(fn ($item): array => ['letter_item_id' => $item, 'type_id' => $into->getKey()])->all(),
