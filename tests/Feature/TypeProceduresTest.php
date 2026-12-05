@@ -105,14 +105,14 @@ class TypeProceduresTest extends TestCase
             ->set('mountedActions.0.data.procedure_id', $procedure->id)
             ->assertSet('mountedActions.0.data.title', 'إرسال المحضر')
             ->assertSet('mountedActions.0.data.type', ProgressType::MINUTES_SENT->value)
-            ->assertSet('mountedActions.0.data.details', 'بتاريخ 04/10/2026، أرسلت الخبرة محضر الاجتماع إلى [الطرف] للتوقيع.')
+            ->assertSet('mountedActions.0.data.wording', 'بتاريخ 04/10/2026، أرسلت الخبرة محضر الاجتماع إلى [الطرف] للتوقيع.')
             // Another date: the wording, untouched, on it.
             ->set('mountedActions.0.data.happened_at', '2026-10-06 09:00:00')
-            ->assertSet('mountedActions.0.data.details', 'بتاريخ 06/10/2026، أرسلت الخبرة محضر الاجتماع إلى [الطرف] للتوقيع.')
-            ->set('mountedActions.0.data.details', 'بتاريخ 06/10/2026، أرسلت الخبرة محضر الاجتماع إلى المدعى عليه للتوقيع.')
+            ->assertSet('mountedActions.0.data.wording', 'بتاريخ 06/10/2026، أرسلت الخبرة محضر الاجتماع إلى [الطرف] للتوقيع.')
+            ->set('mountedActions.0.data.wording', 'بتاريخ 06/10/2026، أرسلت الخبرة محضر الاجتماع إلى المدعى عليه للتوقيع.')
             // Written in: kept as written.
             ->set('mountedActions.0.data.happened_at', '2026-10-07 09:00:00')
-            ->assertSet('mountedActions.0.data.details', 'بتاريخ 06/10/2026، أرسلت الخبرة محضر الاجتماع إلى المدعى عليه للتوقيع.')
+            ->assertSet('mountedActions.0.data.wording', 'بتاريخ 06/10/2026، أرسلت الخبرة محضر الاجتماع إلى المدعى عليه للتوقيع.')
             ->callMountedAction()
             ->assertHasNoFormErrors();
 
@@ -250,5 +250,40 @@ class TypeProceduresTest extends TestCase
         AccountingExpertiseProceduresSeeder::load();
         $this->assertSame(1, ProcedureLinker::linkAll());
         $this->assertSame('عقد اجتماع الخبرة', $matter->progress()->sole()->procedure->name);
+    }
+
+    public function test_a_notice_sent_has_its_wording_with_the_meeting_and_what_it_asks_for_from_the_letter(): void
+    {
+        $type = Type::factory()->create(['name' => 'تجاري كلي']);
+        AccountingExpertiseProceduresSeeder::load();
+        $matter = Matter::factory()->create(['type_id' => $type->id]);
+        Letterhead::create(['name' => 'Main', 'is_default' => true, 'elements' => Letterhead::defaultElements()]);
+        $template = LetterTemplate::create([
+            'name' => 'إشعار جلسة خبرة', 'slug' => 'meeting-notice', 'locale' => 'ar', 'category' => 'letter', 'subject' => 'إشعار جلسة خبرة', 'body' => '<p>{{recipients}}</p>',
+            'inputs' => [
+                ['key' => 'meeting_date', 'label' => 'تاريخ الاجتماع', 'type' => 'date'],
+                ['key' => 'meeting_time', 'label' => 'وقت الاجتماع', 'type' => 'time'],
+                ['key' => 'documents', 'label' => 'المستندات المطلوبة', 'type' => 'items'],
+            ],
+        ]);
+        Procedure::where('name', 'إخطار مباشرة المأمورية')->sole()->update(['letter_templates' => [$template->id]]);
+
+        $letter = app(LetterIssuer::class)->issue($template, $matter, [
+            ['name' => 'منى أحمد', 'role' => 'المدعي', 'emails' => ['mona@example.com']],
+            ['name' => 'شركة النور', 'role' => 'المدعى عليها', 'emails' => ['info@noor.ae']],
+        ], ['meeting_date' => '2026-12-10', 'meeting_time' => '10:00', 'documents' => ['كشوف الحساب البنكية', 'العقود المبرمة']], now(), userId: auth()->id());
+        MatterProgressRecorder::letterSent($letter, ['منى أحمد', 'شركة النور'], at: Carbon::parse('2026-12-05 09:00'));
+
+        $step = $matter->progress()->where('type', ProgressType::LETTER_SENT)->sole();
+        $this->assertSame('إخطار مباشرة المأمورية', $step->procedure->name);
+        $this->assertSame(
+            'بتاريخ 05/12/2026، أخطرت الخبرة المدعي (منى أحمد)، المدعى عليها (شركة النور) بموعد الاجتماع المحدد بتاريخ 10/12/2026 الساعة 10:00 عبر الاتصال المرئي، وطلبت تقديم كشوف الحساب البنكية، العقود المبرمة.',
+            $step->wording,
+        );
+
+        // Changed by hand, it stays: the step recorded again keeps it.
+        $step->update(['wording' => 'نص معدل']);
+        ProcedureLinker::link($step->fresh());
+        $this->assertSame('نص معدل', $step->fresh()->wording);
     }
 }

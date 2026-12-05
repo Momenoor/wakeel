@@ -76,17 +76,24 @@ class Procedure extends Model
 
     /**
      * The wording for a step on a date: its first [date] — the one "بتاريخ" opens it with — written as that date;
-     * the rest left [in brackets] to be filled in.
+     * the [brackets] $values has a value for written in (by what is in the brackets); the rest left to be filled in.
+     *
+     * @param  array<string, string>  $values
      */
-    public function wordingOn(?CarbonInterface $date): string
+    public function wordingOn(?CarbonInterface $date, array $values = []): string
     {
         $wording = trim((string) $this->wording);
 
-        if ($date === null) {
-            return $wording;
+        if ($date !== null) {
+            $wording = (string) preg_replace('/^(\s*بتاريخ\s*)\[[^\]]*\]/u', '${1}'.$date->format('d/m/Y'), $wording, 1);
         }
 
-        return (string) preg_replace('/^(\s*بتاريخ\s*)\[[^\]]*\]/u', '${1}'.$date->format('d/m/Y'), $wording, 1);
+        // What is known of the rest — [الموعد], [المطلوب] … from a letter — written in; the others left to fill.
+        return (string) preg_replace_callback('/\[([^\]]+)\]/u', function (array $match) use ($values): string {
+            $value = trim((string) ($values[trim($match[1])] ?? ''));
+
+            return $value !== '' ? $value : $match[0];
+        }, $wording);
     }
 
     /**

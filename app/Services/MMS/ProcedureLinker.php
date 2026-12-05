@@ -7,29 +7,114 @@ use App\Models\MatterLetter;
 use App\Models\MatterProgress;
 use App\Models\Procedure;
 use App\Models\Type;
+use App\Services\MMS\Letters\LetterMeeting;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
 /**
  * The steps Wakeel records by itself (a letter sent, a meeting held, its minutes sent, the initial report …) put down
  * as the matter type's procedure they are — the one whose "done by Wakeel" is that step: for a letter, the one limited
  * to its template, else the only one not limited to any. When it cannot tell (two procedures could be it), the step
- * is left for the user to say which. A step already linked — by hand or before — is left as it is.
+ * is left for the user to say which. A step already linked — by hand or before — is left as it is. Linked, it has the
+ * procedure's wording for the report, on its date, with what its letter says — the meeting's date, what is asked for,
+ * whom it went to — written in.
  */
 class ProcedureLinker
 {
     public static function link(MatterProgress $step): void
     {
-        if ($step->procedure_id !== null || ! $step->isAutomatic() || $step->type === null) {
+        if (! $step->isAutomatic() || $step->type === null) {
             return;
         }
 
-        $type = Type::remembered($step->matter?->type_id);
+        if ($step->procedure_id === null) {
+            $type = Type::remembered($step->matter?->type_id);
 
-        if ($type === null || ($procedure = self::procedureFor($type, $step)) === null) {
-            return;
+            if ($type === null || ($procedure = self::procedureFor($type, $step)) === null) {
+                return;
+            }
+
+            $step->forceFill(['procedure_id' => $procedure->getKey()])->setRelation('procedure', $procedure);
         }
 
-        $step->forceFill(['procedure_id' => $procedure->getKey()])->saveQuietly();
+        // Its wording for the report, once: on the step's date, with what its letter says written in.
+        if (blank($step->wording) && filled($step->procedure?->wording)) {
+            $step->forceFill(['wording' => $step->procedure->wordingOn($step->happened_at, self::values($step))]);
+        }
+
+        if ($step->isDirty()) {
+            $step->saveQuietly();
+        }
+    }
+
+    /**
+     * What an automatic step's source says, by the [brackets] of a procedure's wording it fills: a letter's
+     * meeting date and time ([الموعد]), the items it asks for ([المطلوب]), whom it went to ([الأطراف], [الطرف]) and
+     * each of its fields by its label ([label]).
+     *
+     * @return array<string, string>
+     */
+    public static function values(MatterProgress $step): array
+    {
+        $letter = $step->source;
+
+        if (! $letter instanceof MatterLetter) {
+            return [];
+        }
+
+        $inputs = (array) $letter->inputs;
+        $fields = collect($letter->template?->inputs ?? [])->filter(fn ($input): bool => is_array($input) && filled($input['key'] ?? null));
+        $text = fn (array $field): string => self::text($field, $inputs[$field['key']] ?? null);
+        $values = [];
+
+        foreach ($fields as $field) {
+            if (filled($field['label'] ?? null) && ($value = $text($field)) !== '') {
+                $values[trim((string) $field['label'])] = $value;
+            }
+        }
+
+        $meeting = LetterMeeting::fields($letter->template);
+        $date = $meeting['date'] ?? null ? self::text(['type' => 'date'], $inputs[$meeting['date']] ?? null) : '';
+        $time = $meeting['time'] ?? null ? trim((string) ($inputs[$meeting['time']] ?? '')) : '';
+        if ($date !== '') {
+            $values['الموعد'] = $time !== '' ? $date.' الساعة '.$time : $date;
+        }
+
+        $items = $fields->filter(fn (array $field): bool => ($field['type'] ?? null) === 'items')->map($text)->filter()->implode('، ');
+        if ($items !== '') {
+            $values['المطلوب'] = $items;
+        }
+
+        $recipients = $letter->recipients()->get();
+        $reached = $recipients->whereNotNull('delivered_at')->isNotEmpty() ? $recipients->whereNotNull('delivered_at') : $recipients;
+        $parties = $reached->map(fn ($recipient): string => filled($recipient->role) ? trim($recipient->role).' ('.trim((string) $recipient->name).')' : trim((string) $recipient->name))
+            ->filter()->unique()->implode('، ');
+        if ($parties !== '') {
+            $values['الأطراف'] = $parties;
+            $values['الطرف'] = $parties;
+        }
+
+        return $values;
+    }
+
+    /** A letter field's value as words: a date as d/m/Y, a list (items) one after another. */
+    private static function text(array $field, mixed $value): string
+    {
+        if (is_array($value)) {
+            return collect($value)->map(fn ($item): string => is_scalar($item) ? trim((string) $item) : '')->filter()->implode('، ');
+        }
+
+        $value = trim((string) $value);
+
+        if ($value !== '' && ($field['type'] ?? null) === 'date') {
+            try {
+                return Carbon::parse($value)->format('d/m/Y');
+            } catch (\Throwable) {
+                return $value;
+            }
+        }
+
+        return $value;
     }
 
     /** The type's procedure an automatic step is, if it can tell. */
@@ -71,15 +156,16 @@ class ProcedureLinker
         $linked = 0;
 
         MatterProgress::query()
-            ->whereNull('procedure_id')
+            ->where(fn ($query) => $query->whereNull('procedure_id')->orWhereNull('wording'))
             ->whereNotNull('source_type')
             ->whereIn('type', collect(Procedure::SYSTEM_STEPS)->map->value->all())
             ->whereHas('matter', fn ($query) => $query->whereIn('type_id', $types))
-            ->with(['matter:id,type_id', 'source'])
+            ->with(['matter:id,type_id', 'source', 'procedure'])
             ->chunkById(200, function ($steps) use (&$linked): void {
                 foreach ($steps as $step) {
+                    $before = $step->procedure_id;
                     self::link($step);
-                    $linked += $step->procedure_id !== null ? 1 : 0;
+                    $linked += $before === null && $step->procedure_id !== null ? 1 : 0;
                 }
             });
 

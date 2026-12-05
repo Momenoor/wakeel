@@ -16,7 +16,7 @@ class MatterProgress extends Model
 {
     protected $table = 'matter_progress';
 
-    protected $fillable = ['matter_id', 'type', 'title', 'happened_at', 'details', 'source_type', 'source_id', 'periodic_report_id', 'procedure_id', 'user_id'];
+    protected $fillable = ['matter_id', 'type', 'title', 'happened_at', 'details', 'source_type', 'source_id', 'periodic_report_id', 'procedure_id', 'wording', 'user_id'];
 
     protected function casts(): array
     {

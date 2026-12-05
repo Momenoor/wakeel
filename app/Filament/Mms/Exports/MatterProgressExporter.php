@@ -52,6 +52,9 @@ class MatterProgressExporter extends MatterSpreadsheetExporter
             ExportColumn::make('details')
                 ->label(__('Details')),
 
+            ExportColumn::make('wording')
+                ->label(__('Wording for the report')),
+
             ExportColumn::make('user.name')
                 ->label(__('By')),
 

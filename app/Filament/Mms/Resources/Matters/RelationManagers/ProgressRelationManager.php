@@ -81,7 +81,8 @@ class ProgressRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema->columns(2)->components([
-            // One of the matter type's procedures: the step's type, name and details (its wording, on the step's date) from it.
+            // One of the matter type's procedures: the step's type, name and wording for the report (on the step's date,
+            // with what its letter says) from it — an automatic step keeps its own type and name.
             Select::make('procedure_id')
                 ->label(__('Procedure'))
                 ->options(fn (): array => Procedure::optionsFor($this->getOwnerRecord()->type))
@@ -92,16 +93,18 @@ class ProgressRelationManager extends RelationManager
                     : null)
                 ->visible(fn (): bool => $this->getOwnerRecord()->type?->procedures()->exists() ?? false)
                 ->live()
-                ->afterStateUpdated(function ($state, Get $get, Set $set): void {
+                ->afterStateUpdated(function ($state, Get $get, Set $set, ?MatterProgress $record): void {
                     if (! $procedure = $this->procedure($state)) {
                         return;
                     }
 
-                    if ($procedure->progress_type) {
-                        $set('type', $procedure->progress_type->value);
+                    if (! $record?->isAutomatic()) {
+                        if ($procedure->progress_type) {
+                            $set('type', $procedure->progress_type->value);
+                        }
+                        $set('title', $procedure->name);
                     }
-                    $set('title', $procedure->name);
-                    $set('details', $procedure->wordingOn(self::date($get('happened_at'))));
+                    $set('wording', $procedure->wordingOn(self::date($get('happened_at')), $record ? ProcedureLinker::values($record) : []));
                 })
                 ->columnSpanFull(),
             Select::make('type')
@@ -126,11 +129,12 @@ class ProgressRelationManager extends RelationManager
                 ->required()
                 ->live(onBlur: true)
                 // A procedure's wording, as it was written: on the new date.
-                ->afterStateUpdated(function ($state, $old, Get $get, Set $set): void {
+                ->afterStateUpdated(function ($state, $old, Get $get, Set $set, ?MatterProgress $record): void {
                     $procedure = $this->procedure($get('procedure_id'));
+                    $values = $record ? ProcedureLinker::values($record) : [];
 
-                    if ($procedure && trim((string) $get('details')) === $procedure->wordingOn(self::date($old))) {
-                        $set('details', $procedure->wordingOn(self::date($state)));
+                    if ($procedure && trim((string) $get('wording')) === $procedure->wordingOn(self::date($old), $values)) {
+                        $set('wording', $procedure->wordingOn(self::date($state), $values));
                     }
                 }),
             TextInput::make('title')
@@ -142,6 +146,12 @@ class ProgressRelationManager extends RelationManager
             Textarea::make('details')
                 ->label(__('Details'))
                 ->rows(3)
+                ->columnSpanFull(),
+            // What goes in the report for it: its procedure's wording, what is still [in brackets] to fill in.
+            Textarea::make('wording')
+                ->label(__('Wording for the report'))
+                ->rows(3)
+                ->visible(fn (Get $get): bool => filled($get('procedure_id')) || filled($get('wording')))
                 ->columnSpanFull(),
         ]);
     }
@@ -180,10 +190,15 @@ class ProgressRelationManager extends RelationManager
                     ->weight('bold')
                     ->description(fn (MatterProgress $record): ?string => $record->details)
                     ->wrap()
-                    ->searchable(['title', 'details']),
+                    ->searchable(['title', 'details', 'wording']),
                 TextColumn::make('procedure.name')
                     ->label(__('Procedure'))
                     ->toggleable(isToggledHiddenByDefault: true)
+                    ->placeholder('—'),
+                TextColumn::make('wording')
+                    ->label(__('Wording for the report'))
+                    ->wrap()
+                    ->toggledHiddenOnPhone()
                     ->placeholder('—'),
                 TextColumn::make('user.name')->toggledHiddenOnPhone()
                     ->label(__('By'))
