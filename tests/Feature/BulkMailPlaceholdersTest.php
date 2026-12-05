@@ -261,6 +261,33 @@ class BulkMailPlaceholdersTest extends TestCase
         $this->assertSame('Nahla', $without->legalName());
     }
 
+    public function test_every_assistant_of_the_committee_is_introduced_one_or_several(): void
+    {
+        $matter = Matter::factory()->create();
+        $add = fn (string $name, string $type) => MatterParty::create(['matter_id' => $matter->id, 'role' => 'expert', 'type' => $type,
+            'party_id' => Party::factory()->create(['name' => $name, 'legal_name' => null])->id]);
+        $add('خالد الخبير', 'certified');
+
+        // None: nothing said.
+        $this->assertSame('', MatterPlaceholders::values($matter->fresh())['matter.assistants.introduction']);
+
+        // One: "مساعد لجنة الخبرة".
+        $add('عمرو', 'assistant');
+        $values = MatterPlaceholders::values($matter->fresh());
+        $this->assertSame('كما قاموا بتعريف مساعد لجنة الخبرة الأستاذ/ عمرو', $values['matter.assistants.introduction']);
+        $this->assertSame('1', $values['matter.assistants.count']);
+
+        // Several, the experts' own and the external experts' alike: "مساعدي لجنة الخبرة وهم …".
+        $add('نهلة', 'assistant');
+        $add('سارة', 'external-assistant');
+        $add('خبير خارجي', 'external');
+        $values = MatterPlaceholders::values($matter->fresh());
+        $this->assertSame('كما قاموا بتعريف مساعدي لجنة الخبرة وهم الأستاذ/ عمرو والأستاذ/ نهلة والأستاذ/ سارة', $values['matter.assistants.introduction']);
+        $this->assertSame('الأستاذ/ عمرو والأستاذ/ نهلة والأستاذ/ سارة', $values['matter.assistants.titled']);
+        $this->assertSame('عمرو, نهلة, سارة', $values['matter.assistants']);
+        $this->assertSame('3', $values['matter.assistants.count']);
+    }
+
     public function test_parties_saved_with_parent_id_zero_count_as_top_level(): void
     {
         // How older (live) matters store top-level parties.

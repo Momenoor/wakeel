@@ -53,6 +53,8 @@ class MatterPlaceholders
             'matter.main_experts' => __('Main experts'),
             'matter.expertise' => __('Expertise areas'),
             'matter.assistants' => __('Assistants'),
+            'matter.assistants.titled' => __('Assistants').' — '.__('with their titles'),
+            'matter.assistants.introduction' => __('Assistants').' — '.__('introduced in the minutes'),
             'matter.parties.count' => __('All parties').' — '.__('how many'),
             'matter.plaintiffs.count' => __('Plaintiffs').' — '.__('how many'),
             'matter.defendants.count' => __('Defendants').' — '.__('how many'),
@@ -90,6 +92,13 @@ class MatterPlaceholders
 
         // The main experts: certified (and, on a committee, external) — no assistant of either kind.
         $mainExperts = $top->where('role', 'expert')->whereNotIn('type', ['assistant', 'external-assistant']);
+        // Every assistant of the committee: the experts' own and the external experts' — by their legal name (else their name).
+        $assistants = $top->where('role', 'expert')->whereIn('type', ['assistant', 'external-assistant'])
+            ->map(fn (MatterParty $mp) => $mp->party?->legalName())
+            ->filter()
+            ->unique()
+            ->values();
+        $titled = self::joinedArabic($assistants->map(fn (string $name): string => 'الأستاذ/ '.$name)->all());
 
         $values = [
             'matter.reference' => $matter->reference,
@@ -127,11 +136,15 @@ class MatterPlaceholders
             'matter.expertise' => ExpertPlaceholders::expertise($top->where('role', 'expert')->where('type', '!=', 'assistant')),
             'matter.main_experts' => $names($mainExperts),
             'matter.main_experts.count' => (string) $mainExperts->count(),
-            // Assistants by their legal name (else their name).
-            'matter.assistants' => $top->where('role', 'expert')->where('type', 'assistant')
-                ->map(fn (MatterParty $mp) => $mp->party?->legalName())
-                ->filter()
-                ->implode(', '),
+            'matter.assistants' => $assistants->implode(', '),
+            // "الأستاذ/ أ والأستاذ/ ب والأستاذ/ ج".
+            'matter.assistants.titled' => $titled,
+            // One: "كما قاموا بتعريف مساعد لجنة الخبرة الأستاذ/ أ"; several: "… مساعدي لجنة الخبرة وهم الأستاذ/ أ والأستاذ/ ب"; none: nothing.
+            'matter.assistants.introduction' => match ($assistants->count()) {
+                0 => '',
+                1 => 'كما قاموا بتعريف مساعد لجنة الخبرة '.$titled,
+                default => 'كما قاموا بتعريف مساعدي لجنة الخبرة وهم '.$titled,
+            },
             // What each side is called in this matter's type (المتنازع, الطاعن …), else the usual name.
             'matter.plaintiff_capacity' => Type::sideLabel($matter->type, 'plaintiff'),
             'matter.defendant_capacity' => Type::sideLabel($matter->type, 'defendant'),
@@ -145,7 +158,7 @@ class MatterPlaceholders
             'matter.parties.count' => (string) $parties->count(),
             'matter.representatives.count' => (string) $parties->flatMap(fn (MatterParty $mp) => $mp->representatives)->count(),
             'matter.experts.count' => (string) $top->where('role', 'expert')->where('type', '!=', 'assistant')->count(),
-            'matter.assistants.count' => (string) $top->where('role', 'expert')->where('type', 'assistant')->count(),
+            'matter.assistants.count' => (string) $assistants->count(),
         ];
 
         // The names one by one, for {{each matter.plaintiffs}}…{{/each}}; {{item.capacity}} is the side's.
@@ -193,5 +206,15 @@ class MatterPlaceholders
         }
 
         return $values;
+    }
+
+    /**
+     * Names joined the Arabic way, "و" on the next: "الأستاذ/ أ والأستاذ/ ب والأستاذ/ ج".
+     *
+     * @param  list<string>  $names
+     */
+    private static function joinedArabic(array $names): string
+    {
+        return implode(' و', $names);
     }
 }
