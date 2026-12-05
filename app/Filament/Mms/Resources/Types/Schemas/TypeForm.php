@@ -28,6 +28,25 @@ class TypeForm
     /** Not saved on the type: whether its folders are given to the types of its group too (EditType). */
     public const FOLDERS_TO_GROUP = 'folders_to_group';
 
+    /** How many of the group's types are named on its toggle; the rest are counted. */
+    public const GROUP_NAMES_SHOWN = 5;
+
+    /**
+     * The toggle "Also for the types with the same folders: …": a few of them named, the rest counted — the group
+     * may be most of the types (all those left on the default folders), a label of hundreds of names.
+     * Translated here, once (translateLabel(false) where it is used).
+     */
+    public static function groupToggleLabel(?Type $record): string
+    {
+        $names = $record?->folderGroupmates()->pluck('name') ?? collect();
+        $shown = $names->take(self::GROUP_NAMES_SHOWN)->implode('، ');
+        $more = $names->count() - self::GROUP_NAMES_SHOWN;
+
+        return $more > 0
+            ? __('Also for the types with the same folders: :types and :count more', ['types' => $shown, 'count' => $more])
+            : __('Also for the types with the same folders: :types', ['types' => $shown]);
+    }
+
     public static function configure(Schema $schema): Schema
     {
         return $schema
@@ -92,9 +111,8 @@ class TypeForm
                             )),
                             // Its group — the types with the same folders: changed with it, or left as they are (EditType).
                             Toggle::make(self::FOLDERS_TO_GROUP)
-                                ->label(fn (?Type $record): string => __('Also for the types with the same folders: :types', [
-                                    'types' => $record?->folderGroupmates()->pluck('name')->implode('، '),
-                                ]))
+                                ->label(fn (?Type $record): string => self::groupToggleLabel($record))
+                                ->translateLabel(false)
                                 ->default(true)
                                 ->visible(fn (?Type $record): bool => (bool) $record?->folderGroupmates()->isNotEmpty()),
                         ]),

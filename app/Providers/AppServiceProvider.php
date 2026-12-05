@@ -28,6 +28,7 @@ use App\Support\InterfaceFont;
 use App\Support\MobileDevice;
 use App\Support\ModelLabels;
 use App\Support\ThemeManager;
+use App\Support\TranslationLoader;
 use Carbon\Carbon;
 use Carbon\Translator as CarbonTranslator;
 use Filament\Actions\Action;
@@ -59,6 +60,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Translation\FileLoader;
 use Spatie\Activitylog\Actions\LogActivityAction;
 use Throwable;
 use TomatoPHP\FilamentUsers\Filament\Resources\Users\Tables\UserActions;
@@ -82,6 +84,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(ThemeManager::class);
         // Sign out: of this device only — "remember me" kept on the others (App\Http\Controllers\LogoutController).
         $this->app->bind(FilamentLogoutController::class, LogoutController::class);
+        // A key that is a whole sentence (a label translated and handed to __() again) names no file (App\Support\TranslationLoader).
+        $this->app->extend('translation.loader', fn (FileLoader $loader): FileLoader => TranslationLoader::from($loader));
 
         // Arabic searched as it is meant: أحمد and احمد, علي and على, مهرة and مهره found alike (App\Support\ArabicSearch).
         foreach ([

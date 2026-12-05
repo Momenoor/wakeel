@@ -4561,6 +4561,7 @@
     "This type only": "هذا النوع فقط",
     "The field is shared: a change to it is a change on these types too.": "الحقل مشترك: أي تعديل عليه يسري على هذه الأنواع أيضاً.",
     "Also for the types with the same folders: :types": "تطبيق التعديل أيضاً على الأنواع ذات المجلدات نفسها: :types",
+    "Also for the types with the same folders: :types and :count more": "تطبيق التعديل أيضاً على الأنواع ذات المجلدات نفسها: :types و:count أخرى",
     "The top of their OneDrive": "أعلى OneDrive الخاص به",
     "The office's": "توقيع المكتب",
     "Storage account name": "اسم حساب التخزين",

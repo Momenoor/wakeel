@@ -68,7 +68,8 @@ class EditType extends EditRecord
                     ->label(__('Also the finished matters'))
                     ->helperText(__('Off: only the matters still in progress.')),
                 Toggle::make('group')
-                    ->label(fn (): string => __('Also for the types with the same folders: :types', ['types' => $this->getRecord()->folderGroupmates()->pluck('name')->implode('، ')]))
+                    ->label(fn (): string => TypeForm::groupToggleLabel($this->getRecord()))
+                    ->translateLabel(false)
                     ->visible(fn (): bool => $this->getRecord()->folderGroupmates()->isNotEmpty()),
             ])
             ->action(function (array $data): void {
@@ -129,7 +130,8 @@ class EditType extends EditRecord
                     ->helperText(__('Off: only the matters still in progress.'))
                     ->default(false),
                 Toggle::make('group')
-                    ->label(fn (): string => __('Also for the types with the same folders: :types', ['types' => $this->getRecord()->folderGroupmates()->pluck('name')->implode('، ')]))
+                    ->label(fn (): string => TypeForm::groupToggleLabel($this->getRecord()))
+                    ->translateLabel(false)
                     ->visible(fn (): bool => $this->getRecord()->folderGroupmates()->isNotEmpty()),
             ])
             ->action(function (array $data): void {
