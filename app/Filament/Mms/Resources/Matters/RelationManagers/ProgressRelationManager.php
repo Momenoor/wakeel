@@ -27,6 +27,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -38,6 +39,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\HtmlString;
 use Throwable;
 
 /**
@@ -57,6 +59,36 @@ class ProgressRelationManager extends RelationManager
     private const NOT_IN_REPORT = 'none';
 
     private const NEW_REPORT = 'new';
+
+    /** The tabs: every step, and those done as one of the matter type's procedures. */
+    public const ALL_TAB = 'all';
+
+    public const PROCEDURES_TAB = 'procedures';
+
+    /**
+     * Every step — the procedures' too — and, for a type with procedures, a tab of its procedures: the list of them,
+     * done or still to do, and the steps done as them.
+     *
+     * @return array<string, Tab>
+     */
+    public function getTabs(): array
+    {
+        $type = $this->getOwnerRecord()->type;
+
+        if (! $type?->procedures()->exists()) {
+            return [];
+        }
+
+        $done = $this->getOwnerRecord()->progress()->whereNotNull('procedure_id')->distinct()->count('procedure_id');
+
+        return [
+            self::ALL_TAB => Tab::make(__('All')),
+            self::PROCEDURES_TAB => Tab::make(__('Procedures'))
+                ->icon('heroicon-o-clipboard-document-check')
+                ->badge(__(':done of :total', ['done' => $done, 'total' => $type->procedures()->count()]))
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereNotNull('procedure_id')),
+        ];
+    }
 
     public static function viewPermission(): string
     {
@@ -176,6 +208,10 @@ class ProgressRelationManager extends RelationManager
         return $table
             ->recordTitleAttribute('title')
             ->defaultSort('happened_at', 'desc')
+            // On the Procedures tab: the matter type's procedures, each done — and when — or still to do, above its steps.
+            ->description(fn (): ?HtmlString => $this->activeTab === self::PROCEDURES_TAB
+                ? new HtmlString(view('filament.mms.matters.procedures-checklist', ['rows' => ProcedureLinker::checklist($this->getOwnerRecord())])->render())
+                : null)
             ->columns([
                 TextColumn::make('happened_at')
                     ->label(__('Date'))
@@ -288,17 +324,6 @@ class ProgressRelationManager extends RelationManager
                     ->fileDisk('public')
                     ->fileName(fn (): string => 'Progress '.$this->getOwnerRecord()->year.'-'.$this->getOwnerRecord()->number.' '.date('Y-m-d_H-i-s'))
                     ->columnMappingColumns(2),
-                // The matter type's procedures: each done — and when — or still to do.
-                Action::make('procedures')
-                    ->label(__('Procedures'))
-                    ->icon('heroicon-o-clipboard-document-check')
-                    ->color('gray')
-                    ->visible(fn (): bool => $this->getOwnerRecord()->type?->procedures()->exists() ?? false)
-                    ->modalHeading(__('Procedures'))
-                    ->modalDescription(__('The matter type\'s procedures: done — by Wakeel as it happened, or added by hand as one — or still to do.'))
-                    ->modalContent(fn () => view('filament.mms.matters.procedures-checklist', ['rows' => ProcedureLinker::checklist($this->getOwnerRecord())]))
-                    ->modalSubmitAction(false)
-                    ->modalCancelActionLabel(__('Close')),
                 CreateAction::make()
                     ->label(__('Add progress'))
                     ->icon('heroicon-o-plus')

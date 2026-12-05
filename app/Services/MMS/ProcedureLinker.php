@@ -2,8 +2,12 @@
 
 namespace App\Services\MMS;
 
+use App\Enums\ProgressType;
+use App\Models\BulkMailCampaign;
 use App\Models\Matter;
+use App\Models\MatterEmail;
 use App\Models\MatterLetter;
+use App\Models\MatterMinutes;
 use App\Models\MatterProgress;
 use App\Models\Procedure;
 use App\Models\Type;
@@ -48,19 +52,74 @@ class ProcedureLinker
     }
 
     /**
-     * What an automatic step's source says, by the [brackets] of a procedure's wording it fills: a letter's
-     * meeting date and time ([الموعد]), the items it asks for ([المطلوب]), whom it went to ([الأطراف], [الطرف]) and
-     * each of its fields by its label ([label]).
+     * What an automatic step's source says, by the [brackets] of a procedure's wording it fills — whatever the action:
+     *  - a letter sent: its meeting's date and time ([الموعد]), the items it asks for ([المطلوب]), whom it went to
+     *    ([الأطراف], [الطرف]), its subject ([الموضوع]) and each of its fields by its label ([label]);
+     *  - a meeting held: who attended ([الصفة], [الحاضرون]) and who did not ([الطرف], [الغائبون]);
+     *  - minutes sent: whom they went to ([الطرف], [الأطراف]);
+     *  - an email come in or a reply: who sent it ([الطرف], [الجهة]), its subject ([الموضوع]) and the files it came
+     *    with ([المستند المستكمل], [المرفقات]);
+     *  - an email to the parties: whom it reached ([الطرف], [الأطراف]) and its subject ([الموضوع]).
      *
      * @return array<string, string>
      */
     public static function values(MatterProgress $step): array
     {
-        $letter = $step->source;
+        $source = $step->source;
 
-        if (! $letter instanceof MatterLetter) {
-            return [];
-        }
+        return match (true) {
+            $source instanceof MatterLetter => self::letterValues($source),
+            $source instanceof MatterMinutes && $step->type === ProgressType::MINUTES_SENT => self::minutesSentValues($source, $step),
+            $source instanceof MatterMinutes => self::meetingValues($source),
+            $source instanceof MatterEmail => self::emailValues($source),
+            $source instanceof BulkMailCampaign => self::bulkMailValues($source),
+            default => [],
+        };
+    }
+
+    /** @return array<string, string> */
+    private static function meetingValues(MatterMinutes $minutes): array
+    {
+        $attendees = collect($minutes->attendees ?? [])->filter(fn ($attendee): bool => is_array($attendee) && filled($attendee['name'] ?? null));
+        $who = fn ($group): string => $group->map(fn (array $a): string => filled($a['capacity'] ?? null) ? trim($a['capacity']).' ('.trim($a['name']).')' : trim($a['name']))
+            ->unique()->implode('، ');
+        $present = $who($attendees->filter(fn (array $a): bool => ! empty($a['present'])));
+        $absent = $who($attendees->filter(fn (array $a): bool => empty($a['present'])));
+
+        return array_filter(['الصفة' => $present, 'الحاضرون' => $present, 'الطرف' => $absent, 'الغائبون' => $absent], 'filled');
+    }
+
+    /** @return array<string, string> */
+    private static function minutesSentValues(MatterMinutes $minutes, MatterProgress $step): array
+    {
+        // That day's sending.
+        $names = $minutes->deliveries()->whereNotNull('sent_at')->whereDate('sent_at', $step->happened_at)->pluck('name')
+            ->map(fn ($name): string => trim((string) $name))->filter()->unique()->implode('، ');
+
+        return array_filter(['الطرف' => $names, 'الأطراف' => $names], 'filled');
+    }
+
+    /** @return array<string, string> */
+    private static function emailValues(MatterEmail $email): array
+    {
+        $from = trim((string) $email->from);
+        $files = collect((array) $email->files)->map(fn ($file): string => trim((string) (is_array($file) ? ($file['name'] ?? '') : $file)))->filter()->implode('، ');
+
+        return array_filter(['الطرف' => $from, 'الجهة' => $from, 'الموضوع' => trim((string) $email->subject), 'المستند المستكمل' => $files, 'المرفقات' => $files], 'filled');
+    }
+
+    /** @return array<string, string> */
+    private static function bulkMailValues(BulkMailCampaign $campaign): array
+    {
+        $names = $campaign->recipients()->whereNotNull('sent_at')->pluck('name')
+            ->map(fn ($name): string => trim((string) $name))->filter()->unique()->implode('، ');
+
+        return array_filter(['الطرف' => $names, 'الأطراف' => $names, 'الموضوع' => trim((string) ($campaign->subject ?: $campaign->name))], 'filled');
+    }
+
+    /** @return array<string, string> */
+    private static function letterValues(MatterLetter $letter): array
+    {
 
         $inputs = (array) $letter->inputs;
         $fields = collect($letter->template?->inputs ?? [])->filter(fn ($input): bool => is_array($input) && filled($input['key'] ?? null));
@@ -92,6 +151,10 @@ class ProcedureLinker
         if ($parties !== '') {
             $values['الأطراف'] = $parties;
             $values['الطرف'] = $parties;
+        }
+
+        if (filled($letter->subject)) {
+            $values['الموضوع'] ??= trim((string) $letter->subject);
         }
 
         return $values;

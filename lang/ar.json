@@ -5783,5 +5783,6 @@
     "By Wakeel": "تلقائيًا",
     "By hand": "يدويًا",
     "Not done yet": "لم يتم بعد",
-    "Wording for the report": "صياغة التقرير"
+    "Wording for the report": "صياغة التقرير",
+    ":done of :total": ":done من :total"
 }

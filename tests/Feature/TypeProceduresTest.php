@@ -11,6 +11,7 @@ use App\Filament\Mms\Resources\Types\RelationManagers\ProceduresRelationManager;
 use App\Models\Letterhead;
 use App\Models\LetterTemplate;
 use App\Models\Matter;
+use App\Models\MatterEmail;
 use App\Models\MatterLetter;
 use App\Models\MatterMinutes;
 use App\Models\Procedure;
@@ -231,11 +232,57 @@ class TypeProceduresTest extends TestCase
         $this->assertSame(1, $checklist->firstWhere('procedure.name', 'عقد اجتماع الخبرة')['steps']->count());
         $this->assertTrue($checklist->firstWhere('procedure.name', 'استلام التكليف')['steps']->isEmpty());
 
+        // The Progress tab: All — every step — and Procedures: the list, done or not, and the steps done as them.
+        $matter->progress()->create(['type' => ProgressType::SESSION, 'title' => 'جلسة', 'happened_at' => '2026-10-02 09:00:00']);
+        $all = $matter->progress()->get();
+        $asProcedures = $all->whereNotNull('procedure_id');
+        $this->assertGreaterThan($asProcedures->count(), $all->count());
+        $this->assertNotEmpty($all->whereNull('procedure_id'));
+
         Livewire::test(ProgressRelationManager::class, ['ownerRecord' => $matter, 'pageClass' => ViewMatter::class])
-            ->assertActionVisible(TestAction::make('procedures')->table());
-        $html = view('filament.mms.matters.procedures-checklist', ['rows' => $checklist])->render();
-        $this->assertStringContainsString('عقد اجتماع الخبرة', $html);
-        $this->assertStringContainsString(__(':done of :total procedures done', ['done' => 5, 'total' => 20]), $html);
+            ->assertSet('activeTab', ProgressRelationManager::ALL_TAB)
+            ->assertCanSeeTableRecords($all)
+            ->assertDontSee(__(':done of :total procedures done', ['done' => 5, 'total' => 20]))
+            ->set('activeTab', ProgressRelationManager::PROCEDURES_TAB)
+            ->assertCanSeeTableRecords($asProcedures)
+            ->assertCanNotSeeTableRecords($all->whereNull('procedure_id'))
+            ->assertSee('استلام التكليف')
+            ->assertSee(__(':done of :total procedures done', ['done' => 5, 'total' => 20]));
+    }
+
+    public function test_a_meeting_held_has_its_wording_with_who_attended_and_who_did_not(): void
+    {
+        $type = Type::factory()->create(['name' => 'تجاري كلي']);
+        AccountingExpertiseProceduresSeeder::load();
+        $matter = Matter::factory()->create(['type_id' => $type->id]);
+        $minutes = MatterMinutes::create(['matter_id' => $matter->id, 'number' => 1, 'meeting_at' => '2026-10-01 10:00:00', 'status' => MatterMinutes::FINAL, 'attendees' => [
+            ['present' => true, 'name' => 'محمد علي', 'capacity' => 'وكيل المدعي'],
+            ['present' => false, 'name' => 'شركة النور', 'capacity' => 'المدعى عليها'],
+        ]]);
+
+        MatterProgressRecorder::meetingHeld($minutes);
+
+        $this->assertSame(
+            'بتاريخ 01/10/2026، عقدت الخبرة اجتماعها عبر الاتصال المرئي، بحضور وكيل المدعي (محمد علي). ولم يحضر من ينوب عن المدعى عليها (شركة النور). وقررت الخبرة [الإجراء والأجل].',
+            $matter->progress()->sole()->wording,
+        );
+    }
+
+    public function test_an_email_come_in_has_its_wording_with_who_sent_it_and_what_came(): void
+    {
+        $type = Type::factory()->create(['name' => 'تجاري كلي']);
+        AccountingExpertiseProceduresSeeder::load();
+        $matter = Matter::factory()->create(['type_id' => $type->id]);
+        // The only procedure done by an email come in: a party's completion.
+        Procedure::where('name', 'ورود الاستكمال')->sole()->update(['system_step' => ProgressType::EMAIL_RECEIVED]);
+        $email = MatterEmail::create(['matter_id' => $matter->id, 'direction' => 'in', 'sender_key' => 'iflas', 'subject' => 'المستندات', 'from' => 'وكيل المدعي <agent@law.ae>', 'files' => ['كشف حساب.pdf', 'عقد.pdf'], 'at' => '2026-10-03 12:00:00']);
+
+        MatterProgressRecorder::emailReceived($email);
+
+        $this->assertSame(
+            'بتاريخ 03/10/2026، ورد للخبرة كشف حساب.pdf، عقد.pdf. وحتى [تاريخ التحقق]، لم يرد [المطلوب المتبقي].',
+            $matter->progress()->sole()->wording,
+        );
     }
 
     public function test_the_steps_there_were_are_linked_once_their_procedures_say_so(): void
