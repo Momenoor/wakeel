@@ -18,13 +18,27 @@ use Illuminate\Support\Collection;
  */
 class Procedure extends Model
 {
-    protected $fillable = ['section', 'report_clause', 'name', 'direction', 'summary', 'wording', 'progress_type', 'sort_order'];
+    protected $fillable = ['section', 'report_clause', 'name', 'direction', 'summary', 'wording', 'progress_type', 'system_step', 'letter_templates', 'sort_order'];
+
+    /** The steps Wakeel records by itself that a procedure can stand for (MatterProgressRecorder). */
+    public const SYSTEM_STEPS = [
+        ProgressType::LETTER_SENT,
+        ProgressType::MEETING_HELD,
+        ProgressType::MINUTES_SENT,
+        ProgressType::EMAIL_SENT,
+        ProgressType::REPLY_RECEIVED,
+        ProgressType::EMAIL_RECEIVED,
+        ProgressType::INITIAL_REPORT,
+        ProgressType::FINAL_REPORT,
+    ];
 
     protected function casts(): array
     {
         return [
             'direction' => ProcedureDirection::class,
             'progress_type' => ProgressType::class,
+            'system_step' => ProgressType::class,
+            'letter_templates' => 'array',
             'sort_order' => 'integer',
         ];
     }
@@ -32,6 +46,26 @@ class Procedure extends Model
     public function types(): BelongsToMany
     {
         return $this->belongsToMany(Type::class, 'procedure_type');
+    }
+
+    /**
+     * The letter templates it is limited to, for a letter sent: none, any letter.
+     *
+     * @return list<int>
+     */
+    public function letterTemplateIds(): array
+    {
+        return array_values(array_map('intval', array_filter((array) $this->letter_templates, 'filled')));
+    }
+
+    /**
+     * The steps Wakeel records by itself to choose from.
+     *
+     * @return array<string, string>
+     */
+    public static function systemStepOptions(): array
+    {
+        return collect(self::SYSTEM_STEPS)->mapWithKeys(fn (ProgressType $type): array => [$type->value => $type->getLabel()])->all();
     }
 
     /** In the order they happen. */

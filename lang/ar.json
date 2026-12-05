@@ -5772,5 +5772,14 @@
     "What goes in the report for it; what is to be filled in [in brackets]. The date it opens with — \"بتاريخ [التاريخ]\" — is written as the step's date.": "ما يُضاف إلى التقرير عنه؛ وما يُستكمل بين [قوسين]. التاريخ الذي يبدأ به — «بتاريخ [التاريخ]» — يُكتب بتاريخ الخطوة.",
     "The procedure is shared: a change to it is a change on these types too.": "الإجراء مشترك: تعديله تعديل له في هذه الأنواع أيضًا.",
     "Add the procedures of this type's work, or attach those another type has; they are offered when a step is added to a matter's progress.": "أضف إجراءات عمل هذا النوع، أو اربط إجراءات نوع آخر؛ تُعرض عند إضافة خطوة إلى سير القضية.",
-    "None — a step of its own": "بدون — خطوة مستقلة"
+    "None — a step of its own": "بدون — خطوة مستقلة",
+    "Done by Wakeel when": "يتم تلقائيًا عند",
+    "A step Wakeel records by itself that is this procedure: once recorded on a matter, it is put down as it. Leave empty for a procedure added by hand only.": "خطوة يسجلها وكيل تلقائيًا وتُعد هذا الإجراء: متى سُجلت في قضية، سُجلت على أنها هذا الإجراء. اتركه فارغًا لإجراء يُضاف يدويًا فقط.",
+    "Only for these letter templates": "لهذه القوالب فقط",
+    "A letter sent of one of these templates is this procedure. Leave empty for any letter — only when no other procedure is done by a letter sent.": "الخطاب المرسل من أحد هذه القوالب هو هذا الإجراء. اتركه فارغًا لأي خطاب — فقط إن لم يكن هناك إجراء آخر يتم بإرسال خطاب.",
+    "The matter type's procedures: done — by Wakeel as it happened, or added by hand as one — or still to do.": "إجراءات نوع القضية: ما تم منها — تلقائيًا من وكيل أو مضافًا يدويًا — وما لم يتم بعد.",
+    ":done of :total procedures done": "تم :done من :total إجراء",
+    "By Wakeel": "تلقائيًا",
+    "By hand": "يدويًا",
+    "Not done yet": "لم يتم بعد"
 }

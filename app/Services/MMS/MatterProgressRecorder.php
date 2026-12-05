@@ -19,7 +19,8 @@ use Illuminate\Support\Facades\Log;
  * held (its minutes finalised) and its minutes sent, an email to the
  * parties, the initial and final reports' dates. Each kept with what it
  * came from — recorded again (a letter re-issued, minutes finalised
- * again, a report's date changed), the same step is updated, not added.
+ * again, a report's date changed), the same step is updated, not added —
+ * and put down as the matter type's procedure it is (ProcedureLinker).
  * A failure here never stops what it records.
  */
 class MatterProgressRecorder
@@ -230,6 +231,7 @@ class MatterProgressRecorder
             ]);
 
             $step->fill(['title' => $title, 'happened_at' => $at, 'details' => $details])->save();
+            ProcedureLinker::link($step);
         });
     }
 
@@ -238,7 +240,7 @@ class MatterProgressRecorder
     {
         self::safely(function () use ($matterId, $type, $source, $title, $at, $details, $userId) {
             if ($matterId) {
-                MatterProgress::create([
+                ProcedureLinker::link(MatterProgress::create([
                     'matter_id' => $matterId,
                     'type' => $type,
                     'title' => $title,
@@ -247,7 +249,7 @@ class MatterProgressRecorder
                     'source_type' => $source->getMorphClass(),
                     'source_id' => $source->getKey(),
                     'user_id' => $userId,
-                ]);
+                ]));
             }
         });
     }

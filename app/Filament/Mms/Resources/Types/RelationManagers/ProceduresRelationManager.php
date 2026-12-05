@@ -5,7 +5,9 @@ namespace App\Filament\Mms\Resources\Types\RelationManagers;
 use App\Enums\ProcedureDirection;
 use App\Enums\ProgressType;
 use App\Filament\Concerns\HasRelationManagerPermission;
+use App\Models\LetterTemplate;
 use App\Models\Procedure;
+use App\Services\MMS\ProcedureLinker;
 use App\Support\ScreenPermissions;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\AttachAction;
@@ -19,6 +21,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Grouping\Group;
@@ -84,6 +87,19 @@ class ProceduresRelationManager extends RelationManager
                 ->label(__('Progress step type'))
                 ->helperText(__('The type of the progress step added as this procedure.'))
                 ->options(ProgressType::class),
+            // Done by a step Wakeel records by itself: such a step is put down as it.
+            Select::make('system_step')
+                ->label(__('Done by Wakeel when'))
+                ->helperText(__('A step Wakeel records by itself that is this procedure: once recorded on a matter, it is put down as it. Leave empty for a procedure added by hand only.'))
+                ->options(Procedure::systemStepOptions())
+                ->live(),
+            Select::make('letter_templates')
+                ->label(__('Only for these letter templates'))
+                ->helperText(__('A letter sent of one of these templates is this procedure. Leave empty for any letter — only when no other procedure is done by a letter sent.'))
+                ->options(fn (): array => LetterTemplate::query()->orderBy('name')->pluck('name', 'id')->all())
+                ->multiple()
+                ->searchable()
+                ->visible(fn (Get $get): bool => ($get('system_step') instanceof ProgressType ? $get('system_step') : ProgressType::tryFrom((string) $get('system_step'))) === ProgressType::LETTER_SENT),
             Textarea::make('summary')
                 ->label(__('Summary'))
                 ->helperText(__('What to note of it.'))
@@ -121,6 +137,12 @@ class ProceduresRelationManager extends RelationManager
                 TextColumn::make('wording')->toggledHiddenOnPhone()
                     ->label(__('Suggested wording'))
                     ->wrap(),
+                TextColumn::make('system_step')->toggledHiddenOnPhone()
+                    ->label(__('Done by Wakeel when'))
+                    ->badge()
+                    ->description(fn (Procedure $record): ?string => $record->letterTemplateIds() === [] ? null
+                        : LetterTemplate::query()->whereKey($record->letterTemplateIds())->orderBy('name')->pluck('name')->implode('، '))
+                    ->placeholder('—'),
                 TextColumn::make('progress_type')->toggleable(isToggledHiddenByDefault: true)
                     ->label(__('Progress step type'))
                     ->badge(),
@@ -133,12 +155,13 @@ class ProceduresRelationManager extends RelationManager
                     ->wrap(),
             ])
             ->headerActions([
-                CreateAction::make(),
+                CreateAction::make()->after(fn () => ProcedureLinker::linkAll()),
                 AttachAction::make()->multiple()->preloadRecordSelect()->recordSelectSearchColumns(['name', 'section']),
             ])
             ->recordActions([
                 ActionGroup::make([
-                    EditAction::make(),
+                    // The matters' automatic steps not linked yet, linked as it now says.
+                    EditAction::make()->after(fn () => ProcedureLinker::linkAll()),
                     DetachAction::make(),
                     DeleteAction::make(),
                 ]),

@@ -8,10 +8,17 @@ use App\Filament\Mms\Resources\Matters\Pages\ViewMatter;
 use App\Filament\Mms\Resources\Matters\RelationManagers\ProgressRelationManager;
 use App\Filament\Mms\Resources\Types\Pages\EditType;
 use App\Filament\Mms\Resources\Types\RelationManagers\ProceduresRelationManager;
+use App\Models\Letterhead;
+use App\Models\LetterTemplate;
 use App\Models\Matter;
+use App\Models\MatterLetter;
+use App\Models\MatterMinutes;
 use App\Models\Procedure;
 use App\Models\Type;
 use App\Models\User;
+use App\Services\MMS\Letters\LetterIssuer;
+use App\Services\MMS\MatterProgressRecorder;
+use App\Services\MMS\ProcedureLinker;
 use App\Support\ScreenPermissions;
 use Carbon\Carbon;
 use Database\Seeders\AccountingExpertiseProceduresSeeder;
@@ -161,5 +168,87 @@ class TypeProceduresTest extends TestCase
         $empty->procedures()->detach();
         $type->mergeInto($empty);
         $this->assertSame(21, $empty->procedures()->count());
+    }
+
+    private function letter(Matter $matter, string $name): MatterLetter
+    {
+        Letterhead::query()->exists() || Letterhead::create(['name' => 'Main', 'is_default' => true, 'elements' => Letterhead::defaultElements()]);
+        $template = LetterTemplate::create(['name' => $name, 'slug' => 'n-'.uniqid(), 'locale' => 'ar', 'category' => 'letter', 'subject' => $name, 'body' => '<p>{{recipients}}</p>']);
+
+        return app(LetterIssuer::class)->issue($template, $matter, [['name' => 'منى أحمد', 'role' => 'المدعي', 'emails' => ['mona@example.com']]], [], now(), userId: auth()->id());
+    }
+
+    public function test_the_steps_wakeel_records_are_put_down_as_the_procedure_they_are(): void
+    {
+        $type = Type::factory()->create(['name' => 'تجاري كلي']);
+        AccountingExpertiseProceduresSeeder::load();
+        $matter = Matter::factory()->create(['type_id' => $type->id]);
+        $procedure = fn (string $name): Procedure => Procedure::where('name', $name)->sole();
+
+        $this->assertSame(ProgressType::MEETING_HELD, $procedure('عقد اجتماع الخبرة')->system_step);
+        $this->assertSame(ProgressType::LETTER_SENT, $procedure('إخطار بالانتقال والمعاينة')->system_step);
+
+        // A meeting held, its minutes sent, the initial report: each its procedure.
+        $minutes = MatterMinutes::create(['matter_id' => $matter->id, 'number' => 1, 'meeting_at' => '2026-10-01 10:00:00', 'status' => MatterMinutes::FINAL, 'attendees' => []]);
+        MatterProgressRecorder::meetingHeld($minutes);
+        MatterProgressRecorder::minutesSent($minutes, ['منى أحمد']);
+        $matter->forceFill(['initial_report_at' => '2026-11-01'])->save();
+        MatterProgressRecorder::reports($matter);
+
+        $linked = fn (ProgressType $type): ?string => $matter->progress()->where('type', $type)->first()?->procedure?->name;
+        $this->assertSame('عقد اجتماع الخبرة', $linked(ProgressType::MEETING_HELD));
+        $this->assertSame('إرسال المحضر', $linked(ProgressType::MINUTES_SENT));
+        $this->assertSame('إرسال التقرير المبدئي', $linked(ProgressType::INITIAL_REPORT));
+
+        // A letter sent: four notices could be it — none until each is limited to its templates.
+        $visit = $this->letter($matter, 'إشعار انتقال');
+        MatterProgressRecorder::letterSent($visit, ['منى أحمد']);
+        $step = $matter->progress()->where('type', ProgressType::LETTER_SENT)->sole();
+        $this->assertNull($step->procedure_id);
+
+        // Limited on the type's Procedures tab: the step there was is linked now, and the next ones as they are sent.
+        $notice = $this->letter($matter, 'إشعار جلسة خبرة');
+        Livewire::test(ProceduresRelationManager::class, ['ownerRecord' => $type, 'pageClass' => EditType::class])
+            ->callAction(TestAction::make('edit')->table($procedure('إخطار بالانتقال والمعاينة')), [
+                'system_step' => ProgressType::LETTER_SENT->value,
+                'letter_templates' => [(string) $visit->letter_template_id],
+            ])
+            ->assertHasNoFormErrors();
+        $this->assertSame('إخطار بالانتقال والمعاينة', $step->fresh()->procedure->name);
+
+        $procedure('إخطار مباشرة المأمورية')->update(['letter_templates' => [$notice->letter_template_id]]);
+        MatterProgressRecorder::letterSent($notice, ['منى أحمد']);
+        $this->assertSame('إخطار مباشرة المأمورية', $matter->progress()->where('source_id', $notice->id)->where('type', ProgressType::LETTER_SENT)->sole()->procedure->name);
+
+        // One put down by hand as another stays as it is.
+        $step->update(['procedure_id' => $procedure('اجتماع إضافي')->id]);
+        ProcedureLinker::linkAll();
+        $this->assertSame('اجتماع إضافي', $step->fresh()->procedure->name);
+
+        // The matter's procedures: done, and when, or still to do.
+        $checklist = ProcedureLinker::checklist($matter->fresh());
+        $this->assertCount(20, $checklist);
+        $this->assertSame(1, $checklist->firstWhere('procedure.name', 'عقد اجتماع الخبرة')['steps']->count());
+        $this->assertTrue($checklist->firstWhere('procedure.name', 'استلام التكليف')['steps']->isEmpty());
+
+        Livewire::test(ProgressRelationManager::class, ['ownerRecord' => $matter, 'pageClass' => ViewMatter::class])
+            ->assertActionVisible(TestAction::make('procedures')->table());
+        $html = view('filament.mms.matters.procedures-checklist', ['rows' => $checklist])->render();
+        $this->assertStringContainsString('عقد اجتماع الخبرة', $html);
+        $this->assertStringContainsString(__(':done of :total procedures done', ['done' => 5, 'total' => 20]), $html);
+    }
+
+    public function test_the_steps_there_were_are_linked_once_their_procedures_say_so(): void
+    {
+        $type = Type::factory()->create(['name' => 'تجاري كلي']);
+        $matter = Matter::factory()->create(['type_id' => $type->id]);
+        $minutes = MatterMinutes::create(['matter_id' => $matter->id, 'number' => 1, 'meeting_at' => '2026-10-01 10:00:00', 'status' => MatterMinutes::FINAL, 'attendees' => []]);
+        // Recorded before the type had procedures.
+        MatterProgressRecorder::meetingHeld($minutes);
+        $this->assertNull($matter->progress()->sole()->procedure_id);
+
+        AccountingExpertiseProceduresSeeder::load();
+        $this->assertSame(1, ProcedureLinker::linkAll());
+        $this->assertSame('عقد اجتماع الخبرة', $matter->progress()->sole()->procedure->name);
     }
 }

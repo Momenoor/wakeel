@@ -10,6 +10,7 @@ use App\Models\MatterPeriodicReport;
 use App\Models\MatterProgress;
 use App\Models\Procedure;
 use App\Services\MMS\PeriodicReports;
+use App\Services\MMS\ProcedureLinker;
 use App\Support\ScreenPermissions;
 use Carbon\CarbonInterface;
 use Filament\Actions\Action;
@@ -272,6 +273,17 @@ class ProgressRelationManager extends RelationManager
                     ->fileDisk('public')
                     ->fileName(fn (): string => 'Progress '.$this->getOwnerRecord()->year.'-'.$this->getOwnerRecord()->number.' '.date('Y-m-d_H-i-s'))
                     ->columnMappingColumns(2),
+                // The matter type's procedures: each done — and when — or still to do.
+                Action::make('procedures')
+                    ->label(__('Procedures'))
+                    ->icon('heroicon-o-clipboard-document-check')
+                    ->color('gray')
+                    ->visible(fn (): bool => $this->getOwnerRecord()->type?->procedures()->exists() ?? false)
+                    ->modalHeading(__('Procedures'))
+                    ->modalDescription(__('The matter type\'s procedures: done — by Wakeel as it happened, or added by hand as one — or still to do.'))
+                    ->modalContent(fn () => view('filament.mms.matters.procedures-checklist', ['rows' => ProcedureLinker::checklist($this->getOwnerRecord())]))
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel(__('Close')),
                 CreateAction::make()
                     ->label(__('Add progress'))
                     ->icon('heroicon-o-plus')

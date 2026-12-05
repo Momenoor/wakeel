@@ -7,6 +7,7 @@ use App\Enums\ProgressType as P;
 use App\Models\Procedure;
 use App\Models\Type;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * The procedures of an accounting expertise case (the office's "اجراءات قضايا الخبرة (حسابي)"), each with what to note
@@ -20,6 +21,22 @@ class AccountingExpertiseProceduresSeeder extends Seeder
 {
     /** A type these words name is not an accounting expertise's. */
     private const NOT_ACCOUNTING = ['إفلاس', 'افلاس', 'إعسار', 'اعسار', 'تصفية', 'استشار'];
+
+    /**
+     * The procedures done by a step Wakeel records by itself. A letter sent is any of four notices: each is put down
+     * as one once it is limited to its letter templates (the type's Procedures tab).
+     *
+     * @var array<string, P>
+     */
+    public const SYSTEM_STEPS = [
+        'إخطار مباشرة المأمورية' => P::LETTER_SENT,
+        'عقد اجتماع الخبرة' => P::MEETING_HELD,
+        'عدم انعقاد الاجتماع وإعادة الدعوة' => P::LETTER_SENT,
+        'إرسال المحضر' => P::MINUTES_SENT,
+        'اجتماع إضافي' => P::LETTER_SENT,
+        'إخطار بالانتقال والمعاينة' => P::LETTER_SENT,
+        'إرسال التقرير المبدئي' => P::INITIAL_REPORT,
+    ];
 
     public const MEETINGS = 'إجراءات التكليف والاجتماعات';
 
@@ -39,8 +56,14 @@ class AccountingExpertiseProceduresSeeder extends Seeder
     {
         $types = Type::query()->pluck('name', 'id')->filter(fn ($name): bool => self::isAccounting((string) $name))->keys()->all();
         $order = 0;
+        // Put in by the migration that made the procedures, before they had a system step (the next one gives them theirs).
+        $withSteps = Schema::hasColumn('procedures', 'system_step');
 
         foreach (self::procedures() as $row) {
+            if (! $withSteps) {
+                unset($row['system_step']);
+            }
+
             $procedure = Procedure::query()->firstOrCreate(
                 ['section' => $row['section'], 'name' => $row['name']],
                 [...$row, 'sort_order' => ++$order * 10],
@@ -59,7 +82,7 @@ class AccountingExpertiseProceduresSeeder extends Seeder
     }
 
     /**
-     * @return list<array{section: string, report_clause: string, name: string, direction: D, progress_type: P, summary: string, wording: string}>
+     * @return list<array{section: string, report_clause: string, name: string, direction: ?D, progress_type: P, summary: string, wording: string, system_step: ?P}>
      */
     public static function procedures(): array
     {
@@ -137,6 +160,7 @@ class AccountingExpertiseProceduresSeeder extends Seeder
             'progress_type' => $row[3],
             'summary' => $row[4],
             'wording' => $row[5],
+            'system_step' => self::SYSTEM_STEPS[$row[1]] ?? null,
         ], $rows);
     }
 }
