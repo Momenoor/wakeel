@@ -754,12 +754,15 @@ class LetterComposer
             return preg_match('/[\p{L}\p{N}]/u', strip_tags($text)) === 1 ? $text : '';
         };
 
+        // Each heading once, where it first comes: several plaintiffs under one "المدعي:", their agents
+        // under theirs. Someone under no heading stays where they stand.
         return $present
             ->groupBy('_group')
-            ->flatMap(fn ($members) => $members->sortBy(fn (array $a): int => filled($a['represents'] ?? null) ? 1 : 0)
-                ->groupBy($heading)
-                ->map(fn ($group, $heading) => [(string) $heading, $group])
-                ->values())
+            ->flatMap(fn ($members) => $members->sortBy(fn (array $a): int => filled($a['represents'] ?? null) ? 1 : 0)->values())
+            ->values()
+            ->groupBy(fn (array $a, int $i): string => ($text = $heading($a)) !== '' ? 'h:'.$text : 'n:'.$i)
+            ->map(fn ($group, string $key) => [str_starts_with($key, 'h:') ? substr($key, 2) : '', $group])
+            ->values()
             ->map(function (array $section) use ($line, &$number): string {
                 [$heading, $group] = $section;
 

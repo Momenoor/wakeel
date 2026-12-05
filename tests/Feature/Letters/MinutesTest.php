@@ -411,6 +411,27 @@ class MinutesTest extends TestCase
         $this->assertStringContainsString('<p>وأقفل المحضر في تمام الساعة 05:30 مساءً.</p>', MinutesService::composer($minutes)->bodyHtml());
     }
 
+    public function test_attendees_of_one_capacity_are_listed_under_one_heading(): void
+    {
+        $attendees = [
+            ['present' => true, 'name' => 'أحمد', 'capacity' => 'المدعي', 'party_id' => 1],
+            ['present' => true, 'name' => 'شركة المثال', 'capacity' => 'المدعى عليها', 'party_id' => 2],
+            ['present' => true, 'name' => 'سالم', 'capacity' => 'المدعي', 'party_id' => 3],
+            ['present' => true, 'name' => 'منى', 'capacity' => 'وكيلاً عن المدعي', 'party_id' => 5, 'represents' => 1],
+            ['present' => true, 'name' => 'خالد', 'capacity' => 'المدعي', 'party_id' => 4],
+            ['present' => true, 'name' => 'بلا صفة', 'capacity' => ''],
+        ];
+
+        // Three plaintiffs: one "المدعي:" with the three names under it, numbered in order.
+        $this->assertSame(
+            '<p><strong>المدعي:</strong></p><p>1 أحمد</p><p>2 سالم</p><p>3 خالد</p>'
+            .'<p><strong>وكيلاً عن المدعي:</strong></p><p>4 منى</p>'
+            .'<p><strong>المدعى عليها:</strong></p><p>5 شركة المثال</p>'
+            .'<p>6 بلا صفة</p>',
+            LetterComposer::attendeesHtml($attendees, ['line' => '{{attendee.number}} {{attendee.name}}'], true),
+        );
+    }
+
     public function test_the_attendees_list_is_laid_out_as_the_template_says(): void
     {
         $attendees = [
