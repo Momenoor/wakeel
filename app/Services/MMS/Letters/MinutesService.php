@@ -4,12 +4,14 @@ namespace App\Services\MMS\Letters;
 
 use App\Events\MinutesLiveUpdated;
 use App\Filament\Mms\Resources\Matters\Schemas\MinutesRecordForm;
+use App\Jobs\SaveMinutesToOneDrive;
 use App\Models\Letterhead;
 use App\Models\LetterTemplate;
 use App\Models\Matter;
 use App\Models\MatterMinutes;
 use App\Models\MatterParty;
 use App\Models\Party;
+use App\Services\MMS\MatterOneDriveFolders;
 use App\Services\MMS\MatterProgressRecorder;
 use App\Support\Documents;
 use App\Support\EditorFonts;
@@ -734,7 +736,8 @@ class MinutesService
 
     /**
      * Finalised minutes' PDF, made and kept with the matter's attachments in place of the one before (when
-     * finalised, and again when made again from their template — DocumentRegenerator).
+     * finalised, and again when made again from their template — DocumentRegenerator) — and, with OneDrive folders
+     * on, put in the matter's minutes folder there too, once saved (SaveMinutesToOneDrive, on the queue).
      */
     public static function storePdf(MatterMinutes $minutes, ?int $userId = null): void
     {
@@ -752,9 +755,14 @@ class MinutesService
             'name' => self::fileName($minutes).'.pdf',
             'size' => strlen($pdf),
             'extension' => 'pdf',
+            'onedrive_status' => ($toOneDrive = MatterOneDriveFolders::enabled()) ? 'queued' : null,
         ]);
 
         $minutes->update(['attachment_id' => $attachment->getKey()]);
+
+        if ($toOneDrive) {
+            SaveMinutesToOneDrive::dispatch($attachment->getKey())->afterCommit();
+        }
     }
 
     /**

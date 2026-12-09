@@ -99,7 +99,7 @@ class MinutesRelationManager extends RelationManager
         return $table
             ->recordTitleAttribute('number')
             // Each one's meeting with the rows: its Join button reads the link.
-            ->modifyQueryUsing(fn ($query) => $query->with('event'))
+            ->modifyQueryUsing(fn ($query) => $query->with(['event', 'attachment']))
             ->defaultSort('number', 'desc')
             ->columns([
                 TextColumn::make('number')->label(__('No.'))->formatStateUsing(fn ($state) => '('.$state.')')->weight('bold')->sortable(),
@@ -149,6 +149,13 @@ class MinutesRelationManager extends RelationManager
                         ->label('PDF')
                         ->icon('heroicon-o-document-arrow-down')
                         ->url(fn (MatterMinutes $record) => route('minutes.pdf', $record), shouldOpenInNewTab: true),
+                    // Its PDF where finalising put it, in the matter's minutes folder in OneDrive.
+                    Action::make('onedrive')
+                        ->label(__('Open in OneDrive'))
+                        ->icon('heroicon-o-cloud')
+                        ->color('gray')
+                        ->visible(fn (MatterMinutes $record): bool => $record->isFinal() && filled($record->attachment?->onedrive_url))
+                        ->url(fn (MatterMinutes $record): ?string => $record->attachment?->onedrive_url, shouldOpenInNewTab: true),
                     ActionGroup::make([
                         Action::make('word')
                             ->label('Word')

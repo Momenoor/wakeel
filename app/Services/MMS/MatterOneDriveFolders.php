@@ -61,6 +61,15 @@ class MatterOneDriveFolders
     /** The subfolder of a matter's folder signed minutes go to. */
     public const SIGNED_MINUTES = 'onedrive_signed_minutes_folder';
 
+    /** Setting: the subfolder of a matter's folder finalised minutes' PDF goes to; empty: DEFAULT_MINUTES. */
+    public const MINUTES = 'onedrive_minutes_folder';
+
+    /** A matter type's own minutes folder (a column of the type); empty: the setting. */
+    public const MINUTES_COLUMN = 'onedrive_minutes';
+
+    /** Where finalised minutes go when neither the setting nor the type says. */
+    public const DEFAULT_MINUTES = 'المحاضر';
+
     /** Where every email sent from a matter is kept, as a PDF; empty: not kept there. */
     public const SENT_EMAILS = 'onedrive_sent_emails_folder';
 
@@ -1554,6 +1563,24 @@ class MatterOneDriveFolders
         $segments[$depth] = $before.str_pad((string) ($used + 1), $mark === self::SERIAL_PADDED_MARK ? 2 : 1, '0', STR_PAD_LEFT).$after;
 
         return implode('/', $segments);
+    }
+
+    /** The folder finalised minutes' PDF is saved in — the setting, else DEFAULT_MINUTES. */
+    public static function minutesFolder(): string
+    {
+        return trim((string) Setting::get(self::MINUTES, '')) ?: self::DEFAULT_MINUTES;
+    }
+
+    /** The folder for finalised minutes as it is set for this matter: its type's own, else the setting. */
+    public static function minutesTemplate(?Matter $matter = null): string
+    {
+        return self::templateOf($matter, self::MINUTES_COLUMN, self::minutesFolder());
+    }
+
+    /** The folder finalised minutes' PDF is saved in, for this matter — with the matter's placeholders filled in. */
+    public static function minutesFolderFor(Matter $matter): string
+    {
+        return self::resolvePath(self::minutesTemplate($matter), $matter, now(), self::DEFAULT_MINUTES);
     }
 
     /** The folder signed minutes are saved in, for this matter — the setting with the matter's placeholders filled in. */

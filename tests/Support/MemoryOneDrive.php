@@ -115,7 +115,9 @@ class MemoryOneDrive extends OneDriveClient
 
     public function upload(string $user, string $folderId, string $name, string $contents, string $mime = 'application/octet-stream', bool $replace = false): array
     {
-        $id = $this->add($name, $folderId, false);
+        // Replacing: the file of that name in the folder, written over (Graph's conflictBehavior=replace).
+        $same = $replace ? array_key_first(array_filter($this->items, fn (array $item): bool => $item['parent'] === $folderId && ! $item['folder'] && $item['name'] === $name)) : null;
+        $id = $same ?? $this->add($name, $folderId, false);
         $this->contents[$id] = $contents;
 
         return ['id' => $id, 'name' => $name, 'webUrl' => $this->url($id)];

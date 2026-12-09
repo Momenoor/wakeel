@@ -21,7 +21,7 @@ final class MatterPhases
     public static function folderSettings(): array
     {
         return [
-            MatterOneDriveFolders::SUBFOLDERS, MatterOneDriveFolders::SIGNED_MINUTES, MatterOneDriveFolders::SENT_EMAILS, MatterOneDriveFolders::RECEIVED_EMAILS,
+            MatterOneDriveFolders::SUBFOLDERS, MatterOneDriveFolders::SIGNED_MINUTES, MatterOneDriveFolders::MINUTES, MatterOneDriveFolders::SENT_EMAILS, MatterOneDriveFolders::RECEIVED_EMAILS,
             ...array_values(ReceivedEmailFiling::FOLDER_SETTINGS), ...array_values(ReceivedEmailFiling::NAME_SETTINGS), PeriodicReports::SETTING,
         ];
     }

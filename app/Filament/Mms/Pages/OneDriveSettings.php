@@ -121,7 +121,7 @@ class OneDriveSettings extends Page implements HasTable
      */
     private static function keyedSettings(): array
     {
-        return [...array_values(ReceivedEmailFiling::FOLDER_SETTINGS), ...array_values(ReceivedEmailFiling::ATTACHMENTS_SETTINGS), ...array_values(ReceivedEmailFiling::NAME_SETTINGS), PeriodicReports::SETTING];
+        return [...array_values(ReceivedEmailFiling::FOLDER_SETTINGS), ...array_values(ReceivedEmailFiling::ATTACHMENTS_SETTINGS), ...array_values(ReceivedEmailFiling::NAME_SETTINGS), PeriodicReports::SETTING, MatterOneDriveFolders::MINUTES];
     }
 
     /** The groups of types alike in their own folders: who is in each, and what their folders are. */
@@ -152,6 +152,7 @@ class OneDriveSettings extends Page implements HasTable
             'onedrive_first_to_creditors' => __('First mails to creditors — folder'),
             'first_mail_name' => __('First mails to creditors — file name'),
             'onedrive_signed_minutes' => __('Signed minutes subfolder'),
+            'onedrive_minutes' => __('Minutes folder'),
             'onedrive_periodic_reports' => __('Periodic report folder'),
         ];
 

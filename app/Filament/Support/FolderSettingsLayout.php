@@ -70,12 +70,13 @@ final class FolderSettingsLayout
                     ...self::row(TypeForm::sentToCreditorsField($forType), null),
                     ...self::row(TypeForm::firstToCreditorsField($forType), TypeForm::firstMailNameField($forType)),
                 ]),
-            Section::make(__('Signed minutes and periodic reports'))
+            Section::make(__('Minutes and periodic reports'))
                 ->icon(Heroicon::OutlinedDocumentText)
-                ->description(__('Where the signed minutes are saved, and where a periodic report\'s files are moved.').($forType ? ' '.$empty : ''))
+                ->description(__('Where the minutes are saved when finalised, where the signed ones are saved, and where a periodic report\'s files are moved.').($forType ? ' '.$empty : ''))
                 ->columnSpanFull()
                 ->columns(['default' => 1, 'md' => 2])
                 ->schema([
+                    ...self::row(TypeForm::minutesField($forType), null),
                     ...self::row($signedMinutes, null),
                     ...self::row(TypeForm::periodicReportsField($forType ? PeriodicReports::COLUMN : PeriodicReports::SETTING, $forType), null),
                 ]),

@@ -114,6 +114,7 @@ class TypeInfolist
                                 ['onedrive_received_creditors', __('Emails from creditors — folder'), fn () => ReceivedEmailFiling::folderTemplate(null, ReceivedEmailFiling::CREDITOR) ?: __('Not saved in OneDrive')],
                                 ['received_name_creditor', __('Emails from creditors — file name'), fn () => ReceivedEmailFiling::nameTemplate(null, ReceivedEmailFiling::CREDITOR) ?: ReceivedEmailFiling::DEFAULT_NAME],
                                 ['onedrive_sent_emails', __('Sent emails folder'), fn () => MatterOneDriveFolders::sentEmailsFolder() ?: __('Not saved in OneDrive')],
+                                ['onedrive_minutes', __('Minutes folder'), fn () => MatterOneDriveFolders::minutesFolder()],
                                 ['onedrive_signed_minutes', __('Signed minutes folder'), fn () => MatterOneDriveFolders::signedMinutesFolder()],
                                 ['onedrive_periodic_reports', __('Periodic report folder'), fn () => PeriodicReports::template()],
                             ])->map(fn (array $folder): TextEntry => TextEntry::make($folder[0])

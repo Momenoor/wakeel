@@ -31,7 +31,7 @@ final class CreditorFolderLayout
     public const CREDITOR = '{{creditor.number}} {{creditor}}';
 
     /** The email folders put in line with the type's folders. */
-    private const PATHS = ['onedrive_received_emails', 'onedrive_received_plaintiff', 'onedrive_received_defendant', 'onedrive_received_creditors', 'onedrive_sent_emails', 'onedrive_signed_minutes', 'onedrive_periodic_reports', 'onedrive_attachments', 'onedrive_attachments_plaintiff', 'onedrive_attachments_defendant', 'onedrive_attachments_creditors', 'onedrive_sent_creditors', 'onedrive_first_to_creditors'];
+    private const PATHS = ['onedrive_received_emails', 'onedrive_received_plaintiff', 'onedrive_received_defendant', 'onedrive_received_creditors', 'onedrive_sent_emails', 'onedrive_signed_minutes', 'onedrive_minutes', 'onedrive_periodic_reports', 'onedrive_attachments', 'onedrive_attachments_plaintiff', 'onedrive_attachments_defendant', 'onedrive_attachments_creditors', 'onedrive_sent_creditors', 'onedrive_first_to_creditors'];
 
     /**
      * The fields of the type that change: field => its new value. Nothing when all is as it should be.

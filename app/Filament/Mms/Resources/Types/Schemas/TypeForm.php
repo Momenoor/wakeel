@@ -333,6 +333,20 @@ class TypeForm
     }
 
     /**
+     * Where the PDF of finalised minutes is saved inside the matter's folder — for this type, or (not $forType) the
+     * setting. Empty: the setting, else the default one.
+     */
+    public static function minutesField(bool $forType = true): TextInput
+    {
+        return TextInput::make($forType ? MatterOneDriveFolders::MINUTES_COLUMN : MatterOneDriveFolders::MINUTES)
+            ->label(__('Minutes folder'))
+            ->helperText(__('Where the PDF of the minutes is saved when they are finalised, inside the matter\'s folder. Folders are separated by "/", and each may use the matter\'s placeholders, e.g. {{matter.custom.Phase}}/06 المحاضر.').' '.($forType ? __('Leave empty for the default one (Settings → OneDrive Folders).') : __('Leave empty for :folder.', ['folder' => MatterOneDriveFolders::DEFAULT_MINUTES])))
+            ->placeholder(fn (): string => $forType ? MatterOneDriveFolders::minutesFolder() : MatterOneDriveFolders::DEFAULT_MINUTES)
+            ->maxLength(500)
+            ->extraInputAttributes(['dir' => FolderSettingsLayout::dir()]);
+    }
+
+    /**
      * Where the signed minutes are saved inside the matter's folder, for this type.
      * Empty: the default one.
      */

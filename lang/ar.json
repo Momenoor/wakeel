@@ -5784,5 +5784,11 @@
     "By hand": "يدويًا",
     "Not done yet": "لم يتم بعد",
     "Wording for the report": "صياغة التقرير",
-    ":done of :total": ":done من :total"
+    ":done of :total": ":done من :total",
+    "Minutes folder": "مجلد المحاضر",
+    "Minutes and periodic reports": "المحاضر والتقارير الدورية",
+    "Where the minutes are saved when finalised, where the signed ones are saved, and where a periodic report's files are moved.": "أين يُحفظ المحضر عند اعتماده، وأين تُحفظ المحاضر الموقّعة، وإلى أين تُنقل ملفات التقرير الدوري.",
+    "Where the PDF of the minutes is saved when they are finalised, inside the matter's folder. Folders are separated by \"/\", and each may use the matter's placeholders, e.g. {{matter.custom.Phase}}/06 المحاضر.": "أين يُحفظ ملف PDF للمحضر عند اعتماده، داخل مجلد الدعوى. تُفصل المجلدات بـ \"/\"، ويمكن لكل منها استخدام متغيرات الدعوى، مثل {{matter.custom.Phase}}/06 المحاضر.",
+    "Leave empty for :folder.": "اتركه فارغاً ليكون :folder.",
+    "The file is not found.": "الملف غير موجود."
 }
