@@ -33,6 +33,31 @@ class Addresses
     }
 
     /**
+     * What was typed or pasted as addresses, each its own: "a@x.ae; b@y.ae, c@z.ae" (and with spaces, tabs,
+     * new lines or the Arabic comma between them) three of them — trimmed, each inbox once (the first spelling
+     * kept), in order. Not checked as addresses here: a wrong one is left for the field to show as wrong.
+     *
+     * @param  iterable<mixed>|string|null  $typed
+     * @return list<string>
+     */
+    public static function split(iterable|string|null $typed): array
+    {
+        $kept = [];
+
+        foreach (collect(is_iterable($typed) ? $typed : [$typed])->flatten() as $value) {
+            foreach (preg_split('/[\s,;،]+/u', (string) $value) ?: [] as $email) {
+                $email = trim($email);
+
+                if ($email !== '') {
+                    $kept[self::emailKey($email)] ??= $email;
+                }
+            }
+        }
+
+        return array_values($kept);
+    }
+
+    /**
      * Addresses with the names of those they belong to, for an email's To: one entry per inbox (the first
      * spelling kept), in order, named after everyone it is given for — a party and its lawyer sharing an
      * address are "the party / the lawyer" on it.

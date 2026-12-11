@@ -5,6 +5,7 @@ namespace App\Filament\Mms\Resources\BulkMailCampaigns\Schema;
 use App\Enums\BulkMailCampaignStatus;
 use App\Filament\Forms\Components\RichText;
 use App\Filament\Support\EmailSendFields;
+use App\Filament\Support\EmailTags;
 use App\Models\BulkMailCampaign;
 use App\Models\MailSender;
 use App\Models\Matter;
@@ -12,6 +13,7 @@ use App\Services\MMS\MatterCreditors;
 use App\Services\MMS\SenderMailer;
 use App\Services\Placeholders\ExpertPlaceholders;
 use App\Services\Placeholders\MatterPlaceholders;
+use App\Support\Addresses;
 use App\Support\CompanyContact;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
@@ -67,10 +69,12 @@ class BulkMailCampaignSchema
 
             Section::make(__('bulk_mail.sections.recipients'))
                 ->schema([
-                    TagsInput::make('cc_emails')
+                    // The matter's assistants are copied in once it is chosen (below) — still theirs to remove.
+                    EmailTags::make('cc_emails')
                         ->label(__('bulk_mail.fields.cc_emails'))
-                        ->placeholder('email@example.com'),
-                    TagsInput::make('bcc_emails')
+                        ->placeholder('email@example.com')
+                        ->helperText(__('The matter\'s assistants are put here when it is chosen; remove any you don\'t want. Several pasted at once, separated by ; , or spaces, are each added.')),
+                    EmailTags::make('bcc_emails')
                         ->label(__('bulk_mail.fields.bcc_emails'))
                         ->placeholder('email@example.com'),
                 ])->columns(2),
@@ -87,6 +91,11 @@ class BulkMailCampaignSchema
                         ->searchable(['number', 'year'])
                         ->nullable()
                         ->live()
+                        ->afterStateUpdated(fn ($state, $old, $get, $set) => $set('cc_emails', self::ccWithAssistants(
+                            (array) ($get('cc_emails') ?? []),
+                            filled($old) ? Matter::find($old) : null,
+                            filled($state) ? Matter::find($state) : null,
+                        )))
                         ->helperText(__('Leave empty for a general mail not related to a matter.')),
 
                     // The notice to those who may be the matter's creditors: saved with its other first mails.
@@ -146,6 +155,20 @@ class BulkMailCampaignSchema
                         ->default(BulkMailCampaignStatus::Draft),
                 ])->columns(3),
         ]);
+    }
+
+    /**
+     * The campaign's CC once its matter is chosen or changed: the assistants of the matter it was on taken
+     * out, those of the matter now chosen put in (each once) — whatever else is there kept.
+     *
+     * @param  list<string>  $cc
+     * @return list<string>
+     */
+    public static function ccWithAssistants(array $cc, ?Matter $was, ?Matter $now): array
+    {
+        $cc = Addresses::without(Addresses::split($cc), $was?->assistantEmails() ?? []);
+
+        return Addresses::split([...$cc, ...($now?->assistantEmails() ?? [])]);
     }
 
     /**

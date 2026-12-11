@@ -5790,5 +5790,6 @@
     "Where the minutes are saved when finalised, where the signed ones are saved, and where a periodic report's files are moved.": "أين يُحفظ المحضر عند اعتماده، وأين تُحفظ المحاضر الموقّعة، وإلى أين تُنقل ملفات التقرير الدوري.",
     "Where the PDF of the minutes is saved when they are finalised, inside the matter's folder. Folders are separated by \"/\", and each may use the matter's placeholders, e.g. {{matter.custom.Phase}}/06 المحاضر.": "أين يُحفظ ملف PDF للمحضر عند اعتماده، داخل مجلد الدعوى. تُفصل المجلدات بـ \"/\"، ويمكن لكل منها استخدام متغيرات الدعوى، مثل {{matter.custom.Phase}}/06 المحاضر.",
     "Leave empty for :folder.": "اتركه فارغاً ليكون :folder.",
-    "The file is not found.": "الملف غير موجود."
+    "The file is not found.": "الملف غير موجود.",
+    "The matter's assistants are put here when it is chosen; remove any you don't want. Several pasted at once, separated by ; , or spaces, are each added.": "يُضاف هنا مساعدو القضية عند اختيارها، واحذف من لا تريده. وإذا لصقت عدة عناوين معاً مفصولة بـ ; أو , أو مسافات فيُضاف كل منها وحده."
 }

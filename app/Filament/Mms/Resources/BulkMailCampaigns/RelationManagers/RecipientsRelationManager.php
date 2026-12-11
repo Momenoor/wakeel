@@ -5,6 +5,7 @@ namespace App\Filament\Mms\Resources\BulkMailCampaigns\RelationManagers;
 use App\Enums\BulkMailRecipientStatus;
 use App\Filament\Concerns\HasRelationManagerPermission;
 use App\Filament\Mms\Imports\BulkMailRecipientImporter;
+use App\Filament\Support\EmailTags;
 use App\Jobs\RebuildCampaignPdfs;
 use App\Models\BulkMailRecipient;
 use App\Models\MatterEmail;
@@ -22,7 +23,6 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ImportAction;
 use Filament\Forms\Components\KeyValue;
-use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
@@ -116,12 +116,12 @@ class RecipientsRelationManager extends RelationManager
     public function form(Schema $schema): Schema
     {
         return $schema->components([
-            TagsInput::make('email')
+            EmailTags::make('email')
                 ->label(__('bulk_mail.fields.email'))
                 ->required(),
             TextInput::make('name')
                 ->label(__('bulk_mail.fields.name')),
-            TagsInput::make('cc_emails')
+            EmailTags::make('cc_emails')
                 ->label(__('bulk_mail.fields.cc_emails')),
             KeyValue::make('placeholders')
                 ->label(__('bulk_mail.fields.placeholders')),

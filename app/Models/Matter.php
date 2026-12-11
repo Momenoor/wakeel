@@ -14,6 +14,7 @@ use App\Models\Concerns\HasAttachments;
 use App\Models\Contracts\AttachmentOwner;
 use App\Observers\MatterObserver;
 use App\Services\MMS\Calendar\MatterReferenceMatcher;
+use App\Support\Addresses;
 use App\Support\RequestMemo;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
@@ -478,6 +479,21 @@ class Matter extends Model implements AttachmentOwner
     public function assistantList(): Collection
     {
         return $this->loadMissing('assistantsOnly.party:id,name')->assistantsOnly;
+    }
+
+    /**
+     * Its assistants' email addresses — each one's own as a party, else their user's — each once, in the order
+     * they were put on it: copied in on the matter's bulk mail.
+     *
+     * @return list<string>
+     */
+    public function assistantEmails(): array
+    {
+        return Addresses::emails($this->assistantsOnly()
+            ->with('party.user')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (MatterParty $assistant): array => (array) ($assistant->party?->email ?: $assistant->party?->user?->email)));
     }
 
     public function isOfficeWork(): bool
