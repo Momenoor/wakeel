@@ -92,13 +92,6 @@ class MatterPlaceholders
 
         // The main experts: certified (and, on a committee, external) — no assistant of either kind.
         $mainExperts = $top->where('role', 'expert')->whereNotIn('type', ['assistant', 'external-assistant']);
-        // Every assistant of the committee: the experts' own and the external experts' — by their legal name (else their name).
-        $assistants = $top->where('role', 'expert')->whereIn('type', ['assistant', 'external-assistant'])
-            ->map(fn (MatterParty $mp) => $mp->party?->legalName())
-            ->filter()
-            ->unique()
-            ->values();
-        $titled = self::joinedArabic($assistants->map(fn (string $name): string => 'الأستاذ/ '.$name)->all());
 
         $values = [
             'matter.reference' => $matter->reference,
@@ -136,15 +129,8 @@ class MatterPlaceholders
             'matter.expertise' => ExpertPlaceholders::expertise($top->where('role', 'expert')->where('type', '!=', 'assistant')),
             'matter.main_experts' => $names($mainExperts),
             'matter.main_experts.count' => (string) $mainExperts->count(),
-            'matter.assistants' => $assistants->implode(', '),
-            // "الأستاذ/ أ والأستاذ/ ب والأستاذ/ ج".
-            'matter.assistants.titled' => $titled,
-            // One: "كما قاموا بتعريف مساعد لجنة الخبرة الأستاذ/ أ"; several: "… مساعدي لجنة الخبرة وهم الأستاذ/ أ والأستاذ/ ب"; none: nothing.
-            'matter.assistants.introduction' => match ($assistants->count()) {
-                0 => '',
-                1 => 'كما قاموا بتعريف مساعد لجنة الخبرة '.$titled,
-                default => 'كما قاموا بتعريف مساعدي لجنة الخبرة وهم '.$titled,
-            },
+            // Every assistant of the committee: the experts' own, then the external experts' (matter.assistants, .titled, .introduction, .count).
+            ...self::assistantValues(self::assistants($matter)),
             // What each side is called in this matter's type (المتنازع, الطاعن …), else the usual name.
             'matter.plaintiff_capacity' => Type::sideLabel($matter->type, 'plaintiff'),
             'matter.defendant_capacity' => Type::sideLabel($matter->type, 'defendant'),
@@ -158,7 +144,6 @@ class MatterPlaceholders
             'matter.parties.count' => (string) $parties->count(),
             'matter.representatives.count' => (string) $parties->flatMap(fn (MatterParty $mp) => $mp->representatives)->count(),
             'matter.experts.count' => (string) $top->where('role', 'expert')->where('type', '!=', 'assistant')->count(),
-            'matter.assistants.count' => (string) $assistants->count(),
         ];
 
         // The names one by one, for {{each matter.plaintiffs}}…{{/each}}; {{item.capacity}} is the side's.
@@ -206,6 +191,49 @@ class MatterPlaceholders
         }
 
         return $values;
+    }
+
+    /**
+     * Every assistant of the expert committee: the experts' own first, then the external experts' assistants
+     * beside them — party id => their legal name (else their name), each once.
+     *
+     * @return Collection<int, string>
+     */
+    public static function assistants(Matter $matter): Collection
+    {
+        $matter->loadMissing('matterParties.party');
+
+        return $matter->matterParties
+            ->filter(fn (MatterParty $mp): bool => empty($mp->parent_id) && $mp->role === 'expert'
+                && in_array($mp->type, ['assistant', 'external-assistant'], true) && filled($mp->party?->legalName()))
+            ->sortBy(fn (MatterParty $mp): int => $mp->type === 'assistant' ? 0 : 1)
+            ->mapWithKeys(fn (MatterParty $mp): array => [(int) $mp->party_id => (string) $mp->party->legalName()])
+            ->unique();
+    }
+
+    /**
+     * The assistants' placeholders from their names: {{matter.assistants}}, {{matter.assistants.titled}}
+     * ("الأستاذ/ أ والأستاذ/ ب"), {{matter.assistants.introduction}} and {{matter.assistants.count}}.
+     *
+     * @param  iterable<string>  $names
+     * @return array<string, string>
+     */
+    public static function assistantValues(iterable $names): array
+    {
+        $names = collect($names)->filter()->unique()->values();
+        $titled = self::joinedArabic($names->map(fn (string $name): string => 'الأستاذ/ '.$name)->all());
+
+        return [
+            'matter.assistants' => $names->implode(', '),
+            'matter.assistants.titled' => $titled,
+            // One: "كما قاموا بتعريف مساعد لجنة الخبرة الأستاذ/ أ"; several: "… مساعدي لجنة الخبرة وهم الأستاذ/ أ والأستاذ/ ب"; none: nothing.
+            'matter.assistants.introduction' => match ($names->count()) {
+                0 => '',
+                1 => 'كما قاموا بتعريف مساعد لجنة الخبرة '.$titled,
+                default => 'كما قاموا بتعريف مساعدي لجنة الخبرة وهم '.$titled,
+            },
+            'matter.assistants.count' => (string) $names->count(),
+        ];
     }
 
     /**

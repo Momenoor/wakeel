@@ -221,6 +221,10 @@ class LetterComposer
         // A meeting's minutes: its number, who attended, the questions and answers.
         $minutes = (array) ($this->inputs[self::MINUTES] ?? []);
         $values['minutes.number'] = (string) ($minutes['number'] ?? '');
+        // The assistants introduced: the external experts' assistants put on the attendees too, beside the experts' own.
+        if ($minutes !== []) {
+            $values = [...$values, ...MatterPlaceholders::assistantValues(MinutesService::assistantNames($this->matter, (array) ($minutes['attendees'] ?? [])))];
+        }
         $values['minutes.attendees'] = self::attendeesHtml((array) ($minutes['attendees'] ?? []), (array) ($this->template->minutes_attendees ?? []), $this->isArabic(), self::attendeeParties($this->matter, $this->isArabic()));
         // How many attended — {{if minutes.attendees.count > 1 ? الحاضرين : الحاضر}}.
         $values['minutes.attendees.count'] = (string) collect($minutes['attendees'] ?? [])

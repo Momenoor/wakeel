@@ -13,6 +13,7 @@ use App\Models\MatterParty;
 use App\Models\Party;
 use App\Services\MMS\MatterOneDriveFolders;
 use App\Services\MMS\MatterProgressRecorder;
+use App\Services\Placeholders\MatterPlaceholders;
 use App\Support\Documents;
 use App\Support\EditorFonts;
 use App\Support\FileName;
@@ -541,6 +542,41 @@ class MinutesService
         } elseif (blank($row->assists_party_id)) {
             $row->update(['assists_party_id' => $expertId]);
         }
+    }
+
+    /**
+     * The assistants the minutes introduce ({{matter.assistants.introduction}}): the matter's — the experts' own,
+     * then the external experts' — and beside them every external expert's assistant on the minutes' attendees,
+     * as soon as they are put there (before the save keeps them on the matter), each once.
+     *
+     * @param  array<int, mixed>  $attendees
+     * @return list<string>
+     */
+    public static function assistantNames(Matter $matter, array $attendees): array
+    {
+        $assistants = MatterPlaceholders::assistants($matter);
+        $known = $assistants->keys()->all();
+        $names = $assistants->map(fn (string $name): string => self::nameKey($name))->all();
+
+        $lines = collect($attendees)->filter(fn ($a): bool => is_array($a) && ($a['as'] ?? null) === self::EXTERNAL_ASSISTANT && filled(trim((string) ($a['name'] ?? ''))));
+        $parties = Party::query()->whereKey($lines->pluck('party_id')->filter()->all())->get()->keyBy('id');
+
+        foreach ($lines as $line) {
+            $party = filled($line['party_id'] ?? null) ? $parties->get((int) $line['party_id']) : null;
+            if ($party && in_array((int) $party->getKey(), $known, true)) {
+                continue;
+            }
+
+            $name = (string) ($party?->legalName() ?: trim((string) $line['name']));
+            if (in_array(self::nameKey($name), $names, true) || in_array(self::nameKey((string) $line['name']), $names, true)) {
+                continue;
+            }
+
+            $assistants->push($name);
+            $names[] = self::nameKey($name);
+        }
+
+        return $assistants->values()->all();
     }
 
     private static function arabic(MatterMinutes $minutes): bool

@@ -187,4 +187,62 @@ class ExternalAssistantTest extends TestCase
             LetterComposer::attendeesHtml($attendees, ['line' => '{{attendee.number}} {{attendee.name}}'], true),
         );
     }
+
+    public function test_an_external_assistant_put_on_the_minutes_is_introduced_beside_the_experts_own_assistant(): void
+    {
+        $own = Party::factory()->create(['name' => 'عمرو', 'legal_name' => null]);
+        MatterParty::create(['matter_id' => $this->matter->id, 'role' => 'expert', 'type' => 'assistant', 'party_id' => $own->id]);
+        $minutes = $this->minutes();
+        $minutes->update(['opening' => '{{matter.assistants.introduction}}', 'attendees' => [
+            ['present' => true, 'name' => 'عمرو', 'party_id' => $own->id],
+            // Added at the meeting with the external expert, not saved yet: on no matter row.
+            ['present' => true, 'name' => 'منى المساعدة', 'represents' => $this->expert->id, 'as' => MinutesService::EXTERNAL_ASSISTANT],
+            ['present' => true, 'name' => 'أحمد', 'represents' => $this->company->id, 'as' => 'agent'],
+        ]]);
+
+        $values = MinutesService::composer($minutes->fresh())->values();
+
+        $this->assertSame('كما قاموا بتعريف مساعدي لجنة الخبرة وهم الأستاذ/ عمرو والأستاذ/ منى المساعدة', $values['matter.assistants.introduction']);
+        $this->assertSame('2', $values['matter.assistants.count']);
+        $this->assertStringContainsString('كما قاموا بتعريف مساعدي لجنة الخبرة وهم الأستاذ/ عمرو والأستاذ/ منى المساعدة', $values['minutes.opening']);
+    }
+
+    public function test_an_external_assistant_on_the_matter_and_on_the_minutes_is_introduced_once_after_the_experts_own(): void
+    {
+        // The external expert's assistant put on the matter first, the expert's own after.
+        $external = $this->assistant($this->expert->id);
+        $external->update(['legal_name' => null]);
+        $own = Party::factory()->create(['name' => 'عمرو', 'legal_name' => null]);
+        MatterParty::create(['matter_id' => $this->matter->id, 'role' => 'expert', 'type' => 'assistant', 'party_id' => $own->id]);
+        $minutes = $this->minutes();
+        $minutes->update(['attendees' => [
+            ['present' => true, 'name' => 'سارة المساعدة', 'party_id' => $external->id, 'represents' => $this->expert->id, 'as' => MinutesService::EXTERNAL_ASSISTANT],
+            // The same typed again by hand: still once.
+            ['present' => false, 'name' => ' سارة  المساعدة ', 'represents' => $this->expert->id, 'as' => MinutesService::EXTERNAL_ASSISTANT],
+        ]]);
+
+        $values = MinutesService::composer($minutes->fresh())->values();
+
+        $this->assertSame('كما قاموا بتعريف مساعدي لجنة الخبرة وهم الأستاذ/ عمرو والأستاذ/ سارة المساعدة', $values['matter.assistants.introduction']);
+        $this->assertSame('الأستاذ/ عمرو والأستاذ/ سارة المساعدة', $values['matter.assistants.titled']);
+        $this->assertSame('2', $values['matter.assistants.count']);
+    }
+
+    public function test_an_external_assistant_added_at_the_meeting_and_saved_stays_introduced(): void
+    {
+        $minutes = $this->minutes();
+        $minutes->update(['opening' => '{{matter.assistants.introduction}}']);
+
+        $this->recordPage($minutes->fresh())
+            ->set('data.attendees.new', ['present' => true])
+            ->set('data.attendees.new.name', 'منى المساعدة')
+            ->set('data.attendees.new.represents', $this->expert->id)
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $values = MinutesService::composer($minutes->fresh())->values();
+
+        $this->assertSame('كما قاموا بتعريف مساعد لجنة الخبرة الأستاذ/ منى المساعدة', $values['matter.assistants.introduction']);
+        $this->assertSame('1', $values['matter.assistants.count']);
+    }
 }
