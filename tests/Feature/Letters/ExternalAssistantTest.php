@@ -286,4 +286,20 @@ class ExternalAssistantTest extends TestCase
         $minutes->update(['attendees' => [['present' => true, ...$line]]]);
         $this->assertSame('كما قاموا بتعريف مساعدي لجنة الخبرة وهم الأستاذ/ عمرو والأستاذ/ سارة المساعدة', $introduction());
     }
+
+    public function test_an_external_assistant_has_no_signature_line(): void
+    {
+        $minutes = $this->minutes();
+        $minutes->update(['attendees' => [
+            ['present' => true, 'title' => 'الأستاذ/', 'name' => 'خالد الخبير', 'capacity' => 'الخبير الخارجي', 'party_id' => $this->expert->id],
+            ['present' => true, 'title' => 'الأستاذ/', 'name' => 'منى المساعدة', 'represents' => $this->expert->id, 'as' => MinutesService::EXTERNAL_ASSISTANT],
+        ]]);
+
+        $composer = MinutesService::composer($minutes->fresh());
+
+        $this->assertSame(['الأستاذ/ خالد الخبير'], $composer->signatureNames());
+        $this->assertStringContainsString('خالد الخبير', $composer->signaturesHtml());
+        $this->assertStringNotContainsString('منى المساعدة', $composer->signaturesHtml());
+        $this->assertStringNotContainsString('منى المساعدة', $composer->values()[LetterComposer::SIGNATURES]);
+    }
 }

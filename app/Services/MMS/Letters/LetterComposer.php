@@ -933,14 +933,15 @@ class LetterComposer
 
     /**
      * The names of the minutes' attendees who were present, with their title
-     * — who signs it.
+     * — who signs it (an external expert's assistant does not).
      *
      * @return list<string>
      */
     public function signatureNames(): array
     {
         return collect((array) (((array) ($this->inputs[self::MINUTES] ?? []))['attendees'] ?? []))
-            ->filter(fn ($a) => is_array($a) && ! empty($a['present']) && filled($a['name'] ?? null))
+            // An external expert's assistant does not sign: they are introduced, not among the attendees.
+            ->filter(fn ($a) => is_array($a) && ! empty($a['present']) && filled($a['name'] ?? null) && ($a['as'] ?? null) !== MinutesService::EXTERNAL_ASSISTANT)
             ->map(fn (array $a) => trim(trim((string) ($a['title'] ?? '')).' '.trim((string) $a['name'])))
             ->values()
             ->all();
