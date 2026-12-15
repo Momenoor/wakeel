@@ -264,4 +264,26 @@ class ExternalAssistantTest extends TestCase
         $this->assertSame('1', $values['minutes.attendees.count']);
         $this->assertSame('الأستاذ/ خالد الخبير', $values['minutes.attendees.others']);
     }
+
+    public function test_an_external_assistant_is_introduced_only_when_ticked_present(): void
+    {
+        $own = Party::factory()->create(['name' => 'عمرو', 'legal_name' => null]);
+        MatterParty::create(['matter_id' => $this->matter->id, 'role' => 'expert', 'type' => 'assistant', 'party_id' => $own->id]);
+        $external = $this->assistant($this->expert->id);
+        $external->update(['legal_name' => null]);
+        $minutes = $this->minutes();
+        $line = ['name' => 'سارة المساعدة', 'party_id' => $external->id, 'represents' => $this->expert->id, 'as' => MinutesService::EXTERNAL_ASSISTANT];
+        $introduction = fn (): string => MinutesService::composer($minutes->fresh())->values()['matter.assistants.introduction'];
+
+        // On the matter, not on the minutes' attendees: the experts' own assistant alone.
+        $this->assertSame('كما قاموا بتعريف مساعد لجنة الخبرة الأستاذ/ عمرو', $introduction());
+
+        // On the attendees, not ticked present: still not.
+        $minutes->update(['attendees' => [['present' => false, ...$line], ['present' => false, 'name' => 'منى', 'represents' => $this->expert->id, 'as' => MinutesService::EXTERNAL_ASSISTANT]]]);
+        $this->assertSame('كما قاموا بتعريف مساعد لجنة الخبرة الأستاذ/ عمرو', $introduction());
+
+        // Ticked present: beside the experts' own.
+        $minutes->update(['attendees' => [['present' => true, ...$line]]]);
+        $this->assertSame('كما قاموا بتعريف مساعدي لجنة الخبرة وهم الأستاذ/ عمرو والأستاذ/ سارة المساعدة', $introduction());
+    }
 }

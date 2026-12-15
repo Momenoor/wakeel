@@ -197,15 +197,16 @@ class MatterPlaceholders
      * Every assistant of the expert committee: the experts' own first, then the external experts' assistants
      * beside them — party id => their legal name (else their name), each once.
      *
+     * @param  list<string>  $types  the kinds wanted: the experts' own (assistant), the external experts' (external-assistant)
      * @return Collection<int, string>
      */
-    public static function assistants(Matter $matter): Collection
+    public static function assistants(Matter $matter, array $types = ['assistant', 'external-assistant']): Collection
     {
         $matter->loadMissing('matterParties.party');
 
         return $matter->matterParties
             ->filter(fn (MatterParty $mp): bool => empty($mp->parent_id) && $mp->role === 'expert'
-                && in_array($mp->type, ['assistant', 'external-assistant'], true) && filled($mp->party?->legalName()))
+                && in_array($mp->type, $types, true) && filled($mp->party?->legalName()))
             ->sortBy(fn (MatterParty $mp): int => $mp->type === 'assistant' ? 0 : 1)
             ->mapWithKeys(fn (MatterParty $mp): array => [(int) $mp->party_id => (string) $mp->party->legalName()])
             ->unique();

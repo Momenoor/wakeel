@@ -545,20 +545,22 @@ class MinutesService
     }
 
     /**
-     * The assistants the minutes introduce ({{matter.assistants.introduction}}): the matter's — the experts' own,
-     * then the external experts' — and beside them every external expert's assistant on the minutes' attendees,
-     * as soon as they are put there (before the save keeps them on the matter), each once.
+     * The assistants the minutes introduce ({{matter.assistants.introduction}}): the experts' own assistants on the
+     * matter, and beside them the external experts' assistants ticked present on the minutes' attendees — picked
+     * from the matter's or typed by hand, before the save keeps them on the matter — each once.
      *
      * @param  array<int, mixed>  $attendees
      * @return list<string>
      */
     public static function assistantNames(Matter $matter, array $attendees): array
     {
-        $assistants = MatterPlaceholders::assistants($matter);
+        $assistants = MatterPlaceholders::assistants($matter, ['assistant']);
         $known = $assistants->keys()->all();
         $names = $assistants->map(fn (string $name): string => self::nameKey($name))->all();
 
-        $lines = collect($attendees)->filter(fn ($a): bool => is_array($a) && ($a['as'] ?? null) === self::EXTERNAL_ASSISTANT && filled(trim((string) ($a['name'] ?? ''))));
+        // An external expert's assistant only when ticked present at the meeting.
+        $lines = collect($attendees)->filter(fn ($a): bool => is_array($a) && ! empty($a['present'])
+            && ($a['as'] ?? null) === self::EXTERNAL_ASSISTANT && filled(trim((string) ($a['name'] ?? ''))));
         $parties = Party::query()->whereKey($lines->pluck('party_id')->filter()->all())->get()->keyBy('id');
 
         foreach ($lines as $line) {
@@ -573,6 +575,7 @@ class MinutesService
             }
 
             $assistants->push($name);
+            $known[] = (int) $party?->getKey();
             $names[] = self::nameKey($name);
         }
 
