@@ -245,4 +245,23 @@ class ExternalAssistantTest extends TestCase
         $this->assertSame('كما قاموا بتعريف مساعد لجنة الخبرة الأستاذ/ منى المساعدة', $values['matter.assistants.introduction']);
         $this->assertSame('1', $values['matter.assistants.count']);
     }
+
+    public function test_an_external_assistant_is_introduced_and_not_listed_among_the_attendees(): void
+    {
+        $minutes = $this->minutes();
+        $minutes->update(['attendees' => [
+            ['present' => true, 'title' => 'الأستاذ/', 'name' => 'خالد الخبير', 'capacity' => 'الخبير الخارجي', 'party_id' => $this->expert->id],
+            ['present' => true, 'title' => 'الأستاذ/', 'name' => 'منى المساعدة', 'capacity' => 'مساعد الخبير الخارجي (الأستاذ/ خالد الخبير)',
+                'represents' => $this->expert->id, 'as' => MinutesService::EXTERNAL_ASSISTANT],
+        ]]);
+
+        $values = MinutesService::composer($minutes->fresh())->values();
+
+        $this->assertSame('كما قاموا بتعريف مساعد لجنة الخبرة الأستاذ/ منى المساعدة', $values['matter.assistants.introduction']);
+        $this->assertStringContainsString('خالد الخبير', $values['minutes.attendees']);
+        $this->assertStringNotContainsString('منى المساعدة', $values['minutes.attendees']);
+        $this->assertStringNotContainsString('مساعد الخبير الخارجي', $values['minutes.attendees']);
+        $this->assertSame('1', $values['minutes.attendees.count']);
+        $this->assertSame('الأستاذ/ خالد الخبير', $values['minutes.attendees.others']);
+    }
 }

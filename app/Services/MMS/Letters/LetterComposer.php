@@ -225,12 +225,14 @@ class LetterComposer
         if ($minutes !== []) {
             $values = [...$values, ...MatterPlaceholders::assistantValues(MinutesService::assistantNames($this->matter, (array) ($minutes['attendees'] ?? [])))];
         }
-        $values['minutes.attendees'] = self::attendeesHtml((array) ($minutes['attendees'] ?? []), (array) ($this->template->minutes_attendees ?? []), $this->isArabic(), self::attendeeParties($this->matter, $this->isArabic()));
+        // The external experts' assistants are introduced ({{matter.assistants.introduction}}), not listed among the attendees.
+        $listed = array_values(array_filter((array) ($minutes['attendees'] ?? []), fn ($a): bool => ! is_array($a) || ($a['as'] ?? null) !== MinutesService::EXTERNAL_ASSISTANT));
+        $values['minutes.attendees'] = self::attendeesHtml($listed, (array) ($this->template->minutes_attendees ?? []), $this->isArabic(), self::attendeeParties($this->matter, $this->isArabic()));
         // How many attended — {{if minutes.attendees.count > 1 ? الحاضرين : الحاضر}}.
-        $values['minutes.attendees.count'] = (string) collect($minutes['attendees'] ?? [])
+        $values['minutes.attendees.count'] = (string) collect($listed)
             ->filter(fn ($a) => is_array($a) && ! empty($a['present']) && filled($a['name'] ?? null))
             ->count();
-        $values = [...$values, ...$this->attendanceValues((array) ($minutes['attendees'] ?? []))];
+        $values = [...$values, ...$this->attendanceValues($listed)];
         $values['minutes.qa'] = $this->questionsHtml((array) ($minutes['items'] ?? []));
         $values[self::SIGNATURES] = $this->signaturesHtml();
         $ended = filled($minutes['ended_at'] ?? null) ? Carbon::parse($minutes['ended_at']) : null;
