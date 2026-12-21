@@ -234,7 +234,12 @@
                         @endif
                     </td>
                     <td>{{ $line['mobile'] ?? '—' }}</td>
-                    <td class="amount">{{ number_format($line['salary'], 2) }}</td>
+                    {{-- Nothing to pay this month: ON LEAVE, not 0.00 (the total still adds the 0). --}}
+                    @if (\App\Models\Payslip::isOnLeavePay($line['salary']))
+                        <td class="amount on-leave"><strong>{{ \App\Models\Payslip::ON_LEAVE_LABEL }}</strong></td>
+                    @else
+                        <td class="amount">{{ number_format($line['salary'], 2) }}</td>
+                    @endif
                 </tr>
             @endforeach
         </tbody>

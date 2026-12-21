@@ -15,6 +15,20 @@ class Payslip extends Model
 {
     use LogsActivity;
 
+    /**
+     * What the payroll shows, in place of 0.00, for an employee with nothing
+     * to be paid this month: the payslips table and the bank's salary form.
+     */
+    public const ON_LEAVE_LABEL = 'ON LEAVE';
+
+    /**
+     * A net pay of exactly nothing (not a negative one, which is flagged for review).
+     */
+    public static function isOnLeavePay(float|int|string|null $netPay): bool
+    {
+        return is_numeric($netPay) && round((float) $netPay, 2) == 0.0;
+    }
+
     protected $fillable = [
         'payroll_run_id',
         'party_id',

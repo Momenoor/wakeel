@@ -135,9 +135,18 @@ class PayslipsRelationManager extends RelationManager
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
                 TextColumn::make('net_pay')
                     ->label(__('Net Pay'))
-                    ->aed()
+                    // Nothing to pay this month reads ON LEAVE, not a 0.00 to be
+                    // mistaken for a missed salary; the total still adds the numbers.
+                    ->formatStateUsing(fn ($state): mixed => Payslip::isOnLeavePay($state)
+                        ? '<strong>'.Payslip::ON_LEAVE_LABEL.'</strong>'
+                        : Currency::format($state, 2))
+                    ->html()
                     ->weight('bold')
-                    ->color(fn (Payslip $record): string => $record->needs_review ? 'danger' : 'success')
+                    ->color(fn (Payslip $record): string => match (true) {
+                        $record->needs_review => 'danger',
+                        Payslip::isOnLeavePay($record->net_pay) => 'warning',
+                        default => 'success',
+                    })
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
                 TextColumn::make('eosg_accrued')
                     ->label(__('Gratuity Accrued'))
