@@ -18,6 +18,7 @@ use App\Services\Push\VapidKeys;
 use App\Support\Branding;
 use App\Support\Dates;
 use App\Support\Dock;
+use App\Support\ExpiredUploads;
 use App\Support\Live;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Filament\Facades\Filament;
@@ -132,7 +133,9 @@ class MmsPanelProvider extends PanelProvider
         // When each user was last in Wakeel.
         LastSeen::register();
         FilamentTimezone::set(config('app.timezone'));
-        FileUpload::configureUsing(fn (FileUpload $component) => $component->maxSize(1024 * 1024 * 50));
+        // A file uploaded long before the form is saved, cleared from the server meanwhile: "upload it again" on
+        // the field, not an error 500 — checked before its size.
+        FileUpload::configureUsing(fn (FileUpload $component) => ExpiredUploads::guard($component)->maxSize(1024 * 1024 * 50));
 
         FilamentView::registerRenderHook(
             PanelsRenderHook::PAGE_START,

@@ -16,6 +16,7 @@ use Mpdf\Config\ConfigVariables;
 use Mpdf\Config\FontVariables;
 use Mpdf\Exception\FontException;
 use Mpdf\Mpdf;
+use Mpdf\MpdfException;
 use Mpdf\Output\Destination;
 
 /**
@@ -49,24 +50,60 @@ class EmailPdf
         ?string $mailbox = null,
         bool $received = false,
     ): string {
-        $html = self::withoutCharset($html);
+        $html = self::flatBorders(self::withoutCharset($html));
         $font = Branding::emailPdfFont();
-        $draw = fn (?LetterFont $font, bool $otl): string => self::draw($subject, $html, $sender, $toName, $to, $cc, $bcc, $attachments, $sentAt, $mailbox, $received, $font, $otl);
+        $draw = fn (?LetterFont $font, bool $otl, string $html): string => self::draw($subject, $html, $sender, $toName, $to, $cc, $bcc, $attachments, $sentAt, $mailbox, $received, $font, $otl);
 
         // A font the PDF engine can't use (a file without the tables Arabic needs, one with PostScript outlines): without them, then the standard font — the email is kept all the same.
         $attempts = $font ? [[$font, true], [$font, false], [null, false]] : [[null, false]];
 
         foreach ($attempts as $i => [$try, $otl]) {
             try {
-                return $draw($try, $otl);
+                return $draw($try, $otl, $html);
             } catch (FontException $e) {
                 if ($i === array_key_last($attempts)) {
                     throw $e;
                 }
 
                 report($e);
+            } catch (MpdfException $e) {
+                // A colour of the email's the PDF engine can't draw ("Invalid color input…"): the email drawn again
+                // without its own colours and borders — its words kept, not the whole email lost.
+                if (! str_contains($e->getMessage(), 'color') || $html === ($plain = self::withoutColors($html))) {
+                    throw $e;
+                }
+
+                return $draw($try, $otl, $plain);
             }
         }
+    }
+
+    /**
+     * Borders drawn in relief (inset, outset, groove, ridge — an Outlook table's) drawn solid: mPDF shades their
+     * colour lighter and darker, and one with no colour it knows ("windowtext", or none) stops the whole PDF with
+     * "Invalid color input, binary color string expected".
+     */
+    public static function flatBorders(string $html): string
+    {
+        // In a style (attribute or sheet): a border declaration's own words, up to its end.
+        return (string) preg_replace_callback(
+            '/(?<![-\w])(border(?:-(?:top|right|bottom|left))?(?:-style)?\s*:)([^;"\'}>]*)/i',
+            fn (array $m): string => $m[1].preg_replace('/\b(?:inset|outset|groove|ridge)\b/i', 'solid', $m[2]),
+            $html,
+        );
+    }
+
+    /** The email without colours of its own: its colours, backgrounds and borders left out — the words kept. */
+    public static function withoutColors(string $html): string
+    {
+        $html = (string) preg_replace('/<style\b[^>]*>.*?<\/style>/is', '', $html);
+        $html = (string) preg_replace('/\s(?:bgcolor|color|bordercolor|border)\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $html);
+
+        return (string) preg_replace_callback(
+            '/(\sstyle\s*=\s*)("[^"]*"|\'[^\']*\')/i',
+            fn (array $m): string => $m[1].preg_replace('/(?<![-\w])(?:[\w-]*color|background(?:-[\w-]+)?|border(?:-[\w-]+)?|outline(?:-[\w-]+)?|box-shadow|text-shadow)\s*:[^;"\']*;?/i', '', $m[2]),
+            $html,
+        );
     }
 
     private static function draw(

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\MatterOneDriveFolder;
 use App\Services\MMS\MatterOneDriveFolders;
+use App\Services\MMS\OneDriveNotFound;
 use App\Support\RequestMemo;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -50,6 +51,16 @@ class CreateMatterOneDriveFolder implements ShouldQueue
         try {
             $folders->create($folder);
         } catch (Throwable $exception) {
+            // A folder it was to be made in (the case's main folder, made for another phase) renamed, moved or
+            // deleted by hand in OneDrive: trying again in a minute finds it no more. The reason kept on the folder
+            // for the matter page, which offers a retry — not three failures on Error tracking.
+            if ($exception instanceof OneDriveNotFound && $exception->isItem()) {
+                Log::info('OneDrive folder not made: '.$exception->getMessage(), ['folder' => $folder->getKey()]);
+                $this->failed($exception);
+
+                return;
+            }
+
             // Run straight away (QUEUE_CONNECTION=sync) there are no
             // retries, and throwing would fail the save of the matter
             // itself — record why and let the matter page offer a retry.

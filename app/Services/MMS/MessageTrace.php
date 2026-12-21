@@ -5,6 +5,8 @@ namespace App\Services\MMS;
 use App\Enums\DeliveryStatus;
 use App\Models\MatterEmail;
 use App\Support\Integrations;
+use App\Support\Outage;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -40,6 +42,11 @@ final class MessageTrace
 
     /** Set while Microsoft refuses (the permission not given): not asked again until it ends. */
     private const REFUSED = 'message_trace_refused';
+
+    /** Microsoft 365 out for this long (every run failing) is an error to look into. */
+    public const OUTAGE_MINUTES = 120;
+
+    private const OUTAGE = 'message-trace';
 
     public function __construct(private readonly OutlookCalendarService $graph) {}
 
@@ -93,11 +100,16 @@ final class MessageTrace
                     return ['checked' => $pending->count(), 'updated' => $updated];
                 }
 
-                report($e);
+                // Microsoft 365 out for now (500 "Query failed", 502, 503): the next run (a quarter of an hour away)
+                // looks again — an error to look into only once it has lasted.
+                if (! ($e instanceof GraphUnavailable) || Outage::lasted(self::OUTAGE, self::OUTAGE_MINUTES)) {
+                    report($e);
+                }
 
                 continue;
             }
 
+            Outage::over(self::OUTAGE);
             $updated += $this->settle($emails, $traces, $details);
         }
 
@@ -238,7 +250,14 @@ final class MessageTrace
 
     private function get(string $url): Response
     {
-        $response = Http::withToken($this->graph->getAccessToken())->timeout(60)->get($url);
+        $response = Http::withToken($this->graph->getAccessToken())->timeout(60)
+            // Microsoft 365 out for a moment (429, 500 "Query failed", 502…): asked once more.
+            ->retry(2, 2000, fn (Throwable $e): bool => $e instanceof RequestException && GraphUnavailable::isTransient($e->response->status()), throw: false)
+            ->get($url);
+
+        if (GraphUnavailable::isTransient($response->status())) {
+            throw GraphUnavailable::from($response);
+        }
 
         if ($response->failed()) {
             throw new RuntimeException('Microsoft Graph '.$response->status().': '.($response->json('error.message') ?? Str::limit($response->body(), 300)));

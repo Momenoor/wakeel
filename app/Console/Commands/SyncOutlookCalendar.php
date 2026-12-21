@@ -5,7 +5,9 @@ namespace App\Console\Commands;
 use App\Models\CalendarEvent;
 use App\Services\MMS\Calendar\EventMatterLinker;
 use App\Services\MMS\Calendar\OutlookCalendarSync;
+use App\Services\MMS\GraphUnavailable;
 use App\Services\MMS\OutlookCalendarService;
+use App\Support\Outage;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Carbon;
@@ -28,6 +30,11 @@ class SyncOutlookCalendar extends Command
 
     protected $description = 'Sync the shared Outlook calendar and link events to matters';
 
+    /** Microsoft out for this long (every run failing) is an error to look into. */
+    public const OUTAGE_MINUTES = 120;
+
+    private const OUTAGE = 'outlook-calendar';
+
     public function handle(OutlookCalendarService $outlook, OutlookCalendarSync $sync, EventMatterLinker $linker): int
     {
         if ($this->option('link')) {
@@ -46,11 +53,19 @@ class SyncOutlookCalendar extends Command
 
         try {
             $counts = $sync->sync($from, $to);
-        } catch (ConnectionException $exception) {
-            // Microsoft out of reach even after a second try: the next run (in
-            // five minutes) picks it up. A line in the log, not an error report.
+            Outage::over(self::OUTAGE);
+        } catch (ConnectionException|GraphUnavailable $exception) {
+            // Microsoft out of reach, or out for now (503 "Service Unavailable"), even after a second try: the next
+            // run (in five minutes) picks it up. A line in the log and a run that ends well — not "the scheduled
+            // command failed" — until it has lasted.
             $this->warn('Outlook sync skipped: '.$exception->getMessage());
             Log::warning('Outlook calendar sync skipped — Microsoft could not be reached: '.$exception->getMessage());
+
+            if (! Outage::lasted(self::OUTAGE, self::OUTAGE_MINUTES)) {
+                return self::SUCCESS;
+            }
+
+            report($exception);
 
             return self::FAILURE;
         } catch (Throwable $exception) {

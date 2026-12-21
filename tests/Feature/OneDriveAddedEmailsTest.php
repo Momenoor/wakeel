@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Enums\ProgressType;
+use App\Jobs\CreateMatterOneDriveFolder;
+use App\Models\ErrorReport;
 use App\Models\Matter;
 use App\Models\MatterContact;
 use App\Models\MatterEmail;
@@ -16,9 +18,11 @@ use App\Services\MMS\EmailFile;
 use App\Services\MMS\MatterOneDriveFolders;
 use App\Services\MMS\OneDriveAddedEmails;
 use App\Services\MMS\OneDriveClient;
+use App\Services\MMS\OneDriveNotFound;
 use App\Services\MMS\ReceivedEmailFiling;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use Mockery;
 use Tests\Support\MemoryOneDrive;
 use Tests\TestCase;
 
@@ -65,6 +69,48 @@ class OneDriveAddedEmailsTest extends TestCase
     {
         return "From: {$from}\r\nTo: {$to}\r\n".($cc !== '' ? "Cc: {$cc}\r\n" : '')."Subject: {$subject}\r\nMessage-ID: <{$id}>\r\n"
             ."Date: Thu, 29 Oct 2026 10:00:00 +0400\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nPlease find our claim.\r\n";
+    }
+
+    /** A folder renamed, moved or deleted by hand in OneDrive: its id answers 404 itemNotFound. */
+    public static function gone(): OneDriveNotFound
+    {
+        return new OneDriveNotFound(__('The folder or file is no longer in OneDrive: renamed, moved or deleted there.').' The resource could not be found.', 'itemNotFound');
+    }
+
+    public function test_a_matter_folder_gone_from_onedrive_is_not_a_warning_every_half_hour(): void
+    {
+        $this->app->instance(OneDriveClient::class, new class('root-555') extends MemoryOneDrive
+        {
+            public function childrenOfMany(string $user, array $folderIds): array
+            {
+                throw OneDriveAddedEmailsTest::gone();
+            }
+        });
+
+        $result = app(OneDriveAddedEmails::class)->readDue();
+
+        // Said on the run; the matter's people are told by the daily folder check — not on Error tracking.
+        $this->assertCount(1, $result['errors']);
+        $this->assertSame(0, ErrorReport::query()->count());
+        // Read at the back of the queue next time, not first again.
+        $this->assertNotNull(MatterOneDriveFolder::query()->where('matter_id', $this->matter->id)->value('emails_read_at'));
+    }
+
+    public function test_a_folder_to_be_made_in_one_gone_from_onedrive_fails_once_with_its_reason(): void
+    {
+        $folder = MatterOneDriveFolder::query()->where('matter_id', $this->matter->id)->sole();
+        $folder->update(['status' => MatterOneDriveFolder::PENDING, 'drive_item_id' => null]);
+        $folders = Mockery::mock(MatterOneDriveFolders::class);
+        $folders->shouldReceive('create')->once()->andThrow(self::gone());
+
+        // On the queue: no tries again a minute and five minutes later, each an error — the reason kept for the
+        // matter page, which offers a retry.
+        $job = (new CreateMatterOneDriveFolder($folder->id))->withFakeQueueInteractions();
+        $job->handle($folders);
+
+        $job->assertNotFailed()->assertNotReleased();
+        $this->assertSame(MatterOneDriveFolder::FAILED, $folder->fresh()->status);
+        $this->assertStringContainsString('The resource could not be found.', (string) $folder->fresh()->error);
     }
 
     public function test_an_email_put_in_the_folder_is_added_and_left_where_it_was_put(): void

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\DeliveryStatus;
 use App\Filament\Mms\Resources\Matters\Pages\ViewMatter;
 use App\Filament\Mms\Resources\Matters\RelationManagers\EmailsRelationManager;
+use App\Models\ErrorReport;
 use App\Models\MailSender;
 use App\Models\Matter;
 use App\Models\MatterEmail;
@@ -18,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -173,6 +175,24 @@ class MessageTraceTest extends TestCase
 
         // Not asked again while it waits.
         $this->assertSame([], $this->asked);
+    }
+
+    public function test_microsoft_365_out_for_a_moment_is_asked_again_and_an_error_only_once_it_has_lasted(): void
+    {
+        Sleep::fake();
+        $email = $this->sent('office', 'abc@jpa.ae', ['court@gov.ae'], now()->subMinutes(30));
+        $this->microsoft([], 500);
+
+        // "Query failed" (500): asked once more, then left for the next run — not an error on Error tracking.
+        app(MessageTrace::class)->run();
+        $this->assertCount(2, collect($this->asked)->filter(fn (string $url): bool => str_contains($url, 'messageTraces?')));
+        $this->assertSame(0, ErrorReport::query()->count());
+        $this->assertNull($email->fresh()->delivery_status);
+
+        // Still out two hours later: now an error to look into.
+        $this->travel(MessageTrace::OUTAGE_MINUTES + 1)->minutes();
+        app(MessageTrace::class)->run();
+        $this->assertSame(1, ErrorReport::query()->count());
     }
 
     public function test_off_by_default_asks_nothing_and_shows_no_column(): void

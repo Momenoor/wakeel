@@ -88,6 +88,9 @@ class MatterRepliesTest extends TestCase
     /** @var list<array<string, mixed>>|null what reading the Microsoft 365 mailbox since a time lists, when not all it holds */
     private ?array $listed = null;
 
+    /** @var list<mixed> what Microsoft 365 answers the next times the mailbox's messages are listed (then as usual) */
+    private array $listingAnswers = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -142,6 +145,10 @@ class MatterRepliesTest extends TestCase
 
             // The mailbox's messages since a time — every folder's.
             if (preg_match('~/messages\?.*receivedDateTime ge~', $url)) {
+                if ($this->listingAnswers !== []) {
+                    return array_shift($this->listingAnswers);
+                }
+
                 return $this->mailReadAllowed
                     ? Http::response(['value' => $this->listed ?? $this->inbox])
                     : Http::response(['error' => ['code' => 'ErrorAccessDenied', 'message' => 'Access is denied.']], 403);
@@ -728,6 +735,32 @@ class MatterRepliesTest extends TestCase
         $result = app(MatterReplyCollector::class)->collect($this->matter->id);
         $this->assertSame(0, $result['replies']);
         $this->assertStringContainsString('Mail.Read', $result['errors'][0]);
+    }
+
+    public function test_a_microsoft_365_server_error_is_asked_again_and_reported_only_once_it_has_lasted(): void
+    {
+        Sleep::fake();
+        MailSender::create(['driver' => MailSender::MICROSOFT, 'address' => 'easar@jpa.ae', 'name' => 'JPA', 'key' => 'easar', 'is_active' => true]);
+        $badGateway = fn () => Http::response('', 502);
+
+        // A 502 now and then (Microsoft 365's gateway giving up on a page of 50 emails): asked again, for a smaller
+        // page — the mailbox read all the same.
+        $this->listingAnswers = [$badGateway(), $badGateway()];
+        $result = app(MatterReplyCollector::class)->collect(null, 30);
+        $this->assertSame([], array_values(array_filter($result['errors'], fn (string $error): bool => str_starts_with($error, 'easar'))));
+        Http::assertSent(fn (Request $request): bool => str_contains(rawurldecode($request->url()), 'receivedDateTime ge') && str_contains(rawurldecode($request->url()), '$top=10'));
+
+        // Still failing after its tries: said on the run, but not an error on Error tracking — the next run reads it.
+        $this->listingAnswers = [$badGateway(), $badGateway(), $badGateway()];
+        $result = app(MatterReplyCollector::class)->collect(null, 30);
+        $this->assertContains('easar: Microsoft Graph 502: ', $result['errors']);
+        $this->assertSame(0, ErrorReport::query()->where('exception', MailboxNotCollected::class)->count());
+
+        // Failing for two hours on end: now an error to look into.
+        $this->travel(MatterReplyCollector::OUTAGE_MINUTES + 1)->minutes();
+        $this->listingAnswers = [$badGateway(), $badGateway(), $badGateway()];
+        app(MatterReplyCollector::class)->collect(null, 30);
+        $this->assertStringContainsString('mailbox "easar"', (string) ErrorReport::query()->where('exception', MailboxNotCollected::class)->sole()->message);
     }
 
     public function test_an_email_is_made_again_from_its_mailbox_each_file_in_its_place(): void

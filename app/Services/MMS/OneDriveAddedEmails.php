@@ -213,6 +213,16 @@ class OneDriveAddedEmails
             if (Cache::add('onedrive-added-emails-failed:'.$first->getKey().':'.md5($e->getMessage()), true, now()->addHours(self::LOGGED_HOURS))) {
                 Log::warning('Emails added in OneDrive not read: '.$e->getMessage(), ['folder' => $first->getKey()]);
             }
+
+            // The matter's folder (or a folder in it) renamed, moved or deleted by hand in OneDrive: not a fault of
+            // the system, and not one that a later run mends — it is the matter's people who are told, by the
+            // daily folder check, and who link the folder again. Not a warning on Error tracking every half hour.
+            if ($e instanceof OneDriveNotFound && $e->isItem()) {
+                MatterOneDriveFolder::query()->whereKey($group->pluck('id')->all())->update(['emails_read_at' => now()]);
+
+                return $added;
+            }
+
             self::track('Emails added in OneDrive not read: '.$e->getMessage(), $e, [
                 'folder' => $first->getKey(),
                 'folder_name' => $first->folder_name,

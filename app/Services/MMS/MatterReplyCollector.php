@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Services\Notifications\Notifier;
 use App\Support\Dates;
 use App\Support\Documents;
+use App\Support\Outage;
 use App\Support\Tolerant;
 use Carbon\CarbonInterface;
 use Closure;
@@ -211,11 +212,20 @@ class MatterReplyCollector
                         Setting::set(self::checkedKey($senderKey), $startedAt->toDateTimeString(), 'mail');
                     }
                 }
+
+                Outage::over(self::outageKey($senderKey));
             } catch (Throwable $e) {
                 Log::warning('Emails not collected from '.$senderKey.': '.$e->getMessage());
+                $result['errors'][] = $senderKey.': '.$e->getMessage();
+
+                // Microsoft 365 out for now (502, 503, 429): the next run (minutes away) reads from where this one
+                // could not — an error to look into only once the mailbox has not been read for a while.
+                if ($e instanceof GraphUnavailable && ! Outage::lasted(self::outageKey($senderKey), self::OUTAGE_MINUTES)) {
+                    continue;
+                }
+
                 // In the error log with the mailbox, the reason and its trace (Settings → Error tracking).
                 report(MailboxNotCollected::for($senderKey, $e));
-                $result['errors'][] = $senderKey.': '.$e->getMessage();
             }
         }
 
@@ -232,6 +242,14 @@ class MatterReplyCollector
         }
 
         return $result;
+    }
+
+    /** Microsoft 365 out for this long on a mailbox (its every run failing with 502, 503…) is an error to look into. */
+    public const OUTAGE_MINUTES = 120;
+
+    private static function outageKey(string $senderKey): string
+    {
+        return 'mailbox:'.mb_strtolower($senderKey);
     }
 
     /**
@@ -2315,10 +2333,14 @@ class MatterReplyCollector
         ];
 
         while ($url !== null) {
-            $response = Http::withToken($this->graph->getAccessToken())->timeout(60)->get($url, $query);
+            $response = $this->graphPage($url, $query);
 
             if ($response->status() === 403) {
                 throw new RuntimeException(__('Microsoft 365 refused to read :mailbox: the app registration needs the Mail.Read application permission, with admin consent.', ['mailbox' => $mailbox]));
+            }
+
+            if (GraphUnavailable::isTransient($response->status())) {
+                throw GraphUnavailable::from($response);
             }
 
             if ($response->failed()) {
@@ -2338,6 +2360,35 @@ class MatterReplyCollector
             // The next link carries the query itself.
             $url = $body['@odata.nextLink'] ?? null;
             $query = null;
+        }
+    }
+
+    /** The smaller page asked for again after a server error: fewer emails (each with its body) for Microsoft 365 to put together. */
+    private const GRAPH_SMALLER_PAGE = 10;
+
+    /**
+     * A page of a mailbox's messages. Microsoft 365 answering 429 or a server error (502 with nothing said, its
+     * gateway giving up on a page of 50 emails with their bodies) is asked again, a moment later and for a smaller
+     * page — not the mailbox failed at once. Still failing, the answer is returned as it is.
+     *
+     * @param  array<string, mixed>|null  $query  null for a next link, which carries its own
+     */
+    private function graphPage(string $url, ?array $query): Response
+    {
+        for ($try = 1; ; $try++) {
+            $response = Http::withToken($this->graph->getAccessToken())->timeout(60)->get($url, $query);
+
+            if (! GraphUnavailable::isTransient($response->status()) || $try >= self::GRAPH_TRIES) {
+                return $response;
+            }
+
+            if ($response->status() >= 500) {
+                $query === null
+                    ? $url = (string) preg_replace('/([?&](?:%24|\$)top=)\d+/i', '${1}'.self::GRAPH_SMALLER_PAGE, $url)
+                    : $query['$top'] = min((int) ($query['$top'] ?? self::GRAPH_SMALLER_PAGE), self::GRAPH_SMALLER_PAGE);
+            }
+
+            Sleep::for(min(max(1, (int) $response->header('Retry-After')), 5))->seconds();
         }
     }
 

@@ -9,6 +9,7 @@ use App\Services\MMS\Calendar\CalendarAlarms;
 use Carbon\Carbon;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -61,8 +62,10 @@ class OutlookCalendarService
      */
     private static function onceMore(PendingRequest $request): PendingRequest
     {
+        // Out of reach, or Microsoft 365 out for a moment (429, 502, 503 "Service Unavailable"): asked once more.
         return $request->connectTimeout(10)
-            ->retry(2, 1000, fn (Throwable $e): bool => $e instanceof ConnectionException, throw: false);
+            ->retry(2, 1000, fn (Throwable $e): bool => $e instanceof ConnectionException
+                || ($e instanceof RequestException && GraphUnavailable::isTransient($e->response->status())), throw: false);
     }
 
     /**
@@ -616,6 +619,10 @@ class OutlookCalendarService
             // would replace — and so drop — the query string it carries.
             $http = self::onceMore(Http::withToken($this->getAccessToken())->timeout(30));
             $response = $query === [] ? $http->get($url) : $http->get($url, $query);
+
+            if (GraphUnavailable::isTransient($response->status())) {
+                throw GraphUnavailable::from($response, 'Failed to read Outlook events: Microsoft Graph ');
+            }
 
             if ($response->failed()) {
                 throw new \RuntimeException('Failed to read Outlook events: '.($response->json('error.message') ?: $response->body()));
