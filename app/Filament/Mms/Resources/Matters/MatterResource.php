@@ -97,8 +97,13 @@ class MatterResource extends Resource
             ->withoutTrashed()
             ->setEagerLoads([])
             ->with(['court', 'type', 'mainPartiesOnly.party'])
-            ->reorder()
-            ->latest('id');
+            ->reorder();
+    }
+
+    /** In the order of the matters list searched: the closest to what was typed first, then newest first. Only the first few are shown. */
+    public static function modifyGlobalSearchQuery(Builder $query, string $search): void
+    {
+        MattersTable::newestFirst(MattersTable::closestFirst($query, $search));
     }
 
     public static function getGlobalSearchResultTitle(Model $record): string

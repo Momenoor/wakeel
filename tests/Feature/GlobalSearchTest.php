@@ -135,4 +135,26 @@ class GlobalSearchTest extends TestCase
         $this->assertSame(['2024/4321'], $titles('Uniquely'));
         $this->assertArrayHasKey(__('Court'), MatterResource::getGlobalSearchResults('4321')->first()->details);
     }
+
+    public function test_the_closest_matter_comes_first_however_many_newer_ones_are_found(): void
+    {
+        $add = fn (string $number, int $year, int $daysAgo) => Matter::factory()->create(['number' => $number, 'year' => $year])
+            ->forceFill(['created_at' => now()->subDays($daysAgo)])->saveQuietly();
+
+        // More newer matters with a 5 in their number than are shown: the very matter was left out altogether.
+        $add('5', 2026, 60);
+        $add('57', 2026, 50);
+        foreach (range(1, 12) as $i) {
+            $add((string) (26500 + $i), 2026, 20 - $i);
+        }
+
+        $titles = fn (string $search) => MatterResource::getGlobalSearchResults($search)->pluck('title')->all();
+
+        foreach (['5/2026', '2026/5', '5'] as $search) {
+            $found = $titles($search);
+            $this->assertCount(10, $found, $search);
+            // Then, equally close, the newest first.
+            $this->assertSame(['2026/5', '2026/57', '2026/26512', '2026/26511'], array_slice($found, 0, 4), $search);
+        }
+    }
 }
