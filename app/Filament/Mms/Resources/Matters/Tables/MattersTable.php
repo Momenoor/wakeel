@@ -29,6 +29,7 @@ use Filament\Schemas\Components\Fieldset;
 use Filament\Support\Enums\FontWeight;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
@@ -44,9 +45,12 @@ class MattersTable
     public static function configure(Table $table): Table
     {
         return $table
-            // Newest first, each supplementary matter right after its own; after a column chosen to sort by, the same
+            // Searched, the matters closest to what was typed first (closestFirst()). Then, and with nothing searched,
+            // newest first, each supplementary matter right after its own. After a column chosen to sort by, the same
             // order breaks its ties.
-            ->defaultSort(fn (Builder $query): Builder => static::newestFirst($query))
+            ->defaultSort(fn (Builder $query, HasTable $livewire): Builder => static::newestFirst(
+                static::closestFirst($query, (string) $livewire->getTableSearch()),
+            ))
             // One search for the whole table (search()), not one per column.
             ->searchUsing(fn (Builder $query, string $search) => static::search($query, $search))
             ->striped()
@@ -635,6 +639,98 @@ class MattersTable
             'type' => $query->whereHas('type', $any),
             'party' => $query->whereHas('matterParties.party', $any),
         };
+    }
+
+    /**
+     * The matters found (search()) in order of how close each is to the text searched:
+     *
+     *  - a number and a year ("5/2026" or "2026/5"): that very matter (its number written with leading zeros or
+     *    not), then those of that year whose number starts with it (57, 503), then those whose number has it
+     *    elsewhere (85, 26511) — the shorter number first — then the rest;
+     *  - one number: the matters of that number, then of that year, then the numbers starting with it and those
+     *    with it elsewhere, the shorter first, then the rest (found by a fee);
+     *  - several words: the more of them in one party's name, the court's and the type's, the closer.
+     *
+     * Those equally close are left to the order that follows.
+     */
+    public static function closestFirst(Builder $query, string $search): Builder
+    {
+        $words = self::searchWords($search);
+        $numbers = array_values(array_unique(array_filter($words, fn (string $w): bool => ctype_digit($w))));
+        $texts = array_values(array_filter($words, fn (string $w): bool => preg_match('/^\d[\d,.]*$/', $w) !== 1));
+
+        self::closestNumberFirst($query, $numbers);
+
+        if (count($texts) > 1) {
+            self::mostWordsFirst($query, $texts);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Each matter scored by its number and year, the lowest first: 0 the matter itself, from 1000 a number that
+     * starts with the one searched, from 2000 one that has it elsewhere (each plus its length), 9999 any other.
+     *
+     * @param  list<string>  $numbers
+     */
+    private static function closestNumberFirst(Builder $query, array $numbers): void
+    {
+        $exact = $starts = $contains = [];
+        $isYear = fn (string $number): bool => preg_match('/^(19|20)\d{2}$/', $number) === 1;
+
+        // Each number read as the matter's, with each other one that can be a year as its year ("2009/2021": either
+        // way round); a number alone, whatever the year.
+        foreach ($numbers as $i => $number) {
+            $years = count($numbers) === 1
+                ? [null]
+                : array_filter($numbers, fn (string $year, int $j): bool => $j !== $i && $isYear($year), ARRAY_FILTER_USE_BOTH);
+
+            foreach ($years as $year) {
+                $ofYear = $year === null ? '' : 'matters.year = ? and ';
+                $bindings = $year === null ? [] : [(int) $year];
+                $bare = ltrim($number, '0') ?: '0';
+
+                $exact[] = ["when {$ofYear}matters.number in (?, ?, ?, ?) then 0", [...$bindings, $number, $bare, '0'.$bare, '00'.$bare]];
+                $starts[] = ["when {$ofYear}matters.number like ? then 1000 + length(matters.number)", [...$bindings, $number.'%']];
+                $contains[] = ["when {$ofYear}matters.number like ? then 2000 + length(matters.number)", [...$bindings, '%'.$number.'%']];
+            }
+        }
+
+        if ($exact === []) {
+            return;
+        }
+
+        if (count($numbers) === 1 && $isYear($numbers[0])) {
+            $exact[] = ['when matters.year = ? then 1', [(int) $numbers[0]]];
+        }
+
+        $cases = [...$exact, ...$starts, ...$contains];
+
+        $query->orderByRaw(
+            'case '.implode(' ', array_column($cases, 0)).' else 9999 end',
+            array_merge(...array_column($cases, 1)),
+        );
+    }
+
+    /**
+     * The matters with the most of the words first: those in the one party's name that has the most of them, with
+     * those in the court's name and the type's.
+     *
+     * @param  list<string>  $words
+     */
+    private static function mostWordsFirst(Builder $query, array $words): void
+    {
+        $likes = array_map(fn (string $word): string => '%'.$word.'%', $words);
+        $count = fn (string $column): string => implode(' + ', array_fill(0, count($words), "(case when {$column} like ? then 1 else 0 end)"));
+
+        $query->orderByRaw(
+            '(coalesce((select max('.$count('parties.name').') from matter_party'
+            .' inner join parties on parties.id = matter_party.party_id where matter_party.matter_id = matters.id), 0)'
+            .' + coalesce((select '.$count('courts.name').' from courts where courts.id = matters.court_id), 0)'
+            .' + coalesce((select '.$count('types.name').' from types where types.id = matters.type_id), 0)) desc',
+            [...$likes, ...$likes, ...$likes],
+        );
     }
 
     /**

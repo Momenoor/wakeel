@@ -115,4 +115,84 @@ class MattersSearchTest extends TestCase
         // A word found nowhere: nothing.
         $this->assertSame([], $this->found('غيرموجود'));
     }
+
+    /**
+     * The numbers of the matters found, in the order the list shows them.
+     *
+     * @return list<string>
+     */
+    private function foundInOrder(string $search, ?string $sort = null): array
+    {
+        $page = Livewire::test(ListMatters::class)->searchTable($search);
+
+        if ($sort !== null) {
+            $page->sortTable($sort);
+        }
+
+        return $page->instance()
+            ->getTableRecords()
+            ->map(fn (Matter $matter): string => $matter->year.'/'.$matter->number)
+            ->values()
+            ->all();
+    }
+
+    private function matter(string $number, int $year, int $daysAgo, array $attributes = []): Matter
+    {
+        $matter = Matter::factory()->create(['number' => $number, 'year' => $year, 'court_id' => $this->other->court_id, 'type_id' => $this->other->type_id, ...$attributes]);
+        $matter->forceFill(['created_at' => now()->subDays($daysAgo)])->saveQuietly();
+
+        return $matter;
+    }
+
+    public function test_the_matter_searched_for_comes_first_then_the_closest_numbers(): void
+    {
+        // The very matter is the oldest: newest first alone put it last.
+        $this->matter('26511', 2026, 1);
+        $this->matter('Adv015', 2026, 2);
+        $this->matter('3503', 2026, 3);
+        $this->matter('5067', 2025, 4);
+        $this->matter('85', 2026, 5);
+        $this->matter('503', 2026, 6);
+        $this->matter('57', 2026, 7);
+        $this->matter('5', 2026, 8);
+
+        $closest = ['2026/5', '2026/57', '2026/503', '2026/85', '2026/3503', '2026/26511', '2026/Adv015', '2015/571', '2025/5067'];
+
+        foreach (['5/2026', '2026/5', '5 لسنة 2026', '٥/٢٠٢٦'] as $search) {
+            $this->assertSame('2026/5', $this->foundInOrder($search)[0] ?? null, $search);
+        }
+
+        $this->assertSame($closest, $this->foundInOrder('5/2026'));
+        $this->assertSame($closest, $this->foundInOrder('2026/5'));
+    }
+
+    public function test_one_number_puts_that_number_first_then_that_year(): void
+    {
+        $this->matter('12026', 2024, 1);
+        $this->matter('77', 2026, 2);
+        $this->matter('88', 2026, 3);
+        $this->matter('2026', 2023, 4);
+
+        $this->assertSame(['2023/2026', '2026/77', '2026/88', '2024/12026'], $this->foundInOrder('2026'));
+    }
+
+    public function test_the_name_with_more_of_the_words_comes_first(): void
+    {
+        foreach (['شركة النور' => 1, 'شركة الواحة للتجارة' => 2] as $name => $daysAgo) {
+            MatterParty::create(['matter_id' => $this->matter((string) (900 + $daysAgo), 2024, $daysAgo)->id, 'role' => 'party', 'type' => 'plaintiff',
+                'party_id' => Party::factory()->create(['name' => $name])->id]);
+        }
+
+        $this->assertSame('2024/902', $this->foundInOrder('شركة الواحة')[0]);
+    }
+
+    public function test_a_column_chosen_to_sort_by_is_kept_and_no_search_is_newest_first(): void
+    {
+        $this->matter('5', 2026, 9, ['next_session_date' => '2026-03-01']);
+        $this->matter('57', 2026, 8, ['next_session_date' => '2026-01-01']);
+
+        $sorted = $this->foundInOrder('5/2026', 'next_session_date');
+        $this->assertSame(['2026/57', '2026/5'], array_values(array_intersect($sorted, ['2026/57', '2026/5'])));
+        $this->assertSame(['2026/57', '2026/5'], array_slice($this->foundInOrder(''), -2));
+    }
 }
