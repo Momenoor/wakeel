@@ -101,6 +101,8 @@ class Type extends Model
         'phase_keep_folders',
         'creditor_columns',
         'incentive_trigger_type',
+        // Where its fees are income in the books; empty: Expert fees.
+        'income_account_id',
         'allow_current_status_import',
         'exclude_from_incentive_count',
         // One report only: no Review Report request; Confirm Report, approved, sets all three report dates.

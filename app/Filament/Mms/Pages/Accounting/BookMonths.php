@@ -33,7 +33,7 @@ class BookMonths extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-lock-closed';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 12;
 
     public static function canAccess(): bool
     {

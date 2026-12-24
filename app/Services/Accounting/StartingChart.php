@@ -99,6 +99,12 @@ final class StartingChart
         ];
     }
 
+    /** @return array<int, string> the name each account started with, by code */
+    public static function names(): array
+    {
+        return array_map(fn (array $row): string => $row[0], self::accounts());
+    }
+
     /** Written straight to the table: a migration runs it, before whatever the model has later. */
     public function install(): void
     {

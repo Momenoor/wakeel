@@ -29,7 +29,7 @@ class GeneralLedger extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-book-open';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 10;
 
     /** Looked up once per request. */
     private ?float $opening = null;
@@ -64,7 +64,7 @@ class GeneralLedger extends Page implements HasTable
 
     protected function moreFiltersFromAddress(): array
     {
-        return ['account_id' => LedgerAccount::query()->whereKey((int) request()->query('account'))->value('id'), 'party_id' => null];
+        return ['account_id' => LedgerAccount::query()->whereKey((int) request()->query('account'))->value('id'), 'party_id' => Party::query()->whereKey((int) request()->query('party'))->value('id')];
     }
 
     private function account(): ?LedgerAccount
@@ -114,6 +114,8 @@ class GeneralLedger extends Page implements HasTable
             ->query(fn () => app(LedgerReports::class)
                 ->entries($this->companyId(), $this->account()?->withDescendantIds() ?? [], $this->from(), $this->until(), $this->partyId())
                 ->with(['voucher', 'account', 'matter', 'party']))
+            ->modelLabel(__('Entry'))
+            ->pluralModelLabel(__('Entries'))
             ->paginated([50, 100, 'all'])
             ->defaultPaginationPageOption(50)
             // In the order the running balance adds them up.

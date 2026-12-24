@@ -1,0 +1,258 @@
+<?php
+
+namespace App\Filament\Mms\Pages\Accounting;
+
+use App\Enums\VatCode;
+use App\Filament\Mms\Concerns\ReadsCompanyBooks;
+use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
+use App\Filament\Support\BookFields;
+use App\Filament\Support\EntryTable;
+use App\Models\Company;
+use App\Models\VatEntry;
+use App\Models\VatReturn;
+use App\Services\Accounting\VatReturns as Returns;
+use App\Support\Dates;
+use App\Support\ReportExcelAction;
+use App\Support\ReportPrintAction;
+use App\Support\ScreenPermissions;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+
+/** Accounting → VAT return: a period's boxes as the tax authority's form has them, and every entry in them (App\Services\Accounting\VatReturns). */
+class VatReturns extends Page implements HasTable
+{
+    use ReadsCompanyBooks;
+
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-calculator';
+
+    protected static ?int $navigationSort = 8;
+
+    protected static ?string $slug = 'vat-return';
+
+    public static function getNavigationLabel(): string
+    {
+        return __('VAT return');
+    }
+
+    public function getTitle(): string
+    {
+        return __('VAT return');
+    }
+
+    protected function moreFiltersFromAddress(): array
+    {
+        return ['period' => array_key_first($this->periods())];
+    }
+
+    public function filtersForm(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Select::make('company_id')
+                    ->label(__('Company'))
+                    ->options(fn (): array => Company::withBooks())
+                    ->selectablePlaceholder(false)
+                    ->live()
+                    ->afterStateUpdated(fn () => $this->filters['period'] = array_key_first($this->periods())),
+                Select::make('period')
+                    ->label(__('Period'))
+                    ->options(fn (): array => array_map(fn (array $period): string => Dates::date($period[0]).' – '.Dates::date($period[1]), $this->periods()))
+                    ->selectablePlaceholder(false)
+                    ->live(),
+            ])
+            ->columns(['default' => 1, 'sm' => 2])
+            ->statePath('filters');
+    }
+
+    /** @return array<string, array{Carbon, Carbon}> */
+    private function periods(): array
+    {
+        $company = $this->company() ?? Company::query()->whereNotNull('books_start_on')->orderBy('name')->first();
+
+        return $company ? app(Returns::class)->periods($company) : [];
+    }
+
+    private function company(): ?Company
+    {
+        return Company::query()->find($this->companyId());
+    }
+
+    /** The period's last day. */
+    private function periodEnd(): Carbon
+    {
+        $periods = $this->periods();
+
+        return $periods[$this->filters['period'] ?? ''][1] ?? (reset($periods)[1] ?? now()->endOfMonth()->startOfDay());
+    }
+
+    protected function heading(): string
+    {
+        $company = $this->company();
+
+        if ($company === null) {
+            return __('No company has its books open yet.');
+        }
+
+        [$from, $until] = app(Returns::class)->periodOf($company, $this->periodEnd());
+
+        return __(':company, from :from until :until', ['company' => $company->displayName(), 'from' => Dates::date($from), 'until' => Dates::date($until)])
+            .($company->trn ? ' — TRN '.$company->trn : '');
+    }
+
+    protected function reportHeaderComponents(): array
+    {
+        return [
+            Section::make([EmbeddedSchema::make('filtersForm')])->extraAttributes(['class' => 'no-print']),
+            Text::make(fn (): string => $this->heading())->weight('bold'),
+            Text::make(fn (): string => $this->standing())->color(fn (): string => $this->filed() ? 'success' : 'warning'),
+            Section::make(__('The return'))
+                ->schema([
+                    EntryTable::make('boxes', [
+                        TextEntry::make('box')->label(__('Box')),
+                        TextEntry::make('name')->label(__('Description'))->weight(EntryTable::totalWeight(...)),
+                        EntryTable::amount('net', __('Amount')),
+                        EntryTable::amount('vat', __('VAT amount')),
+                    ])->state(fn (): array => $this->boxes()),
+                ]),
+        ];
+    }
+
+    private function filed(): ?VatReturn
+    {
+        return ($company = $this->company()) ? app(Returns::class)->filed($company, $this->periodEnd()) : null;
+    }
+
+    /** Filed, or by when it is to be; and what of its period is not in Wakeel. */
+    private function standing(): string
+    {
+        $company = $this->company();
+
+        if ($company === null) {
+            return '';
+        }
+        if ($filed = $this->filed()) {
+            return __('Filed on :date', ['date' => Dates::date($filed->filed_on)]).($filed->reference ? ' — '.$filed->reference : '');
+        }
+
+        [$from, $until] = app(Returns::class)->periodOf($company, $this->periodEnd());
+
+        return __('To be filed and paid by :date.', ['date' => Dates::date($until->copy()->addDays(Returns::DUE_DAYS))])
+            .($from->lt($company->books_start_on) ? ' '.__('The books start on :date: add the figures from :from until then by "Add from before the books".', ['date' => Dates::date($company->books_start_on), 'from' => Dates::date($from)]) : '');
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function boxes(): array
+    {
+        if (($company = $this->company()) === null) {
+            return [];
+        }
+
+        $boxes = $this->filed()?->boxes ?? app(Returns::class)->boxes($company, $this->periodEnd());
+        $labels = Returns::labels($company);
+        $emirate = array_search($company->emirate ?? 'dubai', array_keys(Company::EMIRATES), true);
+
+        return collect($boxes)->map(fn (array $box, int|string $number): array => [
+            'box' => (string) $number === '1' ? '1'.chr(ord('a') + (int) $emirate) : (string) $number,
+            'name' => $labels[$number],
+            // The last three are of the tax alone.
+            'net' => (int) $number >= 12 ? null : (float) $box['net'],
+            'vat' => (float) $box['vat'],
+            'total' => in_array((string) $number, ['8', '11', '14'], true),
+        ])->values()->all();
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('file')
+                ->label(__('Record as filed'))
+                ->icon('heroicon-o-check-badge')
+                ->color('success')
+                ->modalDescription(__('File it on the tax authority\'s portal first. Here its entries are kept on it, and what is to be paid moves to "VAT due to the tax authority"; pay it from Payments and expenses.'))
+                ->schema([
+                    DatePicker::make('filed_on')->label(__('Filed on'))->default(now())->maxDate(now())->required(),
+                    TextInput::make('reference')->label(__('Reference'))->maxLength(255),
+                ])
+                ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::FILE_VAT_RETURN))
+                ->visible(fn (): bool => $this->company() !== null && $this->filed() === null && $this->periodEnd()->isPast())
+                ->action(fn (array $data) => BookFields::attempt(fn () => app(Returns::class)->file($this->company(), $this->periodEnd(), Carbon::parse($data['filed_on']), $data['reference'] ?? null, auth()->user()), __('Recorded as filed.'))),
+            Action::make('add_from_before')
+                ->label(__('Add from before the books'))
+                ->icon('heroicon-o-plus')
+                ->color('gray')
+                ->modalDescription(__('Figures of this period from the program used before, dated before the books start. They are on the return only: the opening balances already have them.'))
+                ->schema([
+                    Select::make('side')->label(__('Kind'))->options([VatEntry::OUTPUT => __('Sales'), VatEntry::INPUT => __('Expenses')])->default(VatEntry::OUTPUT)->selectablePlaceholder(false)->required(),
+                    Select::make('code')->label(__('VAT'))->options(collect(VatCode::optionsFor(false))->except(VatCode::OUT_OF_SCOPE->value)->all())->default(VatCode::STANDARD->value)->selectablePlaceholder(false)->required()->live(),
+                    BookFields::amount('net', __('Before VAT'))->required(),
+                    BookFields::amount('vat', __('VAT amount'))->default(0)->visible(fn (Get $get): bool => BookFields::code($get('code'))->hasVat()),
+                    DatePicker::make('date')->label(__('Date'))->default(fn (): ?string => $this->company()?->books_start_on->copy()->subDay()->toDateString())->required(),
+                    TextInput::make('description')->label(__('Description'))->required()->maxLength(255),
+                ])
+                ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::FILE_VAT_RETURN))
+                ->visible(fn (): bool => ($company = $this->company()) !== null && $this->filed() === null && app(Returns::class)->periodOf($company, $this->periodEnd())[0]->lt($company->books_start_on))
+                ->action(fn (array $data) => BookFields::attempt(fn () => app(Returns::class)->addFromBefore($this->company(), $data['side'], BookFields::code($data['code']), (float) $data['net'], (float) ($data['vat'] ?? 0), Carbon::parse($data['date']), $data['description']), __('Added.'))),
+            Action::make('withdraw')
+                ->label(__('Take back the filing'))
+                ->icon('heroicon-o-arrow-uturn-left')
+                ->color('danger')
+                ->schema([TextInput::make('reason')->label(__('Reason'))->required()->maxLength(255)])
+                ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::WITHDRAW_VAT_RETURN))
+                ->visible(fn (): bool => $this->filed() !== null)
+                ->action(fn (array $data) => BookFields::attempt(fn () => app(Returns::class)->withdraw($this->filed(), auth()->user(), $data['reason']), __('The return is open again.'))),
+        ];
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->query(fn (): Builder => ($company = $this->company())
+                ? app(Returns::class)->entries($company, $this->periodEnd())->with(['party', 'voucher'])
+                : VatEntry::query()->whereRaw('1 = 0'))
+            ->modelLabel(__('Entry'))
+            ->pluralModelLabel(__('Entries'))
+            ->defaultSort('date')
+            ->emptyStateHeading(__('No VAT in this period'))
+            ->columns([
+                TextColumn::make('date')->label(__('Date'))->date()->sortable(),
+                TextColumn::make('side')->label(__('Kind'))->formatStateUsing(fn (string $state): string => $state === VatEntry::OUTPUT ? __('Sales') : __('Expenses')),
+                TextColumn::make('code')->toggledHiddenOnPhone()->label(__('VAT')),
+                TextColumn::make('party.name')->toggledHiddenOnPhone()->label(__('Party'))->placeholder('—'),
+                TextColumn::make('description')->toggledHiddenOnPhone()->label(__('Description'))->placeholder('—')->limit(60)->wrap(),
+                TextColumn::make('voucher')->label(__('Voucher'))->color('primary')
+                    ->state(fn (VatEntry $record): ?string => $record->voucher?->number())
+                    ->url(fn (VatEntry $record): ?string => $record->voucher && auth()->user()->can('view', $record->voucher) ? JournalVoucherResource::getUrl('view', ['record' => $record->voucher]) : null)
+                    ->placeholder(__('Before the books')),
+                TextColumn::make('net')->label(__('Amount'))->aed()->alignEnd(),
+                TextColumn::make('vat')->label(__('VAT amount'))->aed()->alignEnd(),
+            ])
+            ->recordActions([
+                Action::make('delete')
+                    ->label(__('Delete'))
+                    ->iconButton()
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::FILE_VAT_RETURN))
+                    // Added by hand, and on no return yet.
+                    ->visible(fn (VatEntry $record): bool => $record->journal_voucher_id === null && $record->vat_return_id === null)
+                    ->action(fn (VatEntry $record) => $record->delete()),
+            ])
+            ->headerActions([ReportPrintAction::make(), ReportExcelAction::make()]);
+    }
+}

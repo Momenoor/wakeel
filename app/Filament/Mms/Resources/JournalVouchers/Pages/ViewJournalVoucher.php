@@ -73,6 +73,8 @@ class ViewJournalVoucher extends ViewRecord
                 ->authorize('reverse')
                 ->visible(fn (): bool => $this->getRecord()->isPosted()
                     && $this->getRecord()->kind !== JournalVoucherKind::REVERSAL
+                    // An invoice's, a payment's … is taken back from it.
+                    && $this->getRecord()->source_type === null
                     && ! $this->getRecord()->reversal()->exists())
                 ->action(fn (array $data) => $this->runStep(
                     fn (JournalVouchers $vouchers) => $vouchers->reverse($this->getRecord(), auth()->user(), Carbon::parse($data['date'] ?? $this->getRecord()->date), $data['reason']),

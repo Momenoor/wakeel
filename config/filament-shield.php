@@ -18,8 +18,12 @@ use App\Filament\Mms\Resources\LeaveRequests\LeaveRequestResource;
 use App\Filament\Mms\Resources\LetterItems\LetterItemResource;
 use App\Filament\Mms\Resources\LetterTemplates\LetterTemplateResource;
 use App\Filament\Mms\Resources\Matters\MatterResource;
+use App\Filament\Mms\Resources\MoneyEntries\ReceiptResource;
+use App\Filament\Mms\Resources\MoneyEntries\SupplierPaymentResource;
 use App\Filament\Mms\Resources\PayrollRuns\PayrollRunResource;
 use App\Filament\Mms\Resources\SignatureStamps\SignatureStampResource;
+use App\Filament\Mms\Resources\TradeDocuments\SupplierBillResource;
+use App\Filament\Mms\Resources\TradeDocuments\TaxInvoiceResource;
 use App\Filament\Shared\Clusters\Settings;
 use App\Filament\Shared\Pages\AnnouncementSettings;
 use App\Filament\Shared\Pages\GeneralSettings;
@@ -248,6 +252,16 @@ return [
                 'post',
                 'reverse',
             ],
+            // Of supplier bills and payments too (excluded below): the same records.
+            TaxInvoiceResource::class => [
+                'post',
+                'cancel',
+            ],
+            ReceiptResource::class => [
+                'approve',
+                'post',
+                'cancel',
+            ],
             RoleResource::class => [
                 'viewAny',
                 'view',
@@ -326,6 +340,9 @@ return [
             SignatureStampResource::class,
             // Read-only records behind one permission (View:ErrorReports, below).
             ErrorReportResource::class,
+            // The permissions of tax invoices and of receipts, above, are theirs.
+            SupplierBillResource::class,
+            SupplierPaymentResource::class,
         ],
     ],
 

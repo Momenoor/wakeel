@@ -59,6 +59,14 @@ return [
         'view_trial_balance' => 'ميزان المراجعة',
         'view_general_ledger' => 'دفتر الأستاذ العام',
         'view_book_months' => 'الأشهر والإقفال',
+        'cancel' => 'إلغاء مستند مرحَّل',
+        'view_matter_money' => 'أتعاب القضايا وتحصيلاتها',
+        'view_receivables' => 'المستحق على العملاء',
+        'view_payables' => 'المستحق للموردين',
+        'view_vat_returns' => 'إقرار ضريبة القيمة المضافة',
+        'view_quick_books_import' => 'الاستيراد من كويك بوكس',
+        'file_vat_return' => 'تسجيل تقديم الإقرار الضريبي',
+        'withdraw_vat_return' => 'التراجع عن تقديم الإقرار الضريبي',
 
         // Panel access.
         'access_multiple_systems' => 'الوصول إلى عدة أنظمة',

@@ -2,11 +2,15 @@
 
 namespace App\Services\MMS;
 
+use App\Enums\TradeDocumentKind;
 use App\Models\Fee;
 use App\Models\FeeCreditNote;
+use App\Models\TradeDocument;
+use App\Services\Accounting\TradeDocuments;
 use App\Support\Vat;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 /**
  * A credit note on a fee, added or deleted: the fee reduced by it — its basic amount and its VAT, split as the
@@ -19,8 +23,9 @@ class FeeCreditNotes
 {
     /**
      * @param  array{amount: float|int|string, is_vat_included?: bool, number?: ?string, date: mixed, reason?: ?string}  $data
+     * @param  bool  $fromBooks  written by a credit note issued in Accounting: none is drafted there again
      */
-    public function add(Fee $fee, array $data): FeeCreditNote
+    public function add(Fee $fee, array $data, bool $fromBooks = false): FeeCreditNote
     {
         $entered = round((float) $data['amount'], 2);
         $split = self::withVat($fee)
@@ -31,7 +36,7 @@ class FeeCreditNotes
             throw ValidationException::withMessages(['amount' => __('A credit note can take off at most the fee\'s total, :total.', ['total' => number_format($fee->total, 2)])]);
         }
 
-        return DB::transaction(function () use ($fee, $data, $split): FeeCreditNote {
+        return DB::transaction(function () use ($fee, $data, $split, $fromBooks): FeeCreditNote {
             $note = FeeCreditNote::create([
                 'fee_id' => $fee->getKey(),
                 'matter_id' => $fee->matter_id,
@@ -52,6 +57,11 @@ class FeeCreditNotes
             $fee->creditedBy = null;
             $fee->updateStatus();
 
+            // On a tax invoice: its credit note drafted in Accounting, for the accountant to issue.
+            if (! $fromBooks) {
+                app(TradeDocuments::class)->draftFromFeeNote($note);
+            }
+
             return $note;
         });
     }
@@ -65,10 +75,25 @@ class FeeCreditNotes
         return (bool) $fee->type?->carriesVat() && ! $fee->is_vat_exempt && (float) $fee->vat > 0;
     }
 
+    /** Whether it can be deleted: not once the invoice's credit note was issued for it (Accounting). */
+    public static function canRemove(FeeCreditNote $note): bool
+    {
+        return app(TradeDocuments::class)->documentOf($note)?->isDraft() ?? ! TradeDocument::query()
+            ->where('kind', TradeDocumentKind::CREDIT_NOTE->value)
+            ->whereNotNull('number')->where('number', $note->number)
+            ->whereHas('lines', fn ($query) => $query->where('fee_id', $note->fee_id))
+            ->exists();
+    }
+
     /** Entered by mistake: deleted, the fee given back what it took off (its incentive paid: paid back too). */
     public function remove(FeeCreditNote $note): void
     {
+        if (! self::canRemove($note)) {
+            throw new RuntimeException(__('Its tax credit note was issued in Accounting: it can no longer be deleted.'));
+        }
+
         DB::transaction(function () use ($note): void {
+            app(TradeDocuments::class)->documentOf($note)?->delete();
             $fee = $note->fee;
 
             if ($fee) {

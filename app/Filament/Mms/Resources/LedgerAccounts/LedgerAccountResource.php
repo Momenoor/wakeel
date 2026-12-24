@@ -21,7 +21,7 @@ class LedgerAccountResource extends Resource
 
     protected static string|null|BackedEnum $navigationIcon = 'heroicon-o-list-bullet';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 13;
 
     protected static ?string $recordTitleAttribute = 'name';
 

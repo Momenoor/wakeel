@@ -10,6 +10,7 @@ use App\Models\JournalVoucher;
 use App\Models\User;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -21,6 +22,46 @@ use RuntimeException;
 class JournalVouchers
 {
     public function __construct(private readonly Books $books) {}
+
+    /**
+     * The voucher of an invoice, bill, receipt, payment or VAT return, posted at once: whatever had to be approved was,
+     * on what it is of. Within the transaction that holds the company's books (Books::lock()).
+     *
+     * @param  list<array{account: int, amount: float, party?: int|null, matter?: int|null, description?: string|null}>  $lines  a debit above zero, a credit below
+     */
+    public function record(Model $source, JournalVoucherKind $kind, Company $company, CarbonInterface $date, string $description, ?string $reference, array $lines, User $by, ?int $approvedBy = null): JournalVoucher
+    {
+        $voucher = new JournalVoucher([
+            'company_id' => $company->getKey(),
+            'kind' => $kind,
+            'date' => $date->toDateString(),
+            'reference' => $reference,
+            'description' => $description,
+        ]);
+        $voucher->source()->associate($source);
+        $voucher->created_by = $source->getAttribute('created_by') ?? $by->getKey();
+        $voucher->save();
+
+        foreach (array_values(array_filter($lines, fn (array $line): bool => JournalVoucher::fils($line['amount']) !== 0)) as $position => $line) {
+            $voucher->lines()->create([
+                'ledger_account_id' => $line['account'],
+                'party_id' => $line['party'] ?? null,
+                'matter_id' => $line['matter'] ?? null,
+                'description' => mb_substr((string) ($line['description'] ?? ''), 0, 255) ?: null,
+                'debit' => max(0, round($line['amount'], 2)),
+                'credit' => max(0, -round($line['amount'], 2)),
+                'position' => $position,
+            ]);
+        }
+
+        $this->assertPostable($voucher, $company);
+        $voucher->approved_by = $approvedBy;
+        $voucher->approved_at = $approvedBy === null ? null : now();
+        $this->enter($voucher, $by);
+        $voucher->save();
+
+        return $voucher;
+    }
 
     public function submit(JournalVoucher $voucher): JournalVoucher
     {
@@ -64,16 +105,20 @@ class JournalVouchers
 
     /**
      * Takes a posted voucher back by one of its own, its debits and credits changed over — posted at once: it is the
-     * reversing that is allowed or not. Opening balances are taken back on their own date.
+     * reversing that is allowed or not. Opening balances are taken back on their own date; the voucher of an invoice,
+     * a payment … only through it ($bySource), its VAT taken back with it.
      */
-    public function reverse(JournalVoucher $voucher, User $by, CarbonInterface $date, string $reason): JournalVoucher
+    public function reverse(JournalVoucher $voucher, User $by, CarbonInterface $date, string $reason, bool $bySource = false): JournalVoucher
     {
-        return DB::transaction(function () use ($voucher, $by, $date, $reason): JournalVoucher {
+        return DB::transaction(function () use ($voucher, $by, $date, $reason, $bySource): JournalVoucher {
             $company = $this->books->lock((int) $voucher->company_id);
             $voucher = JournalVoucher::query()->with('lines')->findOrFail($voucher->getKey());
 
             if (! $voucher->isPosted() || $voucher->kind === JournalVoucherKind::REVERSAL) {
                 throw new RuntimeException(__('Only a posted voucher that is not itself a reversal can be reversed.'));
+            }
+            if ($voucher->source_type !== null && ! $bySource) {
+                throw new RuntimeException(__('This voucher is taken back from the document that wrote it.'));
             }
             if ($voucher->reversal()->exists()) {
                 throw new RuntimeException(__('This voucher was already reversed.'));
@@ -95,6 +140,7 @@ class JournalVouchers
                 'description' => __('Reversal of :number: :reason', ['number' => $voucher->number(), 'reason' => $reason]),
             ]);
             $reversal->reverses_id = $voucher->getKey();
+            $reversal->source()->associate($voucher->source);
             $reversal->created_by = $by->getKey();
             $reversal->save();
 
@@ -110,6 +156,16 @@ class JournalVouchers
             $reversal->approved_at = now();
             $this->enter($reversal, $by);
             $reversal->save();
+
+            foreach ($voucher->vatEntries as $entry) {
+                $reversal->vatEntries()->create([
+                    ...$entry->only(['company_id', 'side', 'code', 'party_id']),
+                    'date' => $date->toDateString(),
+                    'net' => -(float) $entry->net,
+                    'vat' => -(float) $entry->vat,
+                    'description' => $reversal->description,
+                ]);
+            }
 
             return $reversal;
         });

@@ -107,6 +107,8 @@ return new class extends Migration
         Schema::dropIfExists('book_months');
         Schema::dropIfExists('journal_lines');
         Schema::dropIfExists('journal_vouchers');
+        // SQLite does not drop a table whose rows hold on to each other.
+        DB::table('ledger_accounts')->update(['parent_id' => null]);
         Schema::dropIfExists('ledger_accounts');
         Schema::table('companies', fn (Blueprint $table) => $table->dropColumn('books_start_on'));
     }

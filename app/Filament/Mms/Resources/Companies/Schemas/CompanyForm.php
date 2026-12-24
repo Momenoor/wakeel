@@ -2,12 +2,16 @@
 
 namespace App\Filament\Mms\Resources\Companies\Schemas;
 
+use App\Filament\Support\BookFields;
+use App\Models\Company;
 use App\Models\PayrollRun;
 use App\Support\Currency;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 
 class CompanyForm
@@ -90,6 +94,56 @@ class CompanyForm
                             ->minValue(0)
                             ->step(0.01)
                             ->helperText(__('Including VAT. Empty: the one in Financial Settings → Payroll.')),
+                    ])
+                    ->columns(2)
+                    ->collapsible(),
+
+                // On its tax invoices and its VAT return (Accounting).
+                Section::make(__('Invoices and VAT'))
+                    ->description(__('Printed on its tax invoices, and used for its VAT return.'))
+                    ->visible(fn (): bool => (bool) config('modules.mms_accounting', true))
+                    ->schema([
+                        BookFields::trn(),
+                        Select::make('emirate')
+                            ->label(__('Emirate'))
+                            ->options(array_map(fn (string $name): string => __($name), Company::EMIRATES))
+                            ->default('dubai')
+                            ->helperText(__('Where its supplies are reported on the VAT return.')),
+                        TextInput::make('invoice_prefix')
+                            ->label(__('Invoice number prefix'))
+                            ->placeholder('INV')
+                            ->alphaNum()
+                            ->maxLength(10)
+                            ->helperText(__('"JP" numbers its invoices JP27-001, JP27-002 …')),
+                        BookFields::partner()
+                            ->helperText(__('Office shares on matters are credited to this partner\'s current account.')),
+                        Select::make('vat_period_months')
+                            ->label(__('VAT return'))
+                            ->options([3 => __('Every three months'), 1 => __('Every month')])
+                            ->default(3)
+                            ->selectablePlaceholder(false)
+                            ->live()
+                            ->required(),
+                        Select::make('vat_first_month')
+                            ->label(__('Its periods'))
+                            ->options([
+                                1 => __('Jan–Mar, Apr–Jun, Jul–Sep, Oct–Dec'),
+                                2 => __('Feb–Apr, May–Jul, Aug–Oct, Nov–Jan'),
+                                3 => __('Mar–May, Jun–Aug, Sep–Nov, Dec–Feb'),
+                            ])
+                            ->default(1)
+                            ->selectablePlaceholder(false)
+                            ->visible(fn (Get $get): bool => (int) $get('vat_period_months') !== 1)
+                            ->required(),
+                        Textarea::make('invoice_address')
+                            ->label(__('Address on invoices'))
+                            ->rows(3)
+                            ->maxLength(1000),
+                        Textarea::make('invoice_payment_details')
+                            ->label(__('Payment details on invoices'))
+                            ->placeholder(__('Bank, account name, IBAN …'))
+                            ->rows(3)
+                            ->maxLength(1000),
                     ])
                     ->columns(2)
                     ->collapsible(),

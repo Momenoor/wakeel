@@ -69,6 +69,7 @@ class Party extends Model
     protected $fillable = [
         'name',
         'legal_name',
+        'trn',
         'name_en',
         'title',
         'entity_kind',
@@ -244,6 +245,9 @@ class Party extends Model
             'external' => __('External entity'),
             // Brings matters in, and earns a share of them (MarketingCommissions).
             'marketer' => __('Marketer'),
+            // Invoiced by the office, and paid by it (Accounting).
+            'customer' => __('Customer'),
+            'supplier' => __('Supplier'),
         ];
     }
 

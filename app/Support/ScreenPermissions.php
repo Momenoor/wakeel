@@ -152,6 +152,12 @@ final class ScreenPermissions
     /** … and opening a closed month again. */
     public const REOPEN_BOOK_MONTH = 'Reopen:BookMonth';
 
+    /** Accounting → VAT return: recording that a period's return was filed. */
+    public const FILE_VAT_RETURN = 'File:VatReturn';
+
+    /** … and taking that back. */
+    public const WITHDRAW_VAT_RETURN = 'Withdraw:VatReturn';
+
     /** The PDF tools that work in the browser on a file from the computer or OneDrive. */
     public const PDF_TOOLS = [self::SPLIT_PDF, self::MERGE_PDF, self::COMPRESS_PDF];
 
@@ -241,6 +247,9 @@ final class ScreenPermissions
             // Whoever prepares the payroll closes the months; whoever approves it for Finance opens them again.
             self::CLOSE_BOOK_MONTH => ['Generate:PayrollRun'],
             self::REOPEN_BOOK_MONTH => ['FinanceApprove:PayrollRun'],
+            // Whoever posts vouchers files the VAT; whoever approves them takes a filing back.
+            self::FILE_VAT_RETURN => ['Post:JournalVoucher'],
+            self::WITHDRAW_VAT_RETURN => ['Approve:JournalVoucher'],
         ];
     }
 

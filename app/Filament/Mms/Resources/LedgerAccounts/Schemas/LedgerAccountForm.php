@@ -56,6 +56,10 @@ class LedgerAccountForm
                     ->label(__('Needs a party'))
                     ->helperText(__('Each entry names whose it is: a partner, an employee.'))
                     ->hidden(fn (Get $get): bool => (bool) $get('is_group')),
+                Toggle::make('holds_money')
+                    ->label(__('Bank or cash account'))
+                    ->helperText(__('Money can be received in it and paid from it.'))
+                    ->hidden(fn (Get $get): bool => (bool) $get('is_group')),
                 Toggle::make('is_active')
                     ->label(__('Active'))
                     ->default(true),

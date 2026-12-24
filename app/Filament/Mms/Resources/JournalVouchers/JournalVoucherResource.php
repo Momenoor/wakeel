@@ -29,7 +29,7 @@ class JournalVoucherResource extends Resource
 
     protected static string|null|BackedEnum $navigationIcon = 'heroicon-o-document-duplicate';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 9;
 
     protected static bool $isGloballySearchable = false;
 

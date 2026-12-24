@@ -3,6 +3,7 @@
 namespace App\Filament\Mms\Resources\Parties\Schemas;
 
 use App\Filament\Support\AssistantSettingsFields;
+use App\Filament\Support\BookFields;
 use App\Filament\Support\ContactFields;
 use App\Filament\Support\EnglishNameField;
 use App\Models\ExpertiseArea;
@@ -69,6 +70,8 @@ class PartyForm
                     ->label(__('Legal name'))
                     ->helperText(__('As it must appear in letters and templates (e.g. an assistant\'s full registered name). Leave empty to use the name.'))
                     ->maxLength(255),
+                BookFields::trn()
+                    ->visible(fn (): bool => (bool) config('modules.mms_accounting', true)),
                 // The company of an employee, the party an attendee came for.
                 Select::make('parent_id')
                     ->label(__('Belongs to'))

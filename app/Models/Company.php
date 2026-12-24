@@ -7,6 +7,7 @@ use App\Models\Concerns\HasAttachments;
 use App\Models\Contracts\AttachmentOwner;
 use App\Support\RequestMemo;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -43,6 +44,17 @@ class Company extends Model implements AttachmentOwner
         'establishment_card_expiry' => 'Establishment card',
     ];
 
+    /** Where a supply is reported on the VAT return: its box => emirate. */
+    public const EMIRATES = [
+        'abu_dhabi' => 'Abu Dhabi',
+        'dubai' => 'Dubai',
+        'sharjah' => 'Sharjah',
+        'ajman' => 'Ajman',
+        'umm_al_quwain' => 'Umm Al Quwain',
+        'ras_al_khaimah' => 'Ras Al Khaimah',
+        'fujairah' => 'Fujairah',
+    ];
+
     protected $fillable = [
         'name',
         'name_ar',
@@ -58,6 +70,14 @@ class Company extends Model implements AttachmentOwner
         'wps_exchange_house',
         'payroll_bank_fee_amount',
         'books_start_on',
+        'trn',
+        'invoice_address',
+        'emirate',
+        'invoice_prefix',
+        'invoice_payment_details',
+        'vat_period_months',
+        'vat_first_month',
+        'partner_id',
         'notes',
     ];
 
@@ -71,6 +91,8 @@ class Company extends Model implements AttachmentOwner
             'payroll_bank_fee_amount' => 'decimal:2',
             // The first day of its books (App\Services\Accounting\Books); none: nothing is posted to it.
             'books_start_on' => 'date',
+            'vat_period_months' => 'integer',
+            'vat_first_month' => 'integer',
         ];
     }
 
@@ -87,6 +109,16 @@ class Company extends Model implements AttachmentOwner
     public function employees(): HasMany
     {
         return $this->hasMany(EmployeeProfile::class);
+    }
+
+    /**
+     * Whose current account the office shares are credited to (MatterCollections).
+     *
+     * @return BelongsTo<Party, $this>
+     */
+    public function partner(): BelongsTo
+    {
+        return $this->belongsTo(Party::class, 'partner_id');
     }
 
     /**

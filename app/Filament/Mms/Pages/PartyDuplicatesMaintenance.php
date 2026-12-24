@@ -95,6 +95,8 @@ class PartyDuplicatesMaintenance extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
+            ->modelLabel(__('Party'))
+            ->pluralModelLabel(__('Parties'))
             ->records(function (?array $filters, int|string|null $page, int|string|null $recordsPerPage): array {
                 $groups = $this->duplicates()->groups($filters['kind']['value'] ?? PartyDuplicates::SAME);
                 // The parties of the page shown read in one go, for every column of every row ("all": all of them).

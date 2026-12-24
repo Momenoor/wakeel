@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use RuntimeException;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -92,6 +93,18 @@ class JournalVoucher extends Model implements AttachmentOwner
     public function lines(): HasMany
     {
         return $this->hasMany(JournalLine::class)->orderBy('position')->orderBy('id');
+    }
+
+    /** The invoice, bill, receipt, payment or VAT return that wrote it; none for a voucher prepared by hand. @return MorphTo<Model, $this> */
+    public function source(): MorphTo
+    {
+        return $this->morphTo();
+    }
+
+    /** @return HasMany<VatEntry, $this> */
+    public function vatEntries(): HasMany
+    {
+        return $this->hasMany(VatEntry::class);
     }
 
     /** The voucher it takes back. @return BelongsTo<JournalVoucher, $this> */

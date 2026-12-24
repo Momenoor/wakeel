@@ -1,0 +1,210 @@
+<?php
+
+namespace App\Filament\Mms\Pages\Accounting;
+
+use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
+use App\Filament\Support\BookFields;
+use App\Models\Company;
+use App\Services\Accounting\QuickBooksImport as Import;
+use BackedEnum;
+use BezhanSalleh\FilamentShield\Traits\HasPageShield;
+use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use RuntimeException;
+
+/** Accounting → From QuickBooks: its account list, contacts and trial balance, each exported to Excel, into the books (App\Services\Accounting\QuickBooksImport). */
+class QuickBooksImport extends Page
+{
+    use HasPageShield {
+        HasPageShield::canAccess as private shieldCanAccess;
+        HasPageShield::shouldRegisterNavigation as private shieldShouldRegisterNavigation;
+    }
+
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-arrow-up-on-square-stack';
+
+    protected static ?int $navigationSort = 14;
+
+    protected static ?string $slug = 'quickbooks-import';
+
+    public static function canAccess(): bool
+    {
+        return config('modules.mms_accounting', true) && static::shieldCanAccess();
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return config('modules.mms_accounting', true) && static::shieldShouldRegisterNavigation();
+    }
+
+    public static function getNavigationGroup(): ?string
+    {
+        return __('Accounting');
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return __('From QuickBooks');
+    }
+
+    public function getTitle(): string
+    {
+        return __('From QuickBooks');
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            Section::make('1. '.__('Chart of accounts'))
+                ->description(__('QuickBooks: Lists → Chart of Accounts → Account Listing, exported to Excel. The chart takes its numbers and names. Only before anything is entered in the books.'))
+                ->schema([Actions::make([$this->importChartAction])]),
+            Section::make('2. '.__('Customers and suppliers'))
+                ->description(__('The Customer and the Supplier Contact List. A party of the same name is used; the others are added.'))
+                ->schema([Actions::make([$this->importContactsAction])]),
+            Section::make('3. '.__('Opening balances'))
+                ->description(__('The Trial Balance as of the day before the books start, with both contact lists of the same day. A draft voucher is made, to be checked, approved and posted; brought in again, it replaces that draft.'))
+                ->schema([Actions::make([$this->importOpeningAction])]),
+        ]);
+    }
+
+    public function importChartAction(): Action
+    {
+        return Action::make('importChart')
+            ->label(__('Bring in the accounts'))
+            ->icon('heroicon-o-list-bullet')
+            ->disabled(fn (): bool => ! app(Import::class)->chartIsFree())
+            ->tooltip(fn (): ?string => app(Import::class)->chartIsFree() ? null : __('The chart is in use already: accounts are added to it by hand.'))
+            ->schema([
+                self::file('accounts', __('Account Listing'))
+                    ->live()
+                    ->afterStateUpdated(function (Get $get, Set $set): void {
+                        BookFields::attempt(function () use ($get, $set): void {
+                            $accounts = self::path($get('accounts')) ? app(Import::class)->accounts(self::path($get('accounts'))) : collect();
+
+                            foreach (Import::matchable() as $key => $name) {
+                                $set('matches.'.$key, app(Import::class)->suggest($accounts)[$key] ?? null);
+                            }
+                        });
+                    }),
+                Section::make(__('Accounts Wakeel posts to by itself'))
+                    ->description(__('Each with the QuickBooks account it is. One left empty stays an account of its own.'))
+                    ->visible(fn (Get $get): bool => self::path($get('accounts')) !== null)
+                    ->schema([
+                        Grid::make(2)->schema(fn (): array => collect(Import::matchable())
+                            ->map(fn (string $name, string $key): Select => Select::make('matches.'.$key)
+                                ->label($name)
+                                ->options(fn (Get $get): array => self::choices(self::path($get('accounts'))))
+                                ->searchable())
+                            ->values()->all()),
+                    ]),
+            ])
+            ->action(fn (array $data) => BookFields::attempt(function () use ($data): void {
+                $import = app(Import::class);
+                $count = $import->importChart($import->accounts(self::path($data['accounts'])), $data['matches'] ?? []);
+                Notification::make()->success()->title(__(':count accounts brought in.', ['count' => $count]))->send();
+            }));
+    }
+
+    public function importContactsAction(): Action
+    {
+        return Action::make('importContacts')
+            ->label(__('Bring in customers and suppliers'))
+            ->icon('heroicon-o-users')
+            ->schema([
+                self::file('customers', __('Customer Contact List'))->required(false),
+                self::file('suppliers', __('Supplier Contact List'))->required(false),
+            ])
+            ->action(fn (array $data) => BookFields::attempt(function () use ($data): void {
+                $import = app(Import::class);
+                $added = $used = 0;
+
+                foreach (['customers' => true, 'suppliers' => false] as $list => $customers) {
+                    if ($path = self::path($data[$list] ?? null)) {
+                        $done = $import->importContacts($import->contacts($path, $customers), $customers);
+                        $added += $done['added'];
+                        $used += count($done['ids']) - $done['added'];
+                    }
+                }
+
+                Notification::make()->success()->title(__(':added added, :used already here.', ['added' => $added, 'used' => $used]))->send();
+            }));
+    }
+
+    public function importOpeningAction(): Action
+    {
+        return Action::make('importOpening')
+            ->label(__('Bring in the opening balances'))
+            ->icon('heroicon-o-scale')
+            ->schema([
+                BookFields::company(),
+                self::file('trial', __('Trial balance')),
+                self::file('customers', __('Customer Contact List')),
+                self::file('suppliers', __('Supplier Contact List')),
+            ])
+            ->action(function (array $data): void {
+                $done = null;
+
+                if (! BookFields::attempt(function () use ($data, &$done): void {
+                    $import = app(Import::class);
+                    $done = $import->importOpening(
+                        Company::query()->findOrFail($data['company_id']),
+                        $import->trialBalance(self::path($data['trial'])),
+                        $import->contacts(self::path($data['customers']), true),
+                        $import->contacts(self::path($data['suppliers']), false),
+                        auth()->user(),
+                    );
+                })) {
+                    return;
+                }
+
+                foreach ($done['notes'] as $note) {
+                    Notification::make()->warning()->title($note)->persistent()->send();
+                }
+                $this->redirect(JournalVoucherResource::getUrl('view', ['record' => $done['voucher']]));
+            });
+    }
+
+    private static function file(string $name, string $label): FileUpload
+    {
+        return FileUpload::make($name)
+            ->label($label)
+            // Read, and not kept.
+            ->storeFiles(false)
+            ->rules(['extensions:xlsx,xlsm'])
+            ->required();
+    }
+
+    private static function path(mixed $state): ?string
+    {
+        $file = is_array($state) ? reset($state) : $state;
+
+        return $file instanceof TemporaryUploadedFile ? $file->getRealPath() : null;
+    }
+
+    /** @return array<string, string> */
+    private static function choices(?string $path): array
+    {
+        static $read = [];
+
+        if ($path === null) {
+            return [];
+        }
+
+        try {
+            return $read[$path] ??= app(Import::class)->accounts($path)
+                ->reject(fn (array $account): bool => $account['group'])
+                ->map(fn (array $account): string => $account['code'].' — '.$account['name'])->all();
+        } catch (RuntimeException) {
+            return [];
+        }
+    }
+}

@@ -21,7 +21,7 @@ class TrialBalance extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-scale';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 11;
 
     public static function getNavigationLabel(): string
     {

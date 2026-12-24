@@ -2,11 +2,13 @@
 
 namespace App\Services\Accounting;
 
+use App\Enums\BookEntryStatus;
 use App\Enums\JournalVoucherKind;
-use App\Enums\JournalVoucherStatus;
 use App\Models\BookMonth;
 use App\Models\Company;
 use App\Models\JournalVoucher;
+use App\Models\MoneyEntry;
+use App\Models\TradeDocument;
 use App\Models\User;
 use App\Support\Dates;
 use Carbon\CarbonInterface;
@@ -93,14 +95,10 @@ class Books
                 throw new RuntimeException(__('The month :month has not ended yet.', ['month' => $month]));
             }
 
-            $waiting = JournalVoucher::query()
-                ->where('company_id', $company->getKey())
-                ->where('status', '!=', JournalVoucherStatus::POSTED->value)
-                ->where('date', '<', $after->toDateString())
-                ->count();
+            $waiting = $this->waiting($company, $after->copy()->subDay());
 
             if ($waiting > 0) {
-                throw new RuntimeException(__(':count vouchers dated up to :month are not posted yet. Post or delete them first.', ['count' => $waiting, 'month' => $month]));
+                throw new RuntimeException(__(':count vouchers, invoices, bills, receipts or payments dated up to :month are not posted yet. Post or delete them first.', ['count' => $waiting, 'month' => $month]));
             }
 
             return BookMonth::query()->updateOrCreate(
@@ -108,6 +106,20 @@ class Books
                 ['closed_at' => now(), 'closed_by' => $by->getKey(), 'reopened_at' => null, 'reopened_by' => null, 'reopen_reason' => null],
             );
         });
+    }
+
+    /** How many vouchers, invoices, bills, receipts and payments dated until then are not in the books yet. */
+    public function waiting(Company $company, CarbonInterface $until): int
+    {
+        $before = Carbon::parse($until->toDateString())->addDay()->toDateString();
+        $done = [BookEntryStatus::POSTED->value, BookEntryStatus::CANCELLED->value];
+
+        return (int) collect([JournalVoucher::class, TradeDocument::class, MoneyEntry::class])
+            ->sum(fn (string $model): int => $model::query()
+                ->where('company_id', $company->getKey())
+                ->whereNotIn('status', $done)
+                ->where('date', '<', $before)
+                ->count());
     }
 
     public function reopenLast(Company $company, User $by, string $reason): BookMonth

@@ -33,6 +33,7 @@ class LedgerAccount extends Model
         'parent_id',
         'is_group',
         'needs_party',
+        'holds_money',
         'is_active',
         'notes',
     ];
@@ -40,6 +41,7 @@ class LedgerAccount extends Model
     protected $attributes = [
         'is_group' => false,
         'needs_party' => false,
+        'holds_money' => false,
         'is_active' => true,
     ];
 
@@ -49,6 +51,7 @@ class LedgerAccount extends Model
             'type' => LedgerAccountType::class,
             'is_group' => 'boolean',
             'needs_party' => 'boolean',
+            'holds_money' => 'boolean',
             'is_active' => 'boolean',
         ];
     }
@@ -131,6 +134,12 @@ class LedgerAccount extends Model
     public function scopePostable(Builder $query): void
     {
         $query->where('is_group', false)->where('is_active', true);
+    }
+
+    /** The bank accounts, the cash box …: where money is received and paid from. */
+    public function scopeHoldingMoney(Builder $query): void
+    {
+        $query->postable()->where('holds_money', true);
     }
 
     /**

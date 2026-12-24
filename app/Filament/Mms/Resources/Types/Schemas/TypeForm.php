@@ -2,7 +2,9 @@
 
 namespace App\Filament\Mms\Resources\Types\Schemas;
 
+use App\Enums\LedgerAccountType;
 use App\Filament\Support\FolderSettingsLayout;
+use App\Models\LedgerAccount;
 use App\Models\LetterTemplate;
 use App\Models\Setting;
 use App\Models\Type;
@@ -121,6 +123,13 @@ class TypeForm
                     Section::make(__('Incentive Configuration'))
                         ->icon(Heroicon::OutlinedCalculator)
                         ->schema([
+                            Select::make('income_account_id')
+                                ->label(__('Income account'))
+                                ->options(fn (): array => LedgerAccount::options(LedgerAccount::query()->postable()->where('type', LedgerAccountType::INCOME->value)))
+                                ->searchable()
+                                ->placeholder(fn (): ?string => LedgerAccount::query()->where('system_key', 'fee_income')->first()?->label())
+                                ->helperText(__('Where the fees of its matters are income in the books (Accounting).'))
+                                ->visible(fn (): bool => (bool) config('modules.mms_accounting', true)),
                             Select::make('incentive_config_id')
                                 ->label(__('Incentive Configuration'))
                                 ->relationship('incentiveConfig', 'name')

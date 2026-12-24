@@ -1691,7 +1691,8 @@ class MatterInfolist
             ->iconButton()
             ->icon('heroicon-o-trash')
             ->color('danger')
-            ->visible(fn () => auth()->user()->can('UpdateFee:Matter'))
+            // Not once its tax credit note was issued in Accounting.
+            ->visible(fn (FeeCreditNote $record): bool => auth()->user()->can('UpdateFee:Matter') && FeeCreditNotes::canRemove($record))
             ->requiresConfirmation()
             ->modalDescription(__('The fee is given back what the credit note took off it.'))
             ->action(function (FeeCreditNote $record, $component) {
