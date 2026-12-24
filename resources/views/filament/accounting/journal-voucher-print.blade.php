@@ -19,6 +19,7 @@
         @include('filament.partials.print-toolbar-styles')
     </style>
     {{ \App\Support\Currency::fontLink() }}
+    @include('filament.partials.print-at-once')
 </head>
 <body>
     <div class="no-print">

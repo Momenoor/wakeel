@@ -8,9 +8,11 @@ use App\Enums\MoneyEntryKind;
 use App\Enums\MoneyMethod;
 use App\Enums\TradeDocumentKind;
 use App\Enums\VatCode;
+use App\Filament\Mms\Pages\Accounting\Customers;
 use App\Filament\Mms\Pages\Accounting\MatterMoney;
 use App\Filament\Mms\Pages\Accounting\Payables;
 use App\Filament\Mms\Pages\Accounting\Receivables;
+use App\Filament\Mms\Pages\Accounting\Suppliers;
 use App\Filament\Mms\Pages\Accounting\VatReturns as VatReturnsPage;
 use App\Filament\Mms\Resources\Companies\Pages\EditCompany;
 use App\Filament\Mms\Resources\MoneyEntries\Pages\CreateSupplierPayment;
@@ -633,5 +635,75 @@ class AccountingDocumentsTest extends TestCase
         config(['modules.mms_accounting' => false]);
         $this->assertFalse(MatterMoney::canAccess());
         $this->assertFalse(VatReturnsPage::canAccess());
+    }
+
+    public function test_the_vat_return_and_a_voucher_print_as_sheets_that_open_the_print_window(): void
+    {
+        $invoice = $this->document(TradeDocumentKind::INVOICE, 1000);
+        $url = route('accounting.vat-return.print', ['company' => $this->company->id, 'until' => '2027-03-31']);
+
+        Livewire::test(VatReturnsPage::class)->assertActionHasUrl('print', $url)->assertActionShouldOpenUrlInNewTab('print');
+        $this->get($url)->assertOk()->assertSee('100000000000003')->assertSee('1,000.00')->assertSee('50.00')->assertSee($invoice->fresh()->voucher->number())->assertSee('window.print(), 300', false);
+        $this->get(route('accounting.journal-voucher.print', $invoice->fresh()->voucher))->assertOk()->assertSee('window.print(), 300', false);
+
+        // Not a period of its.
+        $this->get(route('accounting.vat-return.print', ['company' => $this->company->id, 'until' => '2027-02-28']))->assertNotFound();
+        $this->actingAs(User::factory()->create())->get($url)->assertForbidden();
+    }
+
+    public function test_the_vat_periods_are_changed_on_the_return_until_one_is_filed(): void
+    {
+        Livewire::test(VatReturnsPage::class)
+            ->assertSet('filters.period', '2027-03-31')
+            ->callAction('periods', ['vat_period_months' => 3, 'vat_first_month' => 2])
+            ->assertHasNoFormErrors()
+            ->assertSet('filters.period', '2027-04-30');
+        $this->assertSame([3, 2], [$this->company->refresh()->vat_period_months, $this->company->vat_first_month]);
+
+        Livewire::test(VatReturnsPage::class)->callAction('periods', ['vat_period_months' => 1])->assertSet('filters.period', '2027-03-31');
+        $this->assertSame(1, $this->company->refresh()->vat_period_months);
+
+        app(VatReturns::class)->file($this->company, Carbon::parse('2027-01-31'), Carbon::parse('2027-02-10'), null, $this->keeper);
+        Livewire::test(VatReturnsPage::class)->assertActionHidden('periods');
+        $this->assertRefused(fn () => app(VatReturns::class)->changePeriods($this->company, 3, 1));
+
+        $this->actingAs($this->manager);
+        Livewire::test(VatReturnsPage::class)->assertActionHidden('periods');
+    }
+
+    public function test_customers_and_suppliers_are_listed_and_added(): void
+    {
+        $marked = Party::create(['name' => 'Marked Customer', 'role' => ['role' => ['customer']]]);
+        $this->assertFalse(Customers::canAccess());
+        $this->actingAs($this->userWith([...self::KEEPER, 'View:Customers', 'View:Suppliers', 'Create:Party']));
+        $this->document(TradeDocumentKind::INVOICE, 1000);
+        $this->document(TradeDocumentKind::BILL, 200, more: ['number' => 'S-1']);
+
+        // Marked so, or invoiced; and what each owes.
+        Livewire::test(Customers::class)
+            ->assertCanSeeTableRecords([$marked, $this->client])
+            ->assertCanNotSeeTableRecords([$this->supplier, $this->partner])
+            ->assertTableColumnStateSet('owed', 1050.0, $this->client)
+            ->filterTable('owing')
+            ->assertCanSeeTableRecords([$this->client])
+            ->assertCanNotSeeTableRecords([$marked]);
+
+        Livewire::test(Suppliers::class)
+            ->assertCanSeeTableRecords([$this->supplier])
+            ->assertCanNotSeeTableRecords([$this->client, $marked])
+            ->assertTableColumnStateSet('owed', 210.0, $this->supplier)
+            ->callAction('add', ['name' => 'New Supplier', 'trn' => '100000000000055', 'email' => ['a@example.com']])
+            ->assertHasNoFormErrors();
+        $new = Party::query()->where('name', 'New Supplier')->sole();
+        $this->assertSame(['100000000000055', ['supplier']], [$new->trn, $new->role['role']]);
+
+        // One there already becomes a customer too.
+        Livewire::test(Customers::class)->callAction('add', ['name' => 'Partner One', 'trn' => '100000000000077'])->assertHasNoFormErrors();
+        $this->assertSame(1, Party::query()->where('name', 'Partner One')->count());
+        $this->assertContains('customer', $this->partner->refresh()->role['role']);
+        $this->assertSame('100000000000077', $this->partner->trn);
+
+        $this->actingAs($this->userWith([...self::KEEPER, 'View:Customers']));
+        Livewire::test(Customers::class)->assertActionHidden('add');
     }
 }

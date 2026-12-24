@@ -7,6 +7,7 @@ use App\Enums\JournalVoucherStatus;
 use App\Models\Company;
 use App\Models\JournalVoucher;
 use App\Support\ReportDateRangeFilter;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -78,6 +79,13 @@ class JournalVouchersTable
             ])
             ->recordActions([
                 ViewAction::make()->iconButton(),
+                Action::make('print')
+                    ->label(__('Print'))
+                    ->icon('heroicon-o-printer')
+                    ->iconButton()
+                    ->color('gray')
+                    ->url(fn (JournalVoucher $record): string => route('accounting.journal-voucher.print', $record))
+                    ->openUrlInNewTab(),
                 EditAction::make()->iconButton()->visible(fn (JournalVoucher $record): bool => $record->isDraft()),
                 DeleteAction::make()->iconButton()->visible(fn (JournalVoucher $record): bool => $record->isDraft()),
             ])

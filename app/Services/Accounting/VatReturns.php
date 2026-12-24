@@ -9,6 +9,7 @@ use App\Models\LedgerAccount;
 use App\Models\User;
 use App\Models\VatEntry;
 use App\Models\VatReturn;
+use App\Support\Dates;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -125,6 +126,52 @@ class VatReturns
             '13' => __('Total value of recoverable tax for the period'),
             '14' => __('Payable tax for the period'),
         ];
+    }
+
+    /** Filed, or by when it is to be; and what of its period is not in Wakeel. */
+    public function standing(Company $company, CarbonInterface $until): string
+    {
+        if ($filed = $this->filed($company, $until)) {
+            return __('Filed on :date', ['date' => Dates::date($filed->filed_on)]).($filed->reference ? ' — '.$filed->reference : '');
+        }
+
+        [$from, $until] = $this->periodOf($company, $until);
+
+        return __('To be filed and paid by :date.', ['date' => Dates::date($until->copy()->addDays(self::DUE_DAYS))])
+            .($from->lt($company->books_start_on) ? ' '.__('The books start on :date: add the figures from :from until then by "Add from before the books".', ['date' => Dates::date($company->books_start_on), 'from' => Dates::date($from)]) : '');
+    }
+
+    /** The boxes as the form has them, a row each: as filed, or as they would be today. @return list<array{box: string, name: string, net: ?float, vat: float, total: bool}> */
+    public function rows(Company $company, CarbonInterface $until): array
+    {
+        $boxes = $this->filed($company, $until)?->boxes ?? $this->boxes($company, $until);
+        $labels = self::labels($company);
+        $emirate = array_search($company->emirate ?? 'dubai', array_keys(Company::EMIRATES), true);
+
+        return collect($boxes)->map(fn (array $box, int|string $number): array => [
+            'box' => (string) $number === '1' ? '1'.chr(ord('a') + (int) $emirate) : (string) $number,
+            'name' => $labels[$number],
+            // The last three are of the tax alone.
+            'net' => (int) $number >= 12 ? null : (float) $box['net'],
+            'vat' => (float) $box['vat'],
+            'total' => in_array((string) $number, ['8', '11', '14'], true),
+        ])->values()->all();
+    }
+
+    /** Whether its periods can still be changed: a return filed is of the periods it was filed in. */
+    public function periodsAreSet(Company $company): bool
+    {
+        return VatReturn::query()->where('company_id', $company->getKey())->exists();
+    }
+
+    /** How often it files, and from which month: as its registration certificate says. */
+    public function changePeriods(Company $company, int $months, int $firstMonth): void
+    {
+        if ($this->periodsAreSet($company)) {
+            throw new RuntimeException(__('A return is filed already in these periods. Take back its filing to change them.'));
+        }
+
+        $company->update(['vat_period_months' => $months === 1 ? 1 : 3, 'vat_first_month' => $months === 1 ? 1 : min(3, max(1, $firstMonth))]);
     }
 
     /**

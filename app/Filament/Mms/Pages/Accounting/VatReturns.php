@@ -4,6 +4,7 @@ namespace App\Filament\Mms\Pages\Accounting;
 
 use App\Enums\VatCode;
 use App\Filament\Mms\Concerns\ReadsCompanyBooks;
+use App\Filament\Mms\Resources\Companies\Schemas\CompanyForm;
 use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Filament\Support\BookFields;
 use App\Filament\Support\EntryTable;
@@ -13,7 +14,6 @@ use App\Models\VatReturn;
 use App\Services\Accounting\VatReturns as Returns;
 use App\Support\Dates;
 use App\Support\ReportExcelAction;
-use App\Support\ReportPrintAction;
 use App\Support\ScreenPermissions;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -137,48 +137,41 @@ class VatReturns extends Page implements HasTable
         return ($company = $this->company()) ? app(Returns::class)->filed($company, $this->periodEnd()) : null;
     }
 
-    /** Filed, or by when it is to be; and what of its period is not in Wakeel. */
     private function standing(): string
     {
-        $company = $this->company();
-
-        if ($company === null) {
-            return '';
-        }
-        if ($filed = $this->filed()) {
-            return __('Filed on :date', ['date' => Dates::date($filed->filed_on)]).($filed->reference ? ' — '.$filed->reference : '');
-        }
-
-        [$from, $until] = app(Returns::class)->periodOf($company, $this->periodEnd());
-
-        return __('To be filed and paid by :date.', ['date' => Dates::date($until->copy()->addDays(Returns::DUE_DAYS))])
-            .($from->lt($company->books_start_on) ? ' '.__('The books start on :date: add the figures from :from until then by "Add from before the books".', ['date' => Dates::date($company->books_start_on), 'from' => Dates::date($from)]) : '');
+        return ($company = $this->company()) ? app(Returns::class)->standing($company, $this->periodEnd()) : '';
     }
 
     /** @return list<array<string, mixed>> */
     private function boxes(): array
     {
-        if (($company = $this->company()) === null) {
-            return [];
-        }
-
-        $boxes = $this->filed()?->boxes ?? app(Returns::class)->boxes($company, $this->periodEnd());
-        $labels = Returns::labels($company);
-        $emirate = array_search($company->emirate ?? 'dubai', array_keys(Company::EMIRATES), true);
-
-        return collect($boxes)->map(fn (array $box, int|string $number): array => [
-            'box' => (string) $number === '1' ? '1'.chr(ord('a') + (int) $emirate) : (string) $number,
-            'name' => $labels[$number],
-            // The last three are of the tax alone.
-            'net' => (int) $number >= 12 ? null : (float) $box['net'],
-            'vat' => (float) $box['vat'],
-            'total' => in_array((string) $number, ['8', '11', '14'], true),
-        ])->values()->all();
+        return ($company = $this->company()) ? app(Returns::class)->rows($company, $this->periodEnd()) : [];
     }
 
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('print')
+                ->label(__('Print'))
+                ->icon('heroicon-o-printer')
+                ->color('gray')
+                ->visible(fn (): bool => $this->company() !== null)
+                ->url(fn (): string => route('accounting.vat-return.print', ['company' => $this->companyId(), 'until' => $this->periodEnd()->toDateString()]))
+                ->openUrlInNewTab(),
+            Action::make('periods')
+                ->label(__('Change the periods'))
+                ->icon('heroicon-o-calendar-days')
+                ->color('gray')
+                ->modalDescription(__('As the company\'s VAT registration certificate has them. They cannot be changed once a return is filed.'))
+                ->fillForm(fn (): array => $this->company()->only(['vat_period_months', 'vat_first_month']))
+                ->schema(CompanyForm::vatPeriods(...))
+                ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::FILE_VAT_RETURN))
+                ->visible(fn (): bool => ($company = $this->company()) !== null && ! app(Returns::class)->periodsAreSet($company))
+                ->action(function (array $data): void {
+                    BookFields::attempt(fn () => app(Returns::class)->changePeriods($this->company(), (int) $data['vat_period_months'], (int) ($data['vat_first_month'] ?? 1)), __('Saved.'));
+                    // The one chosen may be no more.
+                    $this->filters['period'] = array_key_first($this->periods());
+                }),
             Action::make('file')
                 ->label(__('Record as filed'))
                 ->icon('heroicon-o-check-badge')
@@ -253,6 +246,6 @@ class VatReturns extends Page implements HasTable
                     ->visible(fn (VatEntry $record): bool => $record->journal_voucher_id === null && $record->vat_return_id === null)
                     ->action(fn (VatEntry $record) => $record->delete()),
             ])
-            ->headerActions([ReportPrintAction::make(), ReportExcelAction::make()]);
+            ->headerActions([ReportExcelAction::make()]);
     }
 }

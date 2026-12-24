@@ -6489,5 +6489,17 @@
     "Tick the fees it was received for.": "اختر الأتعاب المقبوض عنها.",
     "The :amount received does not reach every fee ticked. Tick fewer.": "المبلغ المقبوض :amount لا يكفي كل الأتعاب المختارة. اختر عددًا أقل.",
     ":amount was received, and what is ticked comes to :ticked: they are to be equal, or the fees more.": "المقبوض :amount، ومجموع المختار :ticked: يجب أن يتساويا، أو أن تكون الأتعاب أكثر.",
-    "The fee's invoice is still a draft: it is issued first, by whoever may issue invoices.": "فاتورة الأتعاب ما زالت مسودة: يصدرها أولًا من له صلاحية إصدار الفواتير."
+    "The fee's invoice is still a draft: it is issued first, by whoever may issue invoices.": "فاتورة الأتعاب ما زالت مسودة: يصدرها أولًا من له صلاحية إصدار الفواتير.",
+    "Customers": "العملاء",
+    "Suppliers": "الموردون",
+    "Add a customer": "إضافة عميل",
+    "Add a supplier": "إضافة مورد",
+    "Owes the office": "المستحق للمكتب",
+    "Owed by the office": "المستحق على المكتب",
+    "With something owed": "من عليه أو له مبلغ مستحق",
+    "Account statement": "كشف الحساب",
+    "Change the periods": "تغيير الفترات",
+    "As the company's VAT registration certificate has them. They cannot be changed once a return is filed.": "كما في شهادة تسجيل الشركة في ضريبة القيمة المضافة. ولا يمكن تغييرها بعد تقديم أي إقرار.",
+    "Saved.": "تم الحفظ.",
+    "A return is filed already in these periods. Take back its filing to change them.": "قُدِّم إقرار بهذه الفترات بالفعل. تراجع عن تقديمه لتغييرها."
 }

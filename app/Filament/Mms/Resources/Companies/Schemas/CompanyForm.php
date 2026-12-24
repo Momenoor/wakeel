@@ -8,6 +8,7 @@ use App\Filament\Support\EInvoiceFields;
 use App\Models\Company;
 use App\Models\PayrollRun;
 use App\Models\SignatureStamp;
+use App\Services\Accounting\VatReturns;
 use App\Support\Currency;
 use App\Support\ScreenPermissions;
 use Filament\Forms\Components\DatePicker;
@@ -122,24 +123,8 @@ class CompanyForm
                             ->helperText(__('"JP" numbers its invoices JP27-001, JP27-002 …')),
                         BookFields::partner()
                             ->helperText(__('Office shares on matters are credited to this partner\'s current account.')),
-                        Select::make('vat_period_months')
-                            ->label(__('VAT return'))
-                            ->options([3 => __('Every three months'), 1 => __('Every month')])
-                            ->default(3)
-                            ->selectablePlaceholder(false)
-                            ->live()
-                            ->required(),
-                        Select::make('vat_first_month')
-                            ->label(__('Its periods'))
-                            ->options([
-                                1 => __('Jan–Mar, Apr–Jun, Jul–Sep, Oct–Dec'),
-                                2 => __('Feb–Apr, May–Jul, Aug–Oct, Nov–Jan'),
-                                3 => __('Mar–May, Jun–Aug, Sep–Nov, Dec–Feb'),
-                            ])
-                            ->default(1)
-                            ->selectablePlaceholder(false)
-                            ->visible(fn (Get $get): bool => (int) $get('vat_period_months') !== 1)
-                            ->required(),
+                        ...array_map(fn (Select $field): Select => $field
+                            ->disabled(fn (?Company $record): bool => $record !== null && app(VatReturns::class)->periodsAreSet($record)), self::vatPeriods()),
                         FileUpload::make('invoice_logo')
                             ->label(__('Logo on invoices and receipts'))
                             ->helperText(__('PNG, JPG or WEBP, up to 2 MB.'))
@@ -187,5 +172,30 @@ class CompanyForm
                     ])
                     ->collapsible(),
             ]);
+    }
+
+    /** How often a company files its VAT return, and from which month. @return list<Select> */
+    public static function vatPeriods(): array
+    {
+        return [
+            Select::make('vat_period_months')
+                ->label(__('VAT return'))
+                ->options([3 => __('Every three months'), 1 => __('Every month')])
+                ->default(3)
+                ->selectablePlaceholder(false)
+                ->live()
+                ->required(),
+            Select::make('vat_first_month')
+                ->label(__('Its periods'))
+                ->options([
+                    1 => __('Jan–Mar, Apr–Jun, Jul–Sep, Oct–Dec'),
+                    2 => __('Feb–Apr, May–Jul, Aug–Oct, Nov–Jan'),
+                    3 => __('Mar–May, Jun–Aug, Sep–Nov, Dec–Feb'),
+                ])
+                ->default(1)
+                ->selectablePlaceholder(false)
+                ->visible(fn (Get $get): bool => (int) $get('vat_period_months') !== 1)
+                ->required(),
+        ];
     }
 }

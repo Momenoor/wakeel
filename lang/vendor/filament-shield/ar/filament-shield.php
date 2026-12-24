@@ -66,6 +66,8 @@ return [
         'view_book_months' => 'الأشهر والإقفال',
         'cancel' => 'إلغاء مستند مرحَّل',
         'view_matter_money' => 'أتعاب القضايا وتحصيلاتها',
+        'view_customers' => 'العملاء',
+        'view_suppliers' => 'الموردون',
         'view_receivables' => 'المستحق على العملاء',
         'view_payables' => 'المستحق للموردين',
         'view_vat_returns' => 'إقرار ضريبة القيمة المضافة',

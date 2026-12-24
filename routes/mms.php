@@ -20,6 +20,7 @@ use App\Http\Controllers\SalaryAuthorizationFormPrintController;
 use App\Http\Controllers\SignatureStampImageController;
 use App\Http\Controllers\SignedAttachmentController;
 use App\Http\Controllers\TaxInvoicePrintController;
+use App\Http\Controllers\VatReturnPrintController;
 use App\Models\BulkMailRecipient;
 use App\Models\MatterLetter;
 use App\Models\MatterMinutes;
@@ -217,6 +218,10 @@ Route::middleware('auth')->group(function () {
 
     Route::get('accounting/journal-vouchers/{voucher}/print', JournalVoucherPrintController::class)
         ->name('accounting.journal-voucher.print')
+        ->middleware(['auth']);
+
+    Route::get('accounting/vat-returns/{company}/{until}/print', VatReturnPrintController::class)
+        ->name('accounting.vat-return.print')
         ->middleware(['auth']);
 
     Route::get('accounting/tax-invoices/{document}/print', TaxInvoicePrintController::class)

@@ -143,7 +143,7 @@ class PartyForm
     }
 
     /** Picking one for a matter: a party there already is with that name — said, and what saving does. */
-    private static function existingNotice(): Text
+    public static function existingNotice(): Text
     {
         return Text::make(function (Get $get): ?HtmlString {
             $party = self::existingMatch($get('name'));
