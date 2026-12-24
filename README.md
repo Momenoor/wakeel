@@ -78,6 +78,7 @@ Two panels, each a module that can be switched on per installation:
 - Tax invoices, credit notes, receipts, supplier bills and payments linked to matters and their collections; what is owed by age; the VAT return.
 - Any currency, always with its value in dirhams, and exchange differences counted at a month's end.
 - Invoice, credit note and receipt designs edited like the letters, for every company or one.
+- Chart of accounts, customers, suppliers and opening balances from QuickBooks: on the page "From QuickBooks", or from its exports in `storage/app/private/quickbooks` with `php artisan db:seed --class=AccountingBooksSeeder`.
 - Bank reconciliation from Excel, CSV or PDF statements or transactions added by hand, each linked to its matter; fixed assets with monthly depreciation; payroll and gratuity posted to the books.
 - Income statement, balance sheet, cash flow, changes in equity, profit by matter; the electronic invoice file in the UAE format (PINT AE).
 

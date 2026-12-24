@@ -6467,5 +6467,7 @@
     "This PDF could not be read.": "تعذرت قراءة ملف PDF هذا.",
     "Password of the PDF": "كلمة مرور ملف PDF",
     "Transaction": "حركة",
-    "Transactions": "حركات"
+    "Transactions": "حركات",
+    ":file: give the dirhams of :name.": ":file: أدخل ما يقابل رصيد :name بالدرهم.",
+    "Put QuickBooks' \":report\", exported to Excel, in :folder first.": "ضع أولًا تقرير كويك بوكس «:report» مصدَّرًا إلى Excel في المجلد :folder."
 }

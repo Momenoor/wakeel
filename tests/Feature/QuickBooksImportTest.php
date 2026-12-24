@@ -14,11 +14,14 @@ use App\Models\TradeDocument;
 use App\Models\User;
 use App\Services\Accounting\Books;
 use App\Services\Accounting\JournalVouchers;
+use App\Services\Accounting\QuickBooksFolder;
 use App\Services\Accounting\QuickBooksImport;
+use Database\Seeders\AccountingBooksSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer;
@@ -76,7 +79,7 @@ class QuickBooksImportTest extends TestCase
         return $path;
     }
 
-    private function accountsFile(): string
+    private function accountsFile(array ...$more): string
     {
         return $this->sheet([
             ['Office One'], ['Account Listing'], [],
@@ -93,6 +96,7 @@ class QuickBooksImportTest extends TestCase
             [null, "6000 \u{FFFD} Office costs", null, 'Expense', null, null, '6000'],
             [null, "5004 \u{FFFD} Discount on Sales", null, 'Cost of Goods Sold', null, null, '5004'],
             [null, "9000 \u{FFFD} Estimates", null, 'Non-Posting', null, null, '9000'],
+            ...$more,
         ]);
     }
 
@@ -194,6 +198,9 @@ class QuickBooksImportTest extends TestCase
         $this->assertSame('Sharjah', $here->refresh()->address);
         $roles = json_decode((string) $here->getRawOriginal('role'), true);
         $this->assertContains('customer', array_column($roles, 'role'));
+        // In Arabic here, with its name in English.
+        $arabic = Party::create(['name' => 'العميل الرابع', 'name_en' => 'Client Four LLC']);
+        $this->assertSame(['Client Four' => $arabic->id], $this->import->importContacts(collect([['name' => 'Client Four', 'address' => null, 'phone' => null, 'balance' => 0.0]]), true)['ids']);
         // Again: nobody twice.
         $this->assertSame(0, $this->import->importContacts($this->import->contacts($this->customersFile(), true), true)['added']);
     }
@@ -231,6 +238,67 @@ class QuickBooksImportTest extends TestCase
         $vouchers->approve($voucher->fresh(), User::factory()->create());
         $vouchers->post($voucher->fresh(), $this->keeper);
         $this->assertRefused(fn () => $bring($this->trialFile()), __('The opening balances of this company are already posted. Reverse them first.'));
+    }
+
+    public function test_the_seeder_brings_the_books_up_to_date_from_the_private_folder(): void
+    {
+        Storage::fake('local');
+        $put = function (string $name, string $path): void {
+            Storage::disk('local')->put('quickbooks/'.$name, (string) file_get_contents($path));
+            touch(QuickBooksFolder::path($name), time() + count(Storage::disk('local')->files('quickbooks')));
+        };
+        $seed = fn () => $this->seed(AccountingBooksSeeder::class);
+        $this->company->update(['books_start_on' => null]);
+
+        // A file missing: nothing at all is brought in.
+        $put('one.xlsx', $this->accountsFile());
+        $put('two.xlsx', $this->customersFile());
+        $this->assertRefused($seed, 'Supplier Contact List');
+        $this->assertSame([0, 0], [LedgerAccount::query()->where('code', '1101')->count(), Party::query()->where('name', 'Client One')->count()]);
+
+        $put('three.xlsx', $this->suppliersFile());
+        $put('four.xlsx', $this->trialFile());
+        // Paid ahead in dollars: 10 of them, 3 dirhams in the trial balance.
+        Storage::disk('local')->put('quickbooks/other-currencies.csv', "Name,Currency,Dirhams\nClient Two,USD,7\n");
+        $seed();
+        $this->assertSame('2027-01-01', $this->company->refresh()->books_start_on->toDateString());
+        $voucher = JournalVoucher::query()->sole();
+        $this->assertTrue($voucher->isDraft());
+        $this->assertSame(['USD', 7.0, 10.0], (fn (JournalLine $line): array => [$line->currency, (float) $line->credit, abs((float) $line->currency_amount)])($voucher->lines()->whereNotNull('currency')->sole()));
+        // 33 in the trial balance, 40 owed less 7: nothing over.
+        $this->assertSame(0, $voucher->lines()->where('description', __('Difference between the list and the trial balance'))->count());
+
+        // Newer files: the account opened since is added, the draft replaced, nobody twice.
+        $parties = Party::query()->count();
+        $accounts = LedgerAccount::query()->count();
+        $put('newer.xlsx', $this->accountsFile([null, "1100 \u{FFFD} Banks:1102 \u{FFFD} Second bank", null, 'Bank', null, 0, '1102'], [null, '1300 · Cash Box:1301 · Till', null, 'Bank', null, 0, '1301']));
+        $seed();
+        $this->assertSame([$parties, $accounts + 2, 1], [Party::query()->count(), LedgerAccount::query()->count(), JournalVoucher::query()->count()]);
+        $this->assertSame('1100', LedgerAccount::query()->where('code', '1102')->sole()->parent->code);
+        $this->assertFalse(LedgerAccount::system('cash')->is_group);
+
+        // Posted: left as it is.
+        $vouchers = app(JournalVouchers::class);
+        $vouchers->submit(JournalVoucher::query()->sole());
+        $vouchers->approve(JournalVoucher::query()->sole(), User::factory()->create());
+        $vouchers->post(JournalVoucher::query()->sole(), $this->keeper);
+        $seed();
+        $this->assertTrue(JournalVoucher::query()->sole()->isPosted());
+    }
+
+    public function test_balances_in_another_currency_share_the_dirhams_of_its_account(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('quickbooks/other-currencies.csv', "A,USD\nB,USD,\nC,USD\n");
+        $list = collect([['name' => 'A', 'balance' => 100.0], ['name' => 'B', 'balance' => -20.0], ['name' => 'C', 'balance' => 0.01], ['name' => 'D', 'balance' => 5.0]]);
+        $trial = ['rows' => collect([['code' => '1101', 'name' => 'Accounts Receivable - USD', 'amount' => 293.85]])];
+
+        $others = app(QuickBooksFolder::class)->inOthers($trial, $list, collect());
+        $this->assertEqualsCanonicalizing(['A', 'B', 'C'], array_keys($others));
+        $this->assertSame(293.85, round($others['A']['dirhams'] - $others['B']['dirhams'] + $others['C']['dirhams'], 2));
+        $this->assertSame(73.45, $others['B']['dirhams']);
+
+        $this->assertRefused(fn () => app(QuickBooksFolder::class)->inOthers(['rows' => collect()], $list), 'other-currencies.csv');
     }
 
     public function test_the_page_brings_in_each_file(): void

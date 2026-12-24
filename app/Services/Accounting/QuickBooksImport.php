@@ -229,6 +229,64 @@ class QuickBooksImport
         });
     }
 
+    /**
+     * Whether their chart was brought in before: Wakeel's own accounts have their numbers and names.
+     *
+     * @param  Collection<string, array{code: string, name: string, parent: string|null, type: string, group: bool}>  $accounts
+     */
+    public function chartIsTheirs(Collection $accounts): bool
+    {
+        $matches = $this->suggest($accounts);
+
+        return $matches !== [] && LedgerAccount::query()->whereIn('system_key', array_keys($matches))->get()
+            ->every(fn (LedgerAccount $account): bool => $account->code === (string) $matches[$account->system_key] && $account->name === $accounts[$matches[$account->system_key]]['name']);
+    }
+
+    /**
+     * The accounts opened there since, added to the chart brought in before. Those here already are left as they are.
+     *
+     * @param  Collection<string, array{code: string, name: string, parent: string|null, type: string, group: bool}>  $accounts
+     * @return int how many were added
+     */
+    public function addAccounts(Collection $accounts): int
+    {
+        return DB::transaction(function () use ($accounts): int {
+            $here = LedgerAccount::query()->get()->keyBy('code');
+            $added = 0;
+
+            foreach ($accounts as $code => $account) {
+                if ($here->has($code)) {
+                    continue;
+                }
+
+                [$type, $money] = self::TYPES[$account['type']];
+                $parent = $account['parent'] === null ? null : $here->get($account['parent']);
+
+                // One with entries, or that Wakeel posts to, takes none under it: the new one stands beside it.
+                if ($parent !== null && ! $parent->is_group) {
+                    if ($parent->system_key !== null || JournalLine::query()->where('ledger_account_id', $parent->getKey())->exists()) {
+                        $parent = $parent->parent;
+                    } else {
+                        $parent->update(['is_group' => true, 'holds_money' => false]);
+                    }
+                }
+
+                $parent ??= $here->first(fn (LedgerAccount $top): bool => $top->parent_id === null && $top->is_group && $top->type === $type);
+                $here[$code] = LedgerAccount::create([
+                    'code' => (string) $code,
+                    'name' => mb_substr($account['name'], 0, 255),
+                    'type' => $type,
+                    'parent_id' => $parent?->getKey(),
+                    'is_group' => $account['group'],
+                    'holds_money' => $money && ! $account['group'],
+                ]);
+                $added++;
+            }
+
+            return $added;
+        });
+    }
+
     /** A discount is less income in one chart and an expense in the other: of the year's result either way. */
     private static function sameKind(LedgerAccountType $theirs, LedgerAccountType $mine): bool
     {
@@ -285,7 +343,10 @@ class QuickBooksImport
         $role = $customers ? 'customer' : 'supplier';
 
         return DB::transaction(function () use ($contacts, $role): array {
-            $known = Party::query()->whereNull('parent_id')->whereNotNull('name_key')->orderByDesc('id')->pluck('id', 'name_key');
+            $here = fn () => Party::query()->whereNull('parent_id')->orderByDesc('id');
+            // By its name, or its name in English: matters have most of them in Arabic.
+            $known = $here()->whereNotNull('name_en')->pluck('id', 'name_en')->mapWithKeys(fn (int $id, string $name): array => [PartyNames::key($name) => $id])
+                ->forget('')->replace($here()->whereNotNull('name_key')->pluck('id', 'name_key'));
             $ids = [];
             $added = 0;
 
@@ -325,18 +386,21 @@ class QuickBooksImport
     }
 
     /**
-     * The trial balance.
+     * The trial balance, and whose it is.
      *
-     * @return array{date: Carbon|null, rows: Collection<int, array{code: string|null, name: string, amount: float}>} a debit above zero
+     * @return array{company: string, date: Carbon|null, rows: Collection<int, array{code: string|null, name: string, amount: float}>} a debit above zero
      */
     public function trialBalance(string $path): array
     {
         $date = null;
         $rows = collect();
         $columns = null;
+        $company = '';
 
         foreach ($this->sheet($path, fn (array $cells): bool => in_array('Debit', $cells, true) && in_array('Credit', $cells, true)) as $cells) {
             foreach ($cells as $cell) {
+                $company = $company ?: trim($cell);
+
                 if ($date === null && preg_match('/^As of (.+)$/i', $cell, $found)) {
                     try {
                         $date = Carbon::parse($found[1])->startOfDay();
@@ -367,7 +431,7 @@ class QuickBooksImport
             }
         }
 
-        return ['date' => $date, 'rows' => $rows];
+        return ['company' => $company, 'date' => $date, 'rows' => $rows];
     }
 
     /**
