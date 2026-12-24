@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Pages\Accounting;
 
+use App\Filament\Mms\Clusters\Accounting\Sales;
 use App\Filament\Mms\Concerns\AgesOpenDocuments;
 use BackedEnum;
 use Filament\Pages\Page;
@@ -14,7 +15,9 @@ class Receivables extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-inbox-arrow-down';
 
-    protected static ?int $navigationSort = 6;
+    protected static ?string $cluster = Sales::class;
+
+    protected static ?int $navigationSort = 5;
 
     protected static function sale(): bool
     {

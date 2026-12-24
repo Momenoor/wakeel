@@ -7,6 +7,7 @@ use App\Enums\TradeDocumentKind;
 use App\Enums\VatCode;
 use App\Filament\Support\BookFields;
 use App\Models\LedgerAccount;
+use App\Models\Party;
 use App\Models\TradeDocument;
 use App\Support\Currency;
 use Filament\Forms\Components\DatePicker;
@@ -35,6 +36,8 @@ class TradeDocumentForm
                     ->schema([
                         BookFields::company(),
                         BookFields::party($sale ? __('Customer') : __('Supplier'), $sale ? 'customer' : 'supplier')
+                            // From a customer's or supplier's row (BookActions::new()).
+                            ->default(fn (): ?int => Party::query()->whereKey(request()->integer('party'))->value('id'))
                             ->required()
                             ->disabled($isNote),
                         ...($sale ? [] : [

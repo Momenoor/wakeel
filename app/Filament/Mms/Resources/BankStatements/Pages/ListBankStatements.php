@@ -4,6 +4,7 @@ namespace App\Filament\Mms\Resources\BankStatements\Pages;
 
 use App\Filament\Forms\Components\StatementPdf;
 use App\Filament\Mms\Resources\BankStatements\BankStatementResource;
+use App\Filament\Support\BookActions;
 use App\Filament\Support\BookFields;
 use App\Models\BankStatement;
 use App\Models\Company;
@@ -25,7 +26,7 @@ class ListBankStatements extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [$this->bringInAction()];
+        return [$this->bringInAction(), BookActions::transfer()];
     }
 
     public function bringInAction(): Action

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Pages\Accounting;
 
+use App\Filament\Mms\Clusters\Accounting\FinancialReports;
 use App\Filament\Mms\Concerns\ReadsCompanyBooks;
 use App\Models\Company;
 use App\Services\Accounting\FinancialStatements as Statements;
@@ -38,7 +39,9 @@ class FinancialStatements extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-document-chart-bar';
 
-    protected static ?int $navigationSort = 13;
+    protected static ?string $cluster = FinancialReports::class;
+
+    protected static ?int $navigationSort = 1;
 
     public static function getNavigationLabel(): string
     {

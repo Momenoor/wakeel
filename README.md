@@ -74,6 +74,7 @@ Two panels, each a module that can be switched on per installation:
 - Incentive engine by matter type with extra rules and adjustments.
 
 ### Accounting
+- Five menu items, their screens as tabs inside: Sales, Purchases, Bank and cash, Books, Reports and VAT; each row leads to its next step (issue, receive, pay, credit, print).
 - One chart of accounts with a separate set of books for each company: journal vouchers with approval, closed months, general ledger, trial balance.
 - Tax invoices, credit notes, receipts, supplier bills and payments linked to matters and their collections; what is owed by age; the VAT return.
 - Any currency, always with its value in dirhams, and exchange differences counted at a month's end.

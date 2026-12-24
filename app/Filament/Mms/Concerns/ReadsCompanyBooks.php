@@ -43,11 +43,6 @@ trait ReadsCompanyBooks
         return config('modules.mms_accounting', true) && static::shieldShouldRegisterNavigation();
     }
 
-    public static function getNavigationGroup(): ?string
-    {
-        return __('Accounting');
-    }
-
     public function mount(): void
     {
         $books = Company::withBooks();

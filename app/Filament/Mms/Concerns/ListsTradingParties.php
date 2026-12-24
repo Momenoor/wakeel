@@ -5,8 +5,13 @@ namespace App\Filament\Mms\Concerns;
 use App\Enums\BookEntryStatus;
 use App\Enums\TradeDocumentKind;
 use App\Filament\Mms\Pages\Accounting\GeneralLedger;
+use App\Filament\Mms\Resources\MoneyEntries\ReceiptResource;
+use App\Filament\Mms\Resources\MoneyEntries\SupplierPaymentResource;
 use App\Filament\Mms\Resources\Parties\PartyResource;
 use App\Filament\Mms\Resources\Parties\Schemas\PartyForm;
+use App\Filament\Mms\Resources\TradeDocuments\SupplierBillResource;
+use App\Filament\Mms\Resources\TradeDocuments\TaxInvoiceResource;
+use App\Filament\Support\BookActions;
 use App\Filament\Support\BookFields;
 use App\Filament\Support\ContactFields;
 use App\Models\Company;
@@ -16,6 +21,7 @@ use App\Models\TradeDocument;
 use App\Support\ReportExcelAction;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -48,11 +54,6 @@ trait ListsTradingParties
     public static function shouldRegisterNavigation(): bool
     {
         return config('modules.mms_accounting', true) && static::shieldShouldRegisterNavigation();
-    }
-
-    public static function getNavigationGroup(): ?string
-    {
-        return __('Accounting');
     }
 
     public static function getNavigationLabel(): string
@@ -185,6 +186,10 @@ trait ListsTradingParties
                     ->tooltip(__('Edit'))
                     ->visible(fn (Party $record): bool => auth()->user()->can('update', $record))
                     ->url(fn (Party $record): string => PartyResource::getUrl('edit', ['record' => $record])),
+                ActionGroup::make([
+                    BookActions::new('new_document', static::sale() ? __('New tax invoice') : __('New supplier bill'), 'heroicon-o-document-plus', static::sale() ? TaxInvoiceResource::class : SupplierBillResource::class),
+                    BookActions::new('new_money', static::sale() ? __('Record a receipt') : __('Pay'), 'heroicon-o-banknotes', static::sale() ? ReceiptResource::class : SupplierPaymentResource::class),
+                ]),
             ])
             ->headerActions([ReportExcelAction::make()]);
     }

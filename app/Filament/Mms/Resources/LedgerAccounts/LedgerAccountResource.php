@@ -3,6 +3,7 @@
 namespace App\Filament\Mms\Resources\LedgerAccounts;
 
 use App\Filament\Concerns\HasModuleGate;
+use App\Filament\Mms\Clusters\Accounting\Ledger;
 use App\Filament\Mms\Resources\LedgerAccounts\Pages\ManageLedgerAccounts;
 use App\Filament\Mms\Resources\LedgerAccounts\Schemas\LedgerAccountForm;
 use App\Filament\Mms\Resources\LedgerAccounts\Tables\LedgerAccountsTable;
@@ -21,7 +22,9 @@ class LedgerAccountResource extends Resource
 
     protected static string|null|BackedEnum $navigationIcon = 'heroicon-o-list-bullet';
 
-    protected static ?int $navigationSort = 13;
+    protected static ?string $cluster = Ledger::class;
+
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $recordTitleAttribute = 'name';
 
@@ -41,11 +44,6 @@ class LedgerAccountResource extends Resource
     public static function getPluralModelLabel(): string
     {
         return __('Chart of accounts');
-    }
-
-    public static function getNavigationGroup(): ?string
-    {
-        return __('Accounting');
     }
 
     public static function form(Schema $schema): Schema

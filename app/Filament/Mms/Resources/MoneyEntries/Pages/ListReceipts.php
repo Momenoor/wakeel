@@ -5,6 +5,7 @@ namespace App\Filament\Mms\Resources\MoneyEntries\Pages;
 use App\Enums\LetterTemplateCategories;
 use App\Enums\MoneyMethod;
 use App\Filament\Mms\Resources\MoneyEntries\ReceiptResource;
+use App\Filament\Support\BookActions;
 use App\Filament\Support\BookDesignAction;
 use App\Filament\Support\BookFields;
 use App\Filament\Support\CollectFields;
@@ -27,7 +28,7 @@ class ListReceipts extends ListMoneyEntries
 
     protected function getHeaderActions(): array
     {
-        return [$this->collectAction(), ...parent::getHeaderActions(), BookDesignAction::make(LetterTemplateCategories::RECEIPT)];
+        return [$this->collectAction(), ...parent::getHeaderActions(), BookActions::more([BookDesignAction::make(LetterTemplateCategories::RECEIPT)])];
     }
 
     /** Money received on a matter: its fees ticked, and one step for the collection, the invoice and the receipt. */

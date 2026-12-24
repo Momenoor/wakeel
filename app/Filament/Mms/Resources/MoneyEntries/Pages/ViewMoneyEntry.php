@@ -5,6 +5,7 @@ namespace App\Filament\Mms\Resources\MoneyEntries\Pages;
 use App\Enums\BookEntryStatus;
 use App\Enums\MoneyEntryKind;
 use App\Filament\Concerns\RendersFreshContent;
+use App\Filament\Support\BookActions;
 use App\Filament\Support\BookFields;
 use App\Models\MoneyEntry;
 use App\Services\Accounting\MoneyEntries;
@@ -51,27 +52,6 @@ abstract class ViewMoneyEntry extends ViewRecord
                 ->authorize('post')
                 ->visible(fn (): bool => $is($payment ? BookEntryStatus::APPROVED : BookEntryStatus::DRAFT))
                 ->action(fn () => $this->runStep(fn (MoneyEntries $money) => $money->post($this->getRecord(), auth()->user()), __('Posted.'))),
-            Action::make('return_to_draft')
-                ->label(__('Return to Draft'))
-                ->icon('heroicon-o-arrow-uturn-left')
-                ->color('gray')
-                ->requiresConfirmation()
-                // Its preparer takes it back; its approver sends it back.
-                ->authorize(fn (): bool => auth()->user()->can('Update:MoneyEntry') || auth()->user()->can('Approve:MoneyEntry'))
-                ->visible(fn (): bool => $is(BookEntryStatus::AWAITING_APPROVAL, BookEntryStatus::APPROVED))
-                ->action(fn () => $this->runStep(fn (MoneyEntries $money) => $money->returnToDraft($this->getRecord()), __('Returned to draft.'))),
-            Action::make('cancel_entry')
-                ->label(__('Cancel it'))
-                ->icon('heroicon-o-arrow-uturn-left')
-                ->color('danger')
-                ->modalDescription(__('A second voucher takes its own back. Both stay in the books, and what it settled is owed again.'))
-                ->schema([
-                    DatePicker::make('date')->label(__('Date'))->default(fn (): string => max(now()->toDateString(), $this->getRecord()->date->toDateString()))->minDate(fn (): Carbon => $this->getRecord()->date)->required(),
-                    TextInput::make('reason')->label(__('Reason'))->required()->maxLength(255),
-                ])
-                ->authorize('cancel')
-                ->visible(fn (): bool => $is(BookEntryStatus::POSTED))
-                ->action(fn (array $data) => $this->runStep(fn (MoneyEntries $money) => $money->cancel($this->getRecord(), auth()->user(), Carbon::parse($data['date']), $data['reason']), __('Cancelled.'))),
             Action::make('print')
                 ->label(__('Print'))
                 ->icon('heroicon-o-printer')
@@ -84,6 +64,29 @@ abstract class ViewMoneyEntry extends ViewRecord
                 ->openUrlInNewTab(),
             EditAction::make()
                 ->visible(fn (): bool => $is(BookEntryStatus::DRAFT)),
+            BookActions::more([
+                Action::make('return_to_draft')
+                    ->label(__('Return to Draft'))
+                    ->icon('heroicon-o-arrow-uturn-left')
+                    ->color('gray')
+                    ->requiresConfirmation()
+                    // Its preparer takes it back; its approver sends it back.
+                    ->authorize(fn (): bool => auth()->user()->can('Update:MoneyEntry') || auth()->user()->can('Approve:MoneyEntry'))
+                    ->visible(fn (): bool => $is(BookEntryStatus::AWAITING_APPROVAL, BookEntryStatus::APPROVED))
+                    ->action(fn () => $this->runStep(fn (MoneyEntries $money) => $money->returnToDraft($this->getRecord()), __('Returned to draft.'))),
+                Action::make('cancel_entry')
+                    ->label(__('Cancel it'))
+                    ->icon('heroicon-o-arrow-uturn-left')
+                    ->color('danger')
+                    ->modalDescription(__('A second voucher takes its own back. Both stay in the books, and what it settled is owed again.'))
+                    ->schema([
+                        DatePicker::make('date')->label(__('Date'))->default(fn (): string => max(now()->toDateString(), $this->getRecord()->date->toDateString()))->minDate(fn (): Carbon => $this->getRecord()->date)->required(),
+                        TextInput::make('reason')->label(__('Reason'))->required()->maxLength(255),
+                    ])
+                    ->authorize('cancel')
+                    ->visible(fn (): bool => $is(BookEntryStatus::POSTED))
+                    ->action(fn (array $data) => $this->runStep(fn (MoneyEntries $money) => $money->cancel($this->getRecord(), auth()->user(), Carbon::parse($data['date']), $data['reason']), __('Cancelled.'))),
+            ]),
         ];
     }
 

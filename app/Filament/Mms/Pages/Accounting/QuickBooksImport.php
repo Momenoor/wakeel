@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Pages\Accounting;
 
+use App\Filament\Mms\Clusters\Accounting\Ledger;
 use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Filament\Support\BookFields;
 use App\Models\Company;
@@ -37,7 +38,9 @@ class QuickBooksImport extends Page
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-arrow-up-on-square-stack';
 
-    protected static ?int $navigationSort = 14;
+    protected static ?string $cluster = Ledger::class;
+
+    protected static ?int $navigationSort = 6;
 
     protected static ?string $slug = 'quickbooks-import';
 
@@ -49,11 +52,6 @@ class QuickBooksImport extends Page
     public static function shouldRegisterNavigation(): bool
     {
         return config('modules.mms_accounting', true) && static::shieldShouldRegisterNavigation();
-    }
-
-    public static function getNavigationGroup(): ?string
-    {
-        return __('Accounting');
     }
 
     public static function getNavigationLabel(): string

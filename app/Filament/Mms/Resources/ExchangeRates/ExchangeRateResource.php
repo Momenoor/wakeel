@@ -3,6 +3,7 @@
 namespace App\Filament\Mms\Resources\ExchangeRates;
 
 use App\Filament\Concerns\HasModuleGate;
+use App\Filament\Mms\Clusters\Accounting\Banking;
 use App\Filament\Mms\Resources\ExchangeRates\Pages\ManageExchangeRates;
 use App\Models\ExchangeRate;
 use App\Support\Currency;
@@ -30,7 +31,9 @@ class ExchangeRateResource extends Resource
 
     protected static string|null|BackedEnum $navigationIcon = 'heroicon-o-currency-dollar';
 
-    protected static ?int $navigationSort = 18;
+    protected static ?string $cluster = Banking::class;
+
+    protected static ?int $navigationSort = 2;
 
     protected static bool $isGloballySearchable = false;
 
@@ -47,11 +50,6 @@ class ExchangeRateResource extends Resource
     public static function getPluralModelLabel(): string
     {
         return __('Exchange rates');
-    }
-
-    public static function getNavigationGroup(): ?string
-    {
-        return __('Accounting');
     }
 
     public static function form(Schema $schema): Schema

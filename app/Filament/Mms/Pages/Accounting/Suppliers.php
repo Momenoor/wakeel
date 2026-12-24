@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Pages\Accounting;
 
+use App\Filament\Mms\Clusters\Accounting\Purchases;
 use App\Filament\Mms\Concerns\ListsTradingParties;
 use BackedEnum;
 use Filament\Pages\Page;
@@ -14,8 +15,9 @@ class Suppliers extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-truck';
 
-    // Under the bills and payments.
-    protected static ?int $navigationSort = 4;
+    protected static ?string $cluster = Purchases::class;
+
+    protected static ?int $navigationSort = 3;
 
     protected static function sale(): bool
     {

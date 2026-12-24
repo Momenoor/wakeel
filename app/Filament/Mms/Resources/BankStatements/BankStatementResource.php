@@ -3,6 +3,7 @@
 namespace App\Filament\Mms\Resources\BankStatements;
 
 use App\Filament\Concerns\HasModuleGate;
+use App\Filament\Mms\Clusters\Accounting\Banking;
 use App\Filament\Mms\Resources\BankStatements\Pages\ListBankStatements;
 use App\Filament\Mms\Resources\BankStatements\Pages\ViewBankStatement;
 use App\Models\BankStatement;
@@ -30,7 +31,9 @@ class BankStatementResource extends Resource
 
     protected static string|null|BackedEnum $navigationIcon = 'heroicon-o-building-library';
 
-    protected static ?int $navigationSort = 7;
+    protected static ?string $cluster = Banking::class;
+
+    protected static ?int $navigationSort = 1;
 
     protected static bool $isGloballySearchable = false;
 
@@ -52,11 +55,6 @@ class BankStatementResource extends Resource
     public static function getNavigationLabel(): string
     {
         return __('Bank reconciliation');
-    }
-
-    public static function getNavigationGroup(): ?string
-    {
-        return __('Accounting');
     }
 
     public static function getRecordTitle(?Model $record): string|Htmlable|null

@@ -4,6 +4,7 @@ namespace App\Filament\Mms\Resources\JournalVouchers;
 
 use App\Enums\JournalVoucherStatus;
 use App\Filament\Concerns\HasModuleGate;
+use App\Filament\Mms\Clusters\Accounting\Ledger;
 use App\Filament\Mms\RelationManagers\DocumentsRelationManager;
 use App\Filament\Mms\Resources\JournalVouchers\Pages\CreateJournalVoucher;
 use App\Filament\Mms\Resources\JournalVouchers\Pages\EditJournalVoucher;
@@ -29,7 +30,9 @@ class JournalVoucherResource extends Resource
 
     protected static string|null|BackedEnum $navigationIcon = 'heroicon-o-document-duplicate';
 
-    protected static ?int $navigationSort = 9;
+    protected static ?string $cluster = Ledger::class;
+
+    protected static ?int $navigationSort = 1;
 
     protected static bool $isGloballySearchable = false;
 
@@ -46,11 +49,6 @@ class JournalVoucherResource extends Resource
     public static function getPluralModelLabel(): string
     {
         return __('Journal vouchers');
-    }
-
-    public static function getNavigationGroup(): ?string
-    {
-        return __('Accounting');
     }
 
     public static function getRecordTitle(?Model $record): string|Htmlable|null

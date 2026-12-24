@@ -3,6 +3,7 @@
 namespace App\Filament\Mms\Resources\FixedAssets\Pages;
 
 use App\Filament\Mms\Resources\FixedAssets\FixedAssetResource;
+use App\Filament\Support\BookActions;
 use App\Filament\Support\BookFields;
 use App\Filament\Support\EntryTable;
 use App\Models\Company;
@@ -12,7 +13,6 @@ use App\Services\Accounting\FixedAssets;
 use App\Support\ReportExcelAction;
 use App\Support\ReportPrintAction;
 use Filament\Actions\Action;
-use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Forms\Components\Select;
 use Filament\Infolists\Components\TextEntry;
@@ -30,7 +30,7 @@ class ManageFixedAssets extends ManageRecords
         return [
             CreateAction::make()->modalWidth('4xl'),
             $this->depreciateAction(),
-            ActionGroup::make([$this->takeBackAction(), $this->compareAction(), ReportPrintAction::make(), ReportExcelAction::make()]),
+            BookActions::more([$this->takeBackAction(), $this->compareAction(), ReportPrintAction::make(), ReportExcelAction::make()]),
         ];
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Pages\Accounting;
 
+use App\Filament\Mms\Clusters\Accounting\Ledger;
 use App\Filament\Mms\Concerns\ReadsCompanyBooks;
 use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Models\JournalLine;
@@ -32,7 +33,9 @@ class GeneralLedger extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-book-open';
 
-    protected static ?int $navigationSort = 10;
+    protected static ?string $cluster = Ledger::class;
+
+    protected static ?int $navigationSort = 2;
 
     /** Looked up once per request. */
     private ?float $opening = null;

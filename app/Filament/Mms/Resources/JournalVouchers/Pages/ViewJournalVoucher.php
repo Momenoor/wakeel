@@ -6,6 +6,7 @@ use App\Enums\JournalVoucherKind;
 use App\Enums\JournalVoucherStatus;
 use App\Filament\Concerns\RendersFreshContent;
 use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
+use App\Filament\Support\BookActions;
 use App\Models\JournalVoucher;
 use App\Services\Accounting\JournalVouchers;
 use Filament\Actions\Action;
@@ -52,43 +53,6 @@ class ViewJournalVoucher extends ViewRecord
                 ->authorize('post')
                 ->visible(fn (): bool => $this->getRecord()->status === JournalVoucherStatus::APPROVED)
                 ->action(fn () => $this->runStep(fn (JournalVouchers $vouchers) => $vouchers->post($this->getRecord(), auth()->user()), __('Voucher posted.'))),
-            Action::make('reverse')
-                ->label(__('Reverse'))
-                ->icon('heroicon-o-arrow-uturn-left')
-                ->color('danger')
-                ->modalDescription(__('A second voucher is posted at once with the debits and credits changed over. Both stay in the books.'))
-                ->schema([
-                    DatePicker::make('date')
-                        ->label(__('Date'))
-                        ->default(fn (): string => max(now()->toDateString(), $this->getRecord()->date->toDateString()))
-                        ->minDate(fn (): Carbon => $this->getRecord()->date)
-                        ->required()
-                        // Opening balances are taken back on their own date.
-                        ->hidden(fn (): bool => $this->getRecord()->kind === JournalVoucherKind::OPENING),
-                    TextInput::make('reason')
-                        ->label(__('Reason'))
-                        ->required()
-                        ->maxLength(255),
-                ])
-                ->authorize('reverse')
-                ->visible(fn (): bool => $this->getRecord()->isPosted()
-                    && $this->getRecord()->kind !== JournalVoucherKind::REVERSAL
-                    // An invoice's, a payment's … is taken back from it.
-                    && $this->getRecord()->source_type === null
-                    && ! $this->getRecord()->reversal()->exists())
-                ->action(fn (array $data) => $this->runStep(
-                    fn (JournalVouchers $vouchers) => $vouchers->reverse($this->getRecord(), auth()->user(), Carbon::parse($data['date'] ?? $this->getRecord()->date), $data['reason']),
-                    __('Voucher reversed.'),
-                )),
-            Action::make('return_to_draft')
-                ->label(__('Return to Draft'))
-                ->icon('heroicon-o-arrow-uturn-left')
-                ->color('gray')
-                ->requiresConfirmation()
-                // Its preparer takes it back; its approver sends it back.
-                ->authorize(fn (): bool => auth()->user()->can('Update:JournalVoucher') || auth()->user()->can('Approve:JournalVoucher'))
-                ->visible(fn (): bool => in_array($this->getRecord()->status, [JournalVoucherStatus::AWAITING_APPROVAL, JournalVoucherStatus::APPROVED], true))
-                ->action(fn () => $this->runStep(fn (JournalVouchers $vouchers) => $vouchers->returnToDraft($this->getRecord()), __('Returned to draft.'))),
             Action::make('print')
                 ->label(__('Print'))
                 ->icon('heroicon-o-printer')
@@ -97,6 +61,45 @@ class ViewJournalVoucher extends ViewRecord
                 ->openUrlInNewTab(),
             EditAction::make()
                 ->visible(fn (): bool => $this->getRecord()->isDraft()),
+            BookActions::more([
+                Action::make('return_to_draft')
+                    ->label(__('Return to Draft'))
+                    ->icon('heroicon-o-arrow-uturn-left')
+                    ->color('gray')
+                    ->requiresConfirmation()
+                    // Its preparer takes it back; its approver sends it back.
+                    ->authorize(fn (): bool => auth()->user()->can('Update:JournalVoucher') || auth()->user()->can('Approve:JournalVoucher'))
+                    ->visible(fn (): bool => in_array($this->getRecord()->status, [JournalVoucherStatus::AWAITING_APPROVAL, JournalVoucherStatus::APPROVED], true))
+                    ->action(fn () => $this->runStep(fn (JournalVouchers $vouchers) => $vouchers->returnToDraft($this->getRecord()), __('Returned to draft.'))),
+                Action::make('reverse')
+                    ->label(__('Reverse'))
+                    ->icon('heroicon-o-arrow-uturn-left')
+                    ->color('danger')
+                    ->modalDescription(__('A second voucher is posted at once with the debits and credits changed over. Both stay in the books.'))
+                    ->schema([
+                        DatePicker::make('date')
+                            ->label(__('Date'))
+                            ->default(fn (): string => max(now()->toDateString(), $this->getRecord()->date->toDateString()))
+                            ->minDate(fn (): Carbon => $this->getRecord()->date)
+                            ->required()
+                            // Opening balances are taken back on their own date.
+                            ->hidden(fn (): bool => $this->getRecord()->kind === JournalVoucherKind::OPENING),
+                        TextInput::make('reason')
+                            ->label(__('Reason'))
+                            ->required()
+                            ->maxLength(255),
+                    ])
+                    ->authorize('reverse')
+                    ->visible(fn (): bool => $this->getRecord()->isPosted()
+                        && $this->getRecord()->kind !== JournalVoucherKind::REVERSAL
+                        // An invoice's, a payment's … is taken back from it.
+                        && $this->getRecord()->source_type === null
+                        && ! $this->getRecord()->reversal()->exists())
+                    ->action(fn (array $data) => $this->runStep(
+                        fn (JournalVouchers $vouchers) => $vouchers->reverse($this->getRecord(), auth()->user(), Carbon::parse($data['date'] ?? $this->getRecord()->date), $data['reason']),
+                        __('Voucher reversed.'),
+                    )),
+            ]),
         ];
     }
 

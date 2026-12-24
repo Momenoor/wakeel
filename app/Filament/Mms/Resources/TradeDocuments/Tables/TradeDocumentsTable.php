@@ -5,12 +5,17 @@ namespace App\Filament\Mms\Resources\TradeDocuments\Tables;
 use App\Enums\BookEntryStatus;
 use App\Enums\FeeStatus;
 use App\Enums\TradeDocumentKind;
+use App\Filament\Mms\Resources\TradeDocuments\SupplierBillResource;
+use App\Filament\Mms\Resources\TradeDocuments\TaxInvoiceResource;
+use App\Filament\Support\BookActions;
 use App\Models\Company;
 use App\Models\TradeDocument;
 use App\Services\Accounting\ExchangeRates;
 use App\Support\Currency;
 use App\Support\MatterSearch;
 use App\Support\ReportDateRangeFilter;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -24,6 +29,8 @@ class TradeDocumentsTable
 {
     public static function configure(Table $table, bool $sale): Table
     {
+        $resource = $sale ? TaxInvoiceResource::class : SupplierBillResource::class;
+
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['company', 'party', 'matter']))
             ->columns([
@@ -108,7 +115,20 @@ class TradeDocumentsTable
             ->recordActions([
                 ViewAction::make()->iconButton(),
                 EditAction::make()->iconButton()->visible(fn (TradeDocument $record): bool => $record->isDraft()),
-                DeleteAction::make()->iconButton()->visible(fn (TradeDocument $record): bool => $record->isDraft()),
+                ActionGroup::make([
+                    BookActions::step('issue', $sale ? __('Issue') : __('Post'), 'heroicon-o-book-open', $resource, 'post', fn (TradeDocument $record): bool => $record->isDraft() && auth()->user()->can('post', $record)),
+                    BookActions::step('settle', $sale ? __('Record a receipt') : __('Pay'), 'heroicon-o-banknotes', $resource, 'settle', fn (TradeDocument $record): bool => (float) self::open($record) > 0
+                        && auth()->user()->can('Create:MoneyEntry') && (! $sale || auth()->user()->can('Post:MoneyEntry'))),
+                    BookActions::step('credit', $sale ? __('Credit note') : __('Supplier credit note'), 'heroicon-o-receipt-refund', $resource, 'credit', fn (TradeDocument $record): bool => $record->isPosted() && ! $record->kind->reduces()
+                        && auth()->user()->can('Create:TradeDocument')),
+                    Action::make('print')
+                        ->label(__('Print'))
+                        ->icon('heroicon-o-printer')
+                        ->visible(fn (TradeDocument $record): bool => $sale && ! $record->is_opening)
+                        ->url(fn (TradeDocument $record): string => route('accounting.tax-invoice.print', $record))
+                        ->openUrlInNewTab(),
+                    DeleteAction::make()->visible(fn (TradeDocument $record): bool => $record->isDraft()),
+                ]),
             ])
             ->emptyStateHeading($sale ? __('No tax invoices yet') : __('No supplier bills yet'));
     }

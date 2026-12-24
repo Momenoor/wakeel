@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Pages\Accounting;
 
+use App\Filament\Mms\Clusters\Accounting\Ledger;
 use App\Models\Company;
 use App\Services\Accounting\Books;
 use App\Support\ScreenPermissions;
@@ -33,7 +34,9 @@ class BookMonths extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-lock-closed';
 
-    protected static ?int $navigationSort = 12;
+    protected static ?string $cluster = Ledger::class;
+
+    protected static ?int $navigationSort = 5;
 
     public static function canAccess(): bool
     {
@@ -43,11 +46,6 @@ class BookMonths extends Page implements HasTable
     public static function shouldRegisterNavigation(): bool
     {
         return config('modules.mms_accounting', true) && static::shieldShouldRegisterNavigation();
-    }
-
-    public static function getNavigationGroup(): ?string
-    {
-        return __('Accounting');
     }
 
     public static function getNavigationLabel(): string

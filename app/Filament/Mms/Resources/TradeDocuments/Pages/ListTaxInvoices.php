@@ -5,8 +5,10 @@ namespace App\Filament\Mms\Resources\TradeDocuments\Pages;
 use App\Enums\LetterTemplateCategories;
 use App\Enums\TradeDocumentKind;
 use App\Filament\Mms\Resources\Companies\CompanyResource;
+use App\Filament\Mms\Resources\MoneyEntries\ReceiptResource;
 use App\Filament\Mms\Resources\Parties\PartyResource;
 use App\Filament\Mms\Resources\TradeDocuments\TaxInvoiceResource;
+use App\Filament\Support\BookActions;
 use App\Filament\Support\BookDesignAction;
 use App\Filament\Support\EntryTable;
 use App\Models\Company;
@@ -25,7 +27,14 @@ class ListTaxInvoices extends ListTradeDocuments
 
     protected function getHeaderActions(): array
     {
-        return [...parent::getHeaderActions(), BookDesignAction::make(LetterTemplateCategories::TAX_INVOICE, LetterTemplateCategories::CREDIT_NOTE), $this->eInvoiceAction()];
+        return [
+            ...parent::getHeaderActions(),
+            BookActions::new('new_receipt', __('Record a receipt'), 'heroicon-o-banknotes', ReceiptResource::class),
+            BookActions::more([
+                BookDesignAction::make(LetterTemplateCategories::TAX_INVOICE, LetterTemplateCategories::CREDIT_NOTE),
+                $this->eInvoiceAction(),
+            ]),
+        ];
     }
 
     /** What is still to be filled in before invoices go electronic, side by side: the companies', the customers'. */

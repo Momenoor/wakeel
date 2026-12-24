@@ -3,6 +3,7 @@
 namespace App\Filament\Mms\Resources\MoneyEntries;
 
 use App\Enums\MoneyEntryKind;
+use App\Filament\Mms\Clusters\Accounting\Sales;
 use App\Filament\Mms\Resources\MoneyEntries\Pages\CreateReceipt;
 use App\Filament\Mms\Resources\MoneyEntries\Pages\EditReceipt;
 use App\Filament\Mms\Resources\MoneyEntries\Pages\ListReceipts;
@@ -13,6 +14,8 @@ use BackedEnum;
 class ReceiptResource extends MoneyEntryResource
 {
     protected static string|null|BackedEnum $navigationIcon = 'heroicon-o-arrow-down-tray';
+
+    protected static ?string $cluster = Sales::class;
 
     protected static ?int $navigationSort = 2;
 

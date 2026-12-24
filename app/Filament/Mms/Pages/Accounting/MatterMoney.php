@@ -4,6 +4,7 @@ namespace App\Filament\Mms\Pages\Accounting;
 
 use App\Enums\MoneyMethod;
 use App\Enums\TradeDocumentKind;
+use App\Filament\Mms\Clusters\Accounting\Sales;
 use App\Filament\Mms\Concerns\ReadsCompanyBooks;
 use App\Filament\Mms\Resources\MoneyEntries\MoneyEntryResource;
 use App\Filament\Mms\Resources\TradeDocuments\TaxInvoiceResource;
@@ -56,7 +57,9 @@ class MatterMoney extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-link';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?string $cluster = Sales::class;
+
+    protected static ?int $navigationSort = 4;
 
     public static function getNavigationLabel(): string
     {

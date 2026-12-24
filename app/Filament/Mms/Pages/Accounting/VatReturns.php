@@ -3,9 +3,11 @@
 namespace App\Filament\Mms\Pages\Accounting;
 
 use App\Enums\VatCode;
+use App\Filament\Mms\Clusters\Accounting\FinancialReports;
 use App\Filament\Mms\Concerns\ReadsCompanyBooks;
 use App\Filament\Mms\Resources\Companies\Schemas\CompanyForm;
 use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
+use App\Filament\Support\BookActions;
 use App\Filament\Support\BookFields;
 use App\Filament\Support\EntryTable;
 use App\Models\Company;
@@ -40,7 +42,9 @@ class VatReturns extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-calculator';
 
-    protected static ?int $navigationSort = 8;
+    protected static ?string $cluster = FinancialReports::class;
+
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $slug = 'vat-return';
 
@@ -158,20 +162,6 @@ class VatReturns extends Page implements HasTable
                 ->visible(fn (): bool => $this->company() !== null)
                 ->url(fn (): string => route('accounting.vat-return.print', ['company' => $this->companyId(), 'until' => $this->periodEnd()->toDateString()]))
                 ->openUrlInNewTab(),
-            Action::make('periods')
-                ->label(__('Change the periods'))
-                ->icon('heroicon-o-calendar-days')
-                ->color('gray')
-                ->modalDescription(__('As the company\'s VAT registration certificate has them. They cannot be changed once a return is filed.'))
-                ->fillForm(fn (): array => $this->company()->only(['vat_period_months', 'vat_first_month']))
-                ->schema(CompanyForm::vatPeriods(...))
-                ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::FILE_VAT_RETURN))
-                ->visible(fn (): bool => ($company = $this->company()) !== null && ! app(Returns::class)->periodsAreSet($company))
-                ->action(function (array $data): void {
-                    BookFields::attempt(fn () => app(Returns::class)->changePeriods($this->company(), (int) $data['vat_period_months'], (int) ($data['vat_first_month'] ?? 1)), __('Saved.'));
-                    // The one chosen may be no more.
-                    $this->filters['period'] = array_key_first($this->periods());
-                }),
             Action::make('file')
                 ->label(__('Record as filed'))
                 ->icon('heroicon-o-check-badge')
@@ -184,30 +174,46 @@ class VatReturns extends Page implements HasTable
                 ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::FILE_VAT_RETURN))
                 ->visible(fn (): bool => $this->company() !== null && $this->filed() === null && $this->periodEnd()->isPast())
                 ->action(fn (array $data) => BookFields::attempt(fn () => app(Returns::class)->file($this->company(), $this->periodEnd(), Carbon::parse($data['filed_on']), $data['reference'] ?? null, auth()->user()), __('Recorded as filed.'))),
-            Action::make('add_from_before')
-                ->label(__('Add from before the books'))
-                ->icon('heroicon-o-plus')
-                ->color('gray')
-                ->modalDescription(__('Figures of this period from the program used before, dated before the books start. They are on the return only: the opening balances already have them.'))
-                ->schema([
-                    Select::make('side')->label(__('Kind'))->options([VatEntry::OUTPUT => __('Sales'), VatEntry::INPUT => __('Expenses')])->default(VatEntry::OUTPUT)->selectablePlaceholder(false)->required(),
-                    Select::make('code')->label(__('VAT'))->options(collect(VatCode::optionsFor(false))->except(VatCode::OUT_OF_SCOPE->value)->all())->default(VatCode::STANDARD->value)->selectablePlaceholder(false)->required()->live(),
-                    BookFields::amount('net', __('Before VAT'))->required(),
-                    BookFields::amount('vat', __('VAT amount'))->default(0)->visible(fn (Get $get): bool => BookFields::code($get('code'))->hasVat()),
-                    DatePicker::make('date')->label(__('Date'))->default(fn (): ?string => $this->company()?->books_start_on->copy()->subDay()->toDateString())->required(),
-                    TextInput::make('description')->label(__('Description'))->required()->maxLength(255),
-                ])
-                ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::FILE_VAT_RETURN))
-                ->visible(fn (): bool => ($company = $this->company()) !== null && $this->filed() === null && app(Returns::class)->periodOf($company, $this->periodEnd())[0]->lt($company->books_start_on))
-                ->action(fn (array $data) => BookFields::attempt(fn () => app(Returns::class)->addFromBefore($this->company(), $data['side'], BookFields::code($data['code']), (float) $data['net'], (float) ($data['vat'] ?? 0), Carbon::parse($data['date']), $data['description']), __('Added.'))),
-            Action::make('withdraw')
-                ->label(__('Take back the filing'))
-                ->icon('heroicon-o-arrow-uturn-left')
-                ->color('danger')
-                ->schema([TextInput::make('reason')->label(__('Reason'))->required()->maxLength(255)])
-                ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::WITHDRAW_VAT_RETURN))
-                ->visible(fn (): bool => $this->filed() !== null)
-                ->action(fn (array $data) => BookFields::attempt(fn () => app(Returns::class)->withdraw($this->filed(), auth()->user(), $data['reason']), __('The return is open again.'))),
+            BookActions::more([
+                Action::make('add_from_before')
+                    ->label(__('Add from before the books'))
+                    ->icon('heroicon-o-plus')
+                    ->color('gray')
+                    ->modalDescription(__('Figures of this period from the program used before, dated before the books start. They are on the return only: the opening balances already have them.'))
+                    ->schema([
+                        Select::make('side')->label(__('Kind'))->options([VatEntry::OUTPUT => __('Sales'), VatEntry::INPUT => __('Expenses')])->default(VatEntry::OUTPUT)->selectablePlaceholder(false)->required(),
+                        Select::make('code')->label(__('VAT'))->options(collect(VatCode::optionsFor(false))->except(VatCode::OUT_OF_SCOPE->value)->all())->default(VatCode::STANDARD->value)->selectablePlaceholder(false)->required()->live(),
+                        BookFields::amount('net', __('Before VAT'))->required(),
+                        BookFields::amount('vat', __('VAT amount'))->default(0)->visible(fn (Get $get): bool => BookFields::code($get('code'))->hasVat()),
+                        DatePicker::make('date')->label(__('Date'))->default(fn (): ?string => $this->company()?->books_start_on->copy()->subDay()->toDateString())->required(),
+                        TextInput::make('description')->label(__('Description'))->required()->maxLength(255),
+                    ])
+                    ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::FILE_VAT_RETURN))
+                    ->visible(fn (): bool => ($company = $this->company()) !== null && $this->filed() === null && app(Returns::class)->periodOf($company, $this->periodEnd())[0]->lt($company->books_start_on))
+                    ->action(fn (array $data) => BookFields::attempt(fn () => app(Returns::class)->addFromBefore($this->company(), $data['side'], BookFields::code($data['code']), (float) $data['net'], (float) ($data['vat'] ?? 0), Carbon::parse($data['date']), $data['description']), __('Added.'))),
+                Action::make('periods')
+                    ->label(__('Change the periods'))
+                    ->icon('heroicon-o-calendar-days')
+                    ->color('gray')
+                    ->modalDescription(__('As the company\'s VAT registration certificate has them. They cannot be changed once a return is filed.'))
+                    ->fillForm(fn (): array => $this->company()->only(['vat_period_months', 'vat_first_month']))
+                    ->schema(CompanyForm::vatPeriods(...))
+                    ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::FILE_VAT_RETURN))
+                    ->visible(fn (): bool => ($company = $this->company()) !== null && ! app(Returns::class)->periodsAreSet($company))
+                    ->action(function (array $data): void {
+                        BookFields::attempt(fn () => app(Returns::class)->changePeriods($this->company(), (int) $data['vat_period_months'], (int) ($data['vat_first_month'] ?? 1)), __('Saved.'));
+                        // The one chosen may be no more.
+                        $this->filters['period'] = array_key_first($this->periods());
+                    }),
+                Action::make('withdraw')
+                    ->label(__('Take back the filing'))
+                    ->icon('heroicon-o-arrow-uturn-left')
+                    ->color('danger')
+                    ->schema([TextInput::make('reason')->label(__('Reason'))->required()->maxLength(255)])
+                    ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::WITHDRAW_VAT_RETURN))
+                    ->visible(fn (): bool => $this->filed() !== null)
+                    ->action(fn (array $data) => BookFields::attempt(fn () => app(Returns::class)->withdraw($this->filed(), auth()->user(), $data['reason']), __('The return is open again.'))),
+            ]),
         ];
     }
 

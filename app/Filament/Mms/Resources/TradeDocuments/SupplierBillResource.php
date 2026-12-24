@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Resources\TradeDocuments;
 
+use App\Filament\Mms\Clusters\Accounting\Purchases;
 use App\Filament\Mms\Resources\TradeDocuments\Pages\CreateSupplierBill;
 use App\Filament\Mms\Resources\TradeDocuments\Pages\EditSupplierBill;
 use App\Filament\Mms\Resources\TradeDocuments\Pages\ListSupplierBills;
@@ -13,7 +14,9 @@ class SupplierBillResource extends TradeDocumentResource
 {
     protected static string|null|BackedEnum $navigationIcon = 'heroicon-o-receipt-percent';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?string $cluster = Purchases::class;
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $slug = 'supplier-bills';
 

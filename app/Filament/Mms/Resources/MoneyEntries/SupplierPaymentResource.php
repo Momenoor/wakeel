@@ -3,6 +3,7 @@
 namespace App\Filament\Mms\Resources\MoneyEntries;
 
 use App\Enums\MoneyEntryKind;
+use App\Filament\Mms\Clusters\Accounting\Purchases;
 use App\Filament\Mms\Resources\MoneyEntries\Pages\CreateSupplierPayment;
 use App\Filament\Mms\Resources\MoneyEntries\Pages\EditSupplierPayment;
 use App\Filament\Mms\Resources\MoneyEntries\Pages\ListSupplierPayments;
@@ -14,7 +15,9 @@ class SupplierPaymentResource extends MoneyEntryResource
 {
     protected static string|null|BackedEnum $navigationIcon = 'heroicon-o-arrow-up-tray';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?string $cluster = Purchases::class;
+
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $slug = 'payments';
 

@@ -7,6 +7,7 @@ use App\Enums\MoneyMethod;
 use App\Enums\TradeDocumentKind;
 use App\Filament\Concerns\RendersFreshContent;
 use App\Filament\Mms\Resources\MoneyEntries\MoneyEntryResource;
+use App\Filament\Support\BookActions;
 use App\Filament\Support\BookFields;
 use App\Models\LedgerAccount;
 use App\Models\MoneyEntry;
@@ -17,7 +18,6 @@ use App\Services\Accounting\MoneyEntries;
 use App\Services\Accounting\TradeDocuments;
 use App\Support\Currency;
 use Filament\Actions\Action;
-use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -117,10 +117,10 @@ abstract class ViewTradeDocument extends ViewRecord
                 ->visible(fn (): bool => $sale && ! $record()->is_opening)
                 ->url(fn (): string => route('accounting.tax-invoice.print', $record()))
                 ->openUrlInNewTab(),
-            $this->eInvoiceAction()->visible(fn (): bool => $sale && $record()->isPosted() && ! $record()->is_opening),
             EditAction::make()
                 ->visible(fn (): bool => $record()->isDraft()),
-            ActionGroup::make([
+            BookActions::more([
+                $this->eInvoiceAction()->visible(fn (): bool => $sale && $record()->isPosted() && ! $record()->is_opening),
                 Action::make('credit')
                     ->label($sale ? __('Credit note') : __('Supplier credit note'))
                     ->icon('heroicon-o-receipt-refund')

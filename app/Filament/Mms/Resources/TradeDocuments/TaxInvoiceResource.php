@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Resources\TradeDocuments;
 
+use App\Filament\Mms\Clusters\Accounting\Sales;
 use App\Filament\Mms\Resources\TradeDocuments\Pages\CreateTaxInvoice;
 use App\Filament\Mms\Resources\TradeDocuments\Pages\EditTaxInvoice;
 use App\Filament\Mms\Resources\TradeDocuments\Pages\ListTaxInvoices;
@@ -12,6 +13,8 @@ use BackedEnum;
 class TaxInvoiceResource extends TradeDocumentResource
 {
     protected static string|null|BackedEnum $navigationIcon = 'heroicon-o-document-currency-dollar';
+
+    protected static ?string $cluster = Sales::class;
 
     protected static ?int $navigationSort = 1;
 

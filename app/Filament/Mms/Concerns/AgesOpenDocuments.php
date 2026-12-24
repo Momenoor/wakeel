@@ -3,6 +3,9 @@
 namespace App\Filament\Mms\Concerns;
 
 use App\Filament\Mms\Pages\Accounting\GeneralLedger;
+use App\Filament\Mms\Resources\MoneyEntries\ReceiptResource;
+use App\Filament\Mms\Resources\MoneyEntries\SupplierPaymentResource;
+use App\Filament\Support\BookActions;
 use App\Models\Company;
 use App\Models\LedgerAccount;
 use App\Models\Party;
@@ -78,6 +81,9 @@ trait AgesOpenDocuments
                     ->color(fn ($state): ?string => in_array($band, ['d90', 'older'], true) && (float) $state > 0 ? 'danger' : null)
                     ->weight($band === 'total' ? 'bold' : null)
                     ->summarize(Sum::make()->label(__('Total'))->aed()))->values()->all(),
+            ])
+            ->recordActions([
+                BookActions::new('new_money', static::sale() ? __('Record a receipt') : __('Pay'), 'heroicon-o-banknotes', static::sale() ? ReceiptResource::class : SupplierPaymentResource::class),
             ])
             ->headerActions([ReportPrintAction::make(), ReportExcelAction::make()]);
     }

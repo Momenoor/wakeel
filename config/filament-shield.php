@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Filament\Mms\Clusters\Accounting\Banking;
 use App\Filament\Mms\Clusters\Templates;
 use App\Filament\Mms\Pages\CompressPdf;
 use App\Filament\Mms\Pages\MergePdf;
@@ -376,6 +377,7 @@ return [
             // resources) is in it.
             Settings::class,
             Templates::class,
+            Banking::class,
             // The pages System Settings was split into answer to View:SystemSettings
             // and their old tab's permission (custom permissions, below) — not
             // to a permission of their own for each page.

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Pages\Accounting;
 
+use App\Filament\Mms\Clusters\Accounting\FinancialReports;
 use App\Filament\Mms\Concerns\ReadsCompanyBooks;
 use App\Models\LedgerAccount;
 use App\Services\Accounting\LedgerReports;
@@ -21,7 +22,9 @@ class TrialBalance extends Page implements HasTable
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-scale';
 
-    protected static ?int $navigationSort = 11;
+    protected static ?string $cluster = FinancialReports::class;
+
+    protected static ?int $navigationSort = 3;
 
     public static function getNavigationLabel(): string
     {

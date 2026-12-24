@@ -61,11 +61,6 @@ abstract class MoneyEntryResource extends Resource
         return 'mms_accounting';
     }
 
-    public static function getNavigationGroup(): ?string
-    {
-        return __('Accounting');
-    }
-
     public static function getRecordTitle(?Model $record): string|Htmlable|null
     {
         return $record instanceof MoneyEntry ? $record->displayNumber() : parent::getRecordTitle($record);

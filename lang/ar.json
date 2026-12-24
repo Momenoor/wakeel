@@ -6501,5 +6501,12 @@
     "Change the periods": "تغيير الفترات",
     "As the company's VAT registration certificate has them. They cannot be changed once a return is filed.": "كما في شهادة تسجيل الشركة في ضريبة القيمة المضافة. ولا يمكن تغييرها بعد تقديم أي إقرار.",
     "Saved.": "تم الحفظ.",
-    "A return is filed already in these periods. Take back its filing to change them.": "قُدِّم إقرار بهذه الفترات بالفعل. تراجع عن تقديمه لتغييرها."
+    "A return is filed already in these periods. Take back its filing to change them.": "قُدِّم إقرار بهذه الفترات بالفعل. تراجع عن تقديمه لتغييرها.",
+    "Bank and cash": "البنوك والنقدية",
+    "Reports and VAT": "التقارير والضريبة",
+    "Books": "الدفاتر",
+    "Purchases": "المشتريات",
+    "New tax invoice": "فاتورة ضريبية جديدة",
+    "New supplier bill": "فاتورة مورد جديدة",
+    "More": "المزيد"
 }

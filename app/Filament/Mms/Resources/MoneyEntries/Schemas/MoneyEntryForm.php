@@ -6,6 +6,7 @@ use App\Enums\MoneyEntryKind;
 use App\Enums\VatCode;
 use App\Filament\Support\BookFields;
 use App\Models\LedgerAccount;
+use App\Models\Party;
 use App\Models\TradeDocument;
 use App\Services\Accounting\ExchangeRates;
 use App\Support\Currency;
@@ -37,6 +38,8 @@ class MoneyEntryForm
                     ->schema([
                         BookFields::company(),
                         BookFields::party($receipt ? __('Received from') : __('Paid to'), $receipt ? 'customer' : 'supplier')
+                            // From a customer's or supplier's row (BookActions::new()).
+                            ->default(fn (): ?int => Party::query()->whereKey(request()->integer('party'))->value('id'))
                             ->live(),
                         DatePicker::make('date')->label(__('Date'))->default(now())->required()
                             ->live(onBlur: true)

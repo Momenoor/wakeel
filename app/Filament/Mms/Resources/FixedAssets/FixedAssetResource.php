@@ -3,6 +3,7 @@
 namespace App\Filament\Mms\Resources\FixedAssets;
 
 use App\Filament\Concerns\HasModuleGate;
+use App\Filament\Mms\Clusters\Accounting\Ledger;
 use App\Filament\Mms\Resources\FixedAssets\Pages\ManageFixedAssets;
 use App\Filament\Support\BookFields;
 use App\Models\Company;
@@ -42,7 +43,9 @@ class FixedAssetResource extends Resource
 
     protected static string|null|BackedEnum $navigationIcon = 'heroicon-o-computer-desktop';
 
-    protected static ?int $navigationSort = 11;
+    protected static ?string $cluster = Ledger::class;
+
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $recordTitleAttribute = 'name';
 
@@ -61,11 +64,6 @@ class FixedAssetResource extends Resource
     public static function getPluralModelLabel(): string
     {
         return __('Fixed assets');
-    }
-
-    public static function getNavigationGroup(): ?string
-    {
-        return __('Accounting');
     }
 
     /** One out of the books is changed by nobody, a super administrator included. */

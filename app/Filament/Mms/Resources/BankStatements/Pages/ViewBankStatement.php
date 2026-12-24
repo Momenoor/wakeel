@@ -8,6 +8,7 @@ use App\Filament\Concerns\PrintableReport;
 use App\Filament\Mms\Resources\BankStatements\BankStatementResource;
 use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Filament\Mms\Resources\MoneyEntries\MoneyEntryResource;
+use App\Filament\Support\BookActions;
 use App\Filament\Support\BookFields;
 use App\Filament\Support\CollectFields;
 use App\Models\BankStatement;
@@ -187,10 +188,12 @@ class ViewBankStatement extends ViewRecord implements HasTable
                         $action->halt();
                     }
                 }),
-            ReportPrintAction::make(),
-            DeleteAction::make()
-                ->modalDescription(__('Its matches go with it. The entries of the books stay.'))
-                ->visible(fn (): bool => ! $this->statement()->isClosed()),
+            BookActions::more([
+                ReportPrintAction::make(),
+                DeleteAction::make()
+                    ->modalDescription(__('Its matches go with it. The entries of the books stay.'))
+                    ->visible(fn (): bool => ! $this->statement()->isClosed()),
+            ]),
         ];
     }
 
