@@ -23,6 +23,9 @@ class JournalVoucherForm
 {
     public static function configure(Schema $schema): Schema
     {
+        // Asked only once a bank account is kept in another currency.
+        $foreign = LedgerAccount::query()->whereNotNull('currency')->exists();
+
         return $schema
             ->components([
                 Section::make(__('Journal voucher'))
@@ -75,6 +78,7 @@ class JournalVoucherForm
                                 TableColumn::make(__('Party'))->width('16%'),
                                 TableColumn::make(__('Debit'))->width('11%'),
                                 TableColumn::make(__('Credit'))->width('11%'),
+                                ...($foreign ? [TableColumn::make(__('In its currency'))->width('11%')] : []),
                             ])
                             ->compact()
                             ->defaultItems(2)
@@ -87,6 +91,7 @@ class JournalVoucherForm
                                     ->options(fn (): array => LedgerAccount::options(LedgerAccount::query()->postable()))
                                     ->getOptionLabelUsing(fn ($value): ?string => LedgerAccount::query()->find($value)?->label())
                                     ->searchable()
+                                    ->live(condition: $foreign)
                                     ->required(),
                                 TextInput::make('description')
                                     ->label(__('Description'))
@@ -103,6 +108,18 @@ class JournalVoucherForm
                                     ->getOptionLabelUsing(fn ($value): ?string => Party::query()->find($value)?->name),
                                 self::amount('debit', __('Debit')),
                                 self::amount('credit', __('Credit')),
+                                // Debit and credit are in dirhams; what a bank account in another currency got or gave, here.
+                                ...($foreign ? [
+                                    TextInput::make('currency_amount')
+                                        ->label(__('In its currency'))
+                                        ->numeric()
+                                        ->step('0.01')
+                                        ->minValue(0)
+                                        ->formatStateUsing(fn ($state) => blank($state) ? null : abs((float) $state))
+                                        ->placeholder(fn (Get $get): ?string => LedgerAccount::query()->find($get('ledger_account_id'))?->currency)
+                                        ->required(fn (Get $get): bool => LedgerAccount::query()->find($get('ledger_account_id'))?->currency !== null)
+                                        ->disabled(fn (Get $get): bool => LedgerAccount::query()->find($get('ledger_account_id'))?->currency === null),
+                                ] : []),
                             ]),
                         Text::make(function (Get $get): string {
                             [$debit, $credit] = self::totals($get);

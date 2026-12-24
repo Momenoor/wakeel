@@ -2,12 +2,16 @@
 
 namespace App\Filament\Mms\Resources\PayrollRuns\Pages;
 
+use App\Enums\JournalVoucherKind;
 use App\Enums\PayrollRunStatus;
 use App\Filament\Mms\Concerns\RefreshesPayrollData;
 use App\Filament\Mms\Resources\PayrollRuns\PayrollRunResource;
+use App\Filament\Support\BookFields;
 use App\Filament\Support\JournalVoucherEntries;
 use App\Models\FlightTicket;
+use App\Models\LedgerAccount;
 use App\Models\PayrollRun;
+use App\Services\Accounting\PayrollBooks;
 use App\Services\MMS\FlightTicketService;
 use App\Services\MMS\PayrollJournalVoucherService;
 use App\Services\MMS\PayrollRunService;
@@ -15,8 +19,12 @@ use App\Services\MMS\PayrollService;
 use App\Support\Currency;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\DatePicker;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Component;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 use Throwable;
 
@@ -35,6 +43,8 @@ class ViewPayrollRun extends ViewRecord
             $this->hrApproveAction(),
             $this->financeApproveAction(),
             $this->disburseAction(),
+            $this->postToBooksAction(),
+            $this->payFromBankAction(),
             $this->journalVoucherAction(),
             $this->printJournalVoucherAction(),
             $this->printSalaryAuthorizationFormAction(),
@@ -232,10 +242,17 @@ class ViewPayrollRun extends ViewRecord
             ->modalDescription(__('Releases the run for payment.'))
             ->authorize('financeApprove')
             ->visible(fn (): bool => $this->run()->status === PayrollRunStatus::FINANCE_APPROVAL)
-            ->action(fn () => $this->runLadderStep(
-                fn (PayrollRunService $service) => $service->financeApprove($this->run(), auth()->user()),
-                __('Approved by Finance.'),
-            ));
+            ->action(function (): void {
+                $this->runLadderStep(
+                    fn (PayrollRunService $service) => $service->financeApprove($this->run(), auth()->user()),
+                    __('Approved by Finance.'),
+                );
+
+                // The approval stands whether or not the books take it: what stops them is told, and can be posted after.
+                if ($this->run()->status === PayrollRunStatus::APPROVED && $this->booksWait()) {
+                    BookFields::attempt(fn () => app(PayrollBooks::class)->post($this->run(), auth()->user()), __('Posted to the books.'));
+                }
+            });
     }
 
     private function disburseAction(): Action
@@ -248,10 +265,69 @@ class ViewPayrollRun extends ViewRecord
             ->modalDescription(__('Records that the transfers went out. Gratuity accruals are booked, fully recovered loans are closed and the run\'s flight tickets are marked paid. This cannot be undone.'))
             ->authorize('disburse')
             ->visible(fn (): bool => $this->run()->status === PayrollRunStatus::APPROVED)
-            ->action(fn () => $this->runLadderStep(
-                fn (PayrollRunService $service) => $service->disburse($this->run()),
+            ->schema(fn (): array => $this->inBooks() ? $this->paidFromFields() : [])
+            ->action(fn (array $data) => $this->runLadderStep(
+                fn (PayrollRunService $service) => DB::transaction(function () use ($service, $data): void {
+                    $service->disburse($this->run());
+                    $this->payFrom($data);
+                }),
                 __('Run marked as disbursed.'),
             ));
+    }
+
+    /** Approved before the books could take it. */
+    private function postToBooksAction(): Action
+    {
+        return Action::make('post_to_books')
+            ->label(__('Post to the books'))
+            ->icon('heroicon-o-book-open')
+            ->color('warning')
+            ->requiresConfirmation()
+            ->modalDescription(__('The month\'s cost and what is owed to the staff, dated the last day of the month.'))
+            ->authorize(fn (): bool => auth()->user()->can('Post:JournalVoucher'))
+            ->visible(fn (): bool => in_array($this->run()->status, [PayrollRunStatus::APPROVED, PayrollRunStatus::DISBURSED], true) && $this->booksWait())
+            ->action(fn () => BookFields::attempt(fn () => app(PayrollBooks::class)->post($this->run(), auth()->user()), __('Posted to the books.')));
+    }
+
+    private function payFromBankAction(): Action
+    {
+        return Action::make('pay_from_bank')
+            ->label(__('Enter its payment in the books'))
+            ->icon('heroicon-o-banknotes')
+            ->color('warning')
+            ->schema(fn (): array => $this->paidFromFields())
+            ->authorize(fn (): bool => auth()->user()->can('Post:JournalVoucher'))
+            ->visible(fn (): bool => $this->run()->status === PayrollRunStatus::DISBURSED && $this->inBooks()
+                && app(PayrollBooks::class)->voucherOf($this->run(), JournalVoucherKind::PAYROLL_PAYMENT) === null)
+            ->action(fn (array $data) => BookFields::attempt(fn () => $this->payFrom($data), __('Posted to the books.')));
+    }
+
+    /** @return array<Component> */
+    private function paidFromFields(): array
+    {
+        return [
+            BookFields::account(__('Paid from'), fn () => LedgerAccount::query()->holdingMoney()->whereNull('currency'))->required(),
+            DatePicker::make('date')->label(__('Date'))->default(now())->required(),
+        ];
+    }
+
+    /** @param array<string, mixed> $data */
+    private function payFrom(array $data): void
+    {
+        if (filled($data['ledger_account_id'] ?? null)) {
+            app(PayrollBooks::class)->pay($this->run(), LedgerAccount::query()->findOrFail($data['ledger_account_id']), Carbon::parse($data['date']), auth()->user());
+        }
+    }
+
+    private function inBooks(): bool
+    {
+        return config('modules.mms_accounting', true) && app(PayrollBooks::class)->voucherOf($this->run()) !== null;
+    }
+
+    /** Whether it belongs in the books and is not in them. */
+    private function booksWait(): bool
+    {
+        return config('modules.mms_accounting', true) && app(PayrollBooks::class)->concerns($this->run()) && ! $this->inBooks();
     }
 
     private function returnToDraftAction(): Action

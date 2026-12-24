@@ -2,22 +2,33 @@
 
 namespace App\Filament\Mms\Resources\TradeDocuments\Pages;
 
-use App\Enums\MoneyEntryKind;
+use App\Enums\CreditReason;
+use App\Enums\MoneyMethod;
+use App\Enums\TradeDocumentKind;
 use App\Filament\Concerns\RendersFreshContent;
 use App\Filament\Mms\Resources\MoneyEntries\MoneyEntryResource;
 use App\Filament\Support\BookFields;
+use App\Models\LedgerAccount;
 use App\Models\MoneyEntry;
 use App\Models\TradeDocument;
+use App\Services\Accounting\EInvoice;
+use App\Services\Accounting\ExchangeRates;
 use App\Services\Accounting\MoneyEntries;
 use App\Services\Accounting\TradeDocuments;
+use App\Support\Currency;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** @method TradeDocument getRecord() */
 abstract class ViewTradeDocument extends ViewRecord
@@ -48,9 +59,19 @@ abstract class ViewTradeDocument extends ViewRecord
                 ->color('success')
                 ->modalDescription($sale ? null : __('The payment is sent for approval.'))
                 ->schema([
-                    BookFields::amount('amount', __('Amount'))->default(fn (): float => $record()->openAmount())->minValue(0.01)->required(),
-                    DatePicker::make('date')->label(__('Date'))->default(now())->required(),
-                    BookFields::moneyAccount($sale ? __('Received in') : __('Paid from'))->required(),
+                    BookFields::in(BookFields::amount('amount', __('Settled of it')), fn (): string => $record()->currency)->default(fn (): float => $record()->openAmount())->minValue(0.01)->required()
+                        ->live(onBlur: true)->afterStateUpdated(fn (Get $get, Set $set) => $this->fillMoney($get, $set)),
+                    DatePicker::make('date')->label(__('Date'))->default(now())->required()
+                        ->live(onBlur: true)->afterStateUpdated(fn (Get $get, Set $set) => $this->fillMoney($get, $set)),
+                    BookFields::moneyAccount($sale ? __('Received in') : __('Paid from'))->required()
+                        ->live()->afterStateUpdated(fn (Get $get, Set $set) => $this->fillMoney($get, $set)),
+                    // The account is in another currency than the document: what the bank shows.
+                    BookFields::in(BookFields::amount('moved', $sale ? __('Arrived in the account') : __('Left the account')), fn (Get $get): string => BookFields::currencyOf($get('ledger_account_id')))
+                        ->minValue(0.01)
+                        ->visible(fn (Get $get): bool => filled($get('ledger_account_id')) && BookFields::currencyOf($get('ledger_account_id')) !== $record()->currency)
+                        ->required(),
+                    BookFields::rate(fn (Get $get): string => BookFields::currencyOf($get('ledger_account_id')))
+                        ->helperText(__('What the money was worth the day it moved.')),
                     BookFields::method(),
                     TextInput::make('reference')->label(__('Cheque or transfer number'))->maxLength(255),
                 ])
@@ -61,13 +82,16 @@ abstract class ViewTradeDocument extends ViewRecord
 
                     if (BookFields::attempt(function () use ($data, $sale, $record, &$entry): void {
                         $entry = DB::transaction(function () use ($data, $sale, $record): MoneyEntry {
-                            $entry = MoneyEntry::create([
-                                ...$record()->only(['company_id', 'party_id', 'matter_id']),
-                                ...collect($data)->only(['date', 'ledger_account_id', 'method', 'reference'])->all(),
-                                'kind' => $sale ? MoneyEntryKind::RECEIPT : MoneyEntryKind::PAYMENT,
-                                'description' => $record()->displayNumber(),
-                            ]);
-                            $entry->lines()->create(['trade_document_id' => $record()->getKey(), 'matter_id' => $record()->matter_id, 'net' => $data['amount']]);
+                            $entry = app(MoneyEntries::class)->draftOn(
+                                $record(),
+                                LedgerAccount::query()->findOrFail($data['ledger_account_id']),
+                                (float) $data['amount'],
+                                isset($data['moved']) ? (float) $data['moved'] : null,
+                                isset($data['rate']) ? (float) $data['rate'] : null,
+                                $data['method'] instanceof MoneyMethod ? $data['method'] : MoneyMethod::from($data['method']),
+                                Carbon::parse($data['date']),
+                                $data['reference'] ?? null,
+                            );
 
                             return $sale ? app(MoneyEntries::class)->post($entry, auth()->user()) : app(MoneyEntries::class)->submit($entry);
                         });
@@ -80,7 +104,7 @@ abstract class ViewTradeDocument extends ViewRecord
                 ->icon('heroicon-o-arrows-right-left')
                 ->color('info')
                 ->schema([
-                    BookFields::amount('amount', __('Amount'))->default(fn (): float => min($record()->openAmount(), $this->advance()))->minValue(0.01)->required(),
+                    BookFields::in(BookFields::amount('amount', __('Amount')), fn (): string => $record()->currency)->default(fn (): float => min($record()->openAmount(), $this->advance()))->minValue(0.01)->required(),
                     DatePicker::make('date')->label(__('Date'))->default(now())->required(),
                 ])
                 ->authorize(fn (): bool => auth()->user()->can('Post:MoneyEntry'))
@@ -93,6 +117,7 @@ abstract class ViewTradeDocument extends ViewRecord
                 ->visible(fn (): bool => $sale && ! $record()->is_opening)
                 ->url(fn (): string => route('accounting.tax-invoice.print', $record()))
                 ->openUrlInNewTab(),
+            $this->eInvoiceAction()->visible(fn (): bool => $sale && $record()->isPosted() && ! $record()->is_opening),
             EditAction::make()
                 ->visible(fn (): bool => $record()->isDraft()),
             ActionGroup::make([
@@ -118,7 +143,7 @@ abstract class ViewTradeDocument extends ViewRecord
                     ->color('danger')
                     ->modalDescription(__('What the customer will not pay becomes an expense (bad debts). Its VAT stays as invoiced.'))
                     ->schema([
-                        BookFields::amount('amount', __('Amount'))->default(fn (): float => $record()->openAmount())->minValue(0.01)->required(),
+                        BookFields::in(BookFields::amount('amount', __('Amount')), fn (): string => $record()->currency)->default(fn (): float => $record()->openAmount())->minValue(0.01)->required(),
                         DatePicker::make('date')->label(__('Date'))->default(now())->required(),
                         TextInput::make('reason')->label(__('Reason'))->required()->maxLength(200),
                     ])
@@ -142,9 +167,56 @@ abstract class ViewTradeDocument extends ViewRecord
         ];
     }
 
+    /** The electronic invoice: what it still needs, or its file. */
+    private function eInvoiceAction(): Action
+    {
+        $problems = fn (): array => app(EInvoice::class)->problems($this->getRecord());
+
+        return Action::make('e_invoice')
+            ->label(__('Electronic invoice'))
+            ->icon('heroicon-o-code-bracket-square')
+            ->color('gray')
+            ->modalDescription(__('The file an accredited provider sends to the customer and reports to the tax authority. Wakeel sends it nowhere: the office has no provider yet.'))
+            ->schema(fn (): array => [
+                Select::make('credit_reason')
+                    ->label(__('Why it is credited, by the VAT law'))
+                    ->options(CreditReason::class)
+                    ->visible(fn (): bool => $this->getRecord()->kind === TradeDocumentKind::CREDIT_NOTE && $this->getRecord()->credit_reason === null && auth()->user()->can('Create:TradeDocument'))
+                    ->required(),
+                ...array_map(fn (string $problem): Text => Text::make($problem)->color('warning'), $problems()),
+            ])
+            ->modalSubmitActionLabel(__('Download the file'))
+            ->action(function (array $data): ?StreamedResponse {
+                $document = $this->getRecord();
+
+                if (filled($data['credit_reason'] ?? null)) {
+                    $document->credit_reason = $data['credit_reason'];
+                    $document->saveQuietly();
+                }
+
+                $xml = null;
+                BookFields::attempt(function () use ($document, &$xml): void {
+                    $xml = app(EInvoice::class)->xml($document);
+                });
+
+                return $xml === null ? null : response()->streamDownload(fn () => print ($xml), app(EInvoice::class)->fileName($document), ['Content-Type' => 'application/xml']);
+            });
+    }
+
     private function advance(): float
     {
-        return app(MoneyEntries::class)->advanceOf((int) $this->getRecord()->company_id, (int) $this->getRecord()->party_id);
+        return app(MoneyEntries::class)->advanceOf((int) $this->getRecord()->company_id, (int) $this->getRecord()->party_id, $this->getRecord()->currency);
+    }
+
+    /** The rate of the day, and what the amount is in the account's currency at it. */
+    private function fillMoney(Get $get, Set $set): void
+    {
+        $rates = app(ExchangeRates::class);
+        $day = BookFields::day($get('date'));
+        $currency = BookFields::currencyOf($get('ledger_account_id'));
+        $rate = $rates->on($currency, $day);
+        $set('rate', $rate === null ? null : Currency::rate($rate));
+        $set('moved', $currency === $this->getRecord()->currency ? null : $rates->convert((float) $get('amount'), $this->getRecord()->currency, $currency, $day));
     }
 
     private function attempt(callable $step, string $done): void

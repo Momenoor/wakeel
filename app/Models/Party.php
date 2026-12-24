@@ -70,6 +70,7 @@ class Party extends Model
         'name',
         'legal_name',
         'trn',
+        'e_invoice',
         'name_en',
         'title',
         'entity_kind',
@@ -138,6 +139,7 @@ class Party extends Model
     protected $casts = [
         'role' => 'array', // This tells Laravel to JSON encode/decode automatically
         'extra' => 'array',
+        'e_invoice' => 'array',
         'phone' => 'array',
         'email' => 'array',
     ];

@@ -7,6 +7,7 @@ use App\Filament\Mms\Resources\TradeDocuments\TradeDocumentResource;
 use App\Filament\Support\EntryTable;
 use App\Models\MoneyEntry;
 use App\Models\MoneyLine;
+use App\Support\Currency;
 use App\Support\MatterSearch;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -21,8 +22,12 @@ class MoneyEntryInfolist
             ->components([
                 Section::make(fn (MoneyEntry $record): string => $record->kind->getLabel().' '.$record->displayNumber())
                     ->schema([
-                        TextEntry::make('amount')->label(__('Amount'))->aed()->weight(FontWeight::Bold)
+                        TextEntry::make('amount')->label(__('Amount'))->weight(FontWeight::Bold)
+                            ->formatStateUsing(fn (MoneyEntry $record, $state) => Currency::of($state, $record->currency))
                             ->helperText(fn (MoneyEntry $record): ?string => (float) $record->amount === 0.0 ? __('No money moved.') : null),
+                        TextEntry::make('base_amount')->label(__('In dirhams'))->aed()
+                            ->helperText(fn (MoneyEntry $record): string => __(':rate dirhams for one :currency', ['rate' => Currency::rate($record->rate), 'currency' => $record->currency]))
+                            ->visible(fn (MoneyEntry $record): bool => $record->isForeign()),
                         TextEntry::make('party.name')->label(__('Party'))->placeholder('—'),
                         TextEntry::make('date')->label(__('Date'))->date(),
                         TextEntry::make('status')->label(__('Status'))->badge(),
@@ -69,7 +74,7 @@ class MoneyEntryInfolist
             ...$lines->map(fn (MoneyLine $line): array => [
                 'for' => $line->document ? $line->document->kind->getLabel().' '.$line->document->displayNumber() : $line->account?->label(),
                 'url' => $line->document ? TradeDocumentResource::urlOf($line->document) : null,
-                'description' => $line->description,
+                'description' => trim($line->description.($line->counter_amount !== null ? ' ('.Currency::plain($line->counter_amount, $line->document?->currency ?? $line->account?->currency).')' : '')) ?: null,
                 'party' => $line->document?->party->name ?? $line->party?->name,
                 'net' => (float) $line->net,
                 'vat_code' => $line->document ? null : $line->vat_code->getLabel(),

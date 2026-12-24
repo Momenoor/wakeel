@@ -4,6 +4,7 @@ namespace App\Services\Accounting;
 
 use App\Enums\BookEntryStatus;
 use App\Enums\MoneyEntryKind;
+use App\Enums\MoneyMethod;
 use App\Models\Company;
 use App\Models\JournalLine;
 use App\Models\JournalVoucher;
@@ -12,6 +13,7 @@ use App\Models\MoneyEntry;
 use App\Models\MoneyLine;
 use App\Models\TradeDocument;
 use App\Models\User;
+use App\Support\Currency;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,13 +34,68 @@ class MoneyEntries
         return MoneyLine::query()->whereHas('entry', fn (Builder $query) => $query->where('status', '!=', BookEntryStatus::CANCELLED->value));
     }
 
-    /** The money that moves: its lines together. */
+    /** The money that moves: its lines together, in the currency of its bank account and in dirhams. */
     public function total(MoneyEntry $entry): MoneyEntry
     {
-        $entry->amount = round((float) $entry->lines()->get()->sum(fn (MoneyLine $line): float => $line->total()), 2);
+        $rate = $entry->isForeign() ? (float) $entry->rate : 1.0;
+        $lines = $entry->lines()->with(['document', 'account'])->get();
+
+        // An amount in another currency only where there is another.
+        $lines->filter(fn (MoneyLine $line): bool => $line->counter_amount !== null && ! self::crosses($line, $entry))
+            ->each(fn (MoneyLine $line) => $line->update(['counter_amount' => null]));
+
+        $entry->amount = round((float) $lines->sum(fn (MoneyLine $line): float => $line->total()), 2);
+        $entry->base_amount = round((float) $lines->sum(fn (MoneyLine $line): float => LinePosting::totalInDirhams($line, $rate)), 2);
         $entry->save();
 
         return $entry;
+    }
+
+    /** Whether a line goes to an invoice, a bill or a bank account in another currency than the money's. */
+    private static function crosses(MoneyLine $line, MoneyEntry $entry): bool
+    {
+        return match (true) {
+            $line->document !== null => $line->document->currency !== $entry->currency,
+            (bool) $line->account?->holds_money => $line->account->currencyCode() !== $entry->currency,
+            default => false,
+        };
+    }
+
+    /**
+     * A draft of what is received or paid on one invoice or bill.
+     *
+     * @param  float  $settles  of it, in its own currency
+     * @param  float|null  $moves  in the bank account, when that is in another
+     */
+    public function draftOn(TradeDocument $document, LedgerAccount $account, float $settles, ?float $moves, ?float $rate, MoneyMethod $method, CarbonInterface $date, ?string $reference): MoneyEntry
+    {
+        $crosses = $document->currency !== $account->currencyCode();
+
+        if ($crosses && ! $moves) {
+            throw new RuntimeException(__('Enter how much moved in :account.', ['account' => $account->label()]));
+        }
+
+        return DB::transaction(function () use ($document, $account, $settles, $moves, $rate, $method, $date, $reference, $crosses): MoneyEntry {
+            $entry = MoneyEntry::create([
+                ...$document->only(['company_id', 'party_id', 'matter_id']),
+                'kind' => $document->kind->isSale() ? MoneyEntryKind::RECEIPT : MoneyEntryKind::PAYMENT,
+                'ledger_account_id' => $account->getKey(),
+                'method' => $method,
+                'date' => $date->toDateString(),
+                'reference' => $reference,
+                'description' => $document->displayNumber(),
+                'currency' => $account->currencyCode(),
+                'rate' => $rate ?? 0,
+            ]);
+            $entry->lines()->create([
+                'trade_document_id' => $document->getKey(),
+                'matter_id' => $document->matter_id,
+                'net' => $crosses ? $moves : $settles,
+                'counter_amount' => $crosses ? $settles : null,
+            ]);
+
+            return $this->total($entry);
+        });
     }
 
     public function submit(MoneyEntry $entry): MoneyEntry
@@ -89,6 +146,22 @@ class MoneyEntries
         });
     }
 
+    /** What the bank took by itself — its charges — is not approved by anyone: posted from its draft. */
+    public function postTakenByBank(MoneyEntry $entry, User $by): MoneyEntry
+    {
+        return $this->move($entry, BookEntryStatus::DRAFT, function (MoneyEntry $entry, Company $company) use ($by): void {
+            $charges = (int) LedgerAccount::system('bank_charges')->getKey();
+
+            if ($entry->lines()->get()->contains(fn (MoneyLine $line): bool => (int) $line->ledger_account_id !== $charges)) {
+                throw new RuntimeException(__('Only bank charges are posted without an approval.'));
+            }
+
+            $this->total($entry);
+            $this->assertReady($entry, $company);
+            $this->enter($entry, $company, $by);
+        });
+    }
+
     public function cancel(MoneyEntry $entry, User $by, CarbonInterface $date, string $reason): MoneyEntry
     {
         return $this->move($entry, BookEntryStatus::POSTED, function (MoneyEntry $entry) use ($by, $date, $reason): void {
@@ -97,10 +170,19 @@ class MoneyEntries
         });
     }
 
-    /** What a customer paid ahead and is not used yet, in the company's books. */
-    public function advanceOf(int $companyId, int $partyId): float
+    /** What a customer paid ahead in a currency and is not used yet, in the company's books. */
+    public function advanceOf(int $companyId, int $partyId, string $currency = Currency::CODE): float
     {
-        return $this->creditOn('customer_advances', $companyId, fn (Builder $query) => $query->where('party_id', $partyId));
+        return $this->advance($companyId, $partyId, $currency)[0];
+    }
+
+    /** @return array{float, float} in the currency, and in dirhams as the books have it */
+    private function advance(int $companyId, int $partyId, string $currency): array
+    {
+        $of = fn (Builder $query) => $query->where('party_id', $partyId)->where('currency', $currency === Currency::CODE ? null : $currency);
+        $inDirhams = $this->creditOn('customer_advances', $companyId, $of);
+
+        return [$currency === Currency::CODE ? $inDirhams : $this->creditOn('customer_advances', $companyId, $of, '-currency_amount'), $inDirhams];
     }
 
     /** What was received on a matter beyond its fees, and not given out yet. */
@@ -112,11 +194,14 @@ class MoneyEntries
     /** An invoice settled from what its customer paid ahead: no money moves. */
     public function useAdvance(TradeDocument $invoice, float $amount, CarbonInterface $date, User $by): MoneyEntry
     {
-        if (JournalVoucher::fils($amount) > JournalVoucher::fils($this->advanceOf((int) $invoice->company_id, (int) $invoice->party_id))) {
+        [$paid, $inDirhams] = $this->advance((int) $invoice->company_id, (int) $invoice->party_id, $invoice->currency);
+
+        if (JournalVoucher::fils($amount) > JournalVoucher::fils($paid)) {
             throw new RuntimeException(__('The customer has not paid that much ahead.'));
         }
 
-        return $this->settle($invoice, LedgerAccount::system('customer_advances'), $amount, $date, __('From what was paid ahead'), $by);
+        // At the rate it was received at: the difference with the invoice's is an exchange gain or loss.
+        return $this->settle($invoice, LedgerAccount::system('customer_advances'), $amount, $date, __('From what was paid ahead'), $by, $inDirhams / ($paid ?: 1));
     }
 
     /** What a customer will not pay: an expense, the invoice settled by it. */
@@ -125,15 +210,16 @@ class MoneyEntries
         return $this->settle($invoice, LedgerAccount::system('bad_debts'), $amount, $date, __('Written off: :reason', ['reason' => $reason]), $by);
     }
 
-    private function settle(TradeDocument $invoice, LedgerAccount $against, float $amount, CarbonInterface $date, string $why, User $by): MoneyEntry
+    private function settle(TradeDocument $invoice, LedgerAccount $against, float $amount, CarbonInterface $date, string $why, User $by, ?float $rate = null): MoneyEntry
     {
         if ($amount <= 0) {
             throw new RuntimeException(__('Its total must be above zero.'));
         }
 
-        return DB::transaction(function () use ($invoice, $against, $amount, $date, $why, $by): MoneyEntry {
+        return DB::transaction(function () use ($invoice, $against, $amount, $date, $why, $by, $rate): MoneyEntry {
             $entry = MoneyEntry::create([
-                ...$invoice->only(['company_id', 'party_id', 'matter_id']),
+                ...$invoice->only(['company_id', 'party_id', 'matter_id', 'currency']),
+                'rate' => $rate ?? $invoice->rate,
                 'kind' => MoneyEntryKind::RECEIPT,
                 'date' => $date->toDateString(),
                 'description' => $why,
@@ -145,13 +231,13 @@ class MoneyEntries
         });
     }
 
-    private function creditOn(string $account, int $companyId, callable $of): float
+    private function creditOn(string $account, int $companyId, callable $of, string $what = 'credit - debit'): float
     {
         return round((float) JournalLine::query()
             ->where('ledger_account_id', LedgerAccount::system($account)->getKey())
             ->whereHas('voucher', fn (Builder $query) => $query->posted()->where('company_id', $companyId))
             ->tap($of)
-            ->sum(DB::raw('credit - debit')), 2);
+            ->sum(DB::raw($what)), 2);
     }
 
     private function assertPayment(MoneyEntry $entry): void
@@ -176,11 +262,17 @@ class MoneyEntries
         if ($moves !== 0 && ! ($entry->account?->holds_money && $entry->account->is_active && ! $entry->account->is_group)) {
             $problems[] = __('Choose the bank or cash account.');
         }
+        if ($entry->isForeign() && (float) $entry->rate <= 0) {
+            $problems[] = __('Enter what one :currency is in dirhams.', ['currency' => $entry->currency]);
+        }
 
         foreach ($lines->values() as $index => $line) {
             /** @var MoneyLine $line */
             $document = $line->document;
 
+            if (self::crosses($line, $entry) && (float) $line->counter_amount <= 0) {
+                $problems[] = __('Line :line: enter the amount in :currency too.', ['line' => $index + 1, 'currency' => $document?->currency ?? $line->account->currencyCode()]);
+            }
             if ($document === null) {
                 $problems[] = LinePosting::problem($line, $index + 1, ($line->party_id ?? $entry->party_id) !== null, $receipt ? 0.05 : 1.0);
 
@@ -196,8 +288,8 @@ class MoneyEntries
         foreach ($lines->whereNotNull('trade_document_id')->groupBy('trade_document_id') as $settling) {
             $document = $settling->first()->document;
 
-            if (JournalVoucher::fils($settling->sum('net')) > JournalVoucher::fils($document->openAmount())) {
-                $problems[] = __('It is more than what is owed on :number: :open.', ['number' => $document->displayNumber(), 'open' => number_format($document->openAmount(), 2)]);
+            if (JournalVoucher::fils($settling->sum(fn (MoneyLine $line): float => $line->settled())) > JournalVoucher::fils($document->openAmount())) {
+                $problems[] = __('It is more than what is owed on :number: :open.', ['number' => $document->displayNumber(), 'open' => ($document->isForeign() ? $document->currency.' ' : '').number_format($document->openAmount(), 2)]);
             }
         }
 
@@ -211,16 +303,40 @@ class MoneyEntries
         $receipt = $entry->kind === MoneyEntryKind::RECEIPT;
         $side = $receipt ? -1 : 1;
         $control = (int) LedgerAccount::system($entry->kind->settles()->controlKey())->getKey();
-        $ledger = $vat = [];
+        $rate = $entry->isForeign() ? (float) $entry->rate : 1.0;
+        $in = fn (string $currency, float $amount): array => $currency === Currency::CODE ? [] : ['currency' => $currency, 'currency_amount' => $amount];
+        $exchange = fn (float $amount): array => ['account' => (int) LedgerAccount::system('exchange_differences')->getKey(), 'amount' => $amount * $side, 'party' => $entry->party_id, 'description' => __('Exchange difference')];
+        $ledger = $vat = $left = [];
 
-        foreach ($entry->lines()->with('document')->get() as $line) {
+        foreach ($entry->lines()->with(['document', 'account'])->get() as $line) {
+            $worth = LinePosting::totalInDirhams($line, $rate);
+
             if ($line->document !== null) {
-                $ledger[] = ['account' => $control, 'amount' => (float) $line->net * $side, 'party' => $line->document->party_id, 'matter' => $line->matter_id ?? $line->document->matter_id, 'description' => $line->description ?: $line->document->displayNumber()];
+                $document = $line->document;
+                $settled = $line->settled();
+                [$open, $openInDirhams] = $left[$document->getKey()] ?? [$document->openAmount(), $document->openInDirhams()];
+                // It leaves the invoice's account at the rate it entered it; what the money is worth more or less is a gain or a loss.
+                $taken = JournalVoucher::fils($settled) === JournalVoucher::fils($open) ? $openInDirhams : min($openInDirhams, round($settled * (float) $document->rate, 2));
+                $left[$document->getKey()] = [round($open - $settled, 2), round($openInDirhams - $taken, 2)];
+
+                $ledger[] = ['account' => $control, 'amount' => $taken * $side, ...$in($document->currency, $settled * $side), 'party' => $document->party_id, 'matter' => $line->matter_id ?? $document->matter_id, 'description' => $line->description ?: $document->displayNumber()];
+                $ledger[] = $exchange($worth - $taken);
+                // Past the guard of a draft's lines: an approved payment is posted as it was approved.
+                MoneyLine::query()->whereKey($line->getKey())->toBase()->update(['base_settled' => $taken]);
+
+                continue;
+            }
+            if (self::crosses($line, $entry)) {
+                // To a bank account in another currency: a dirham one gets what it got.
+                $currency = $line->account->currencyCode();
+                $got = $currency === Currency::CODE ? (float) $line->counter_amount : $worth;
+                $ledger[] = ['account' => $line->ledger_account_id, 'amount' => $got * $side, ...$in($currency, (float) $line->counter_amount * $side), 'party' => $line->party_id ?? $entry->party_id, 'matter' => $line->matter_id, 'description' => $line->description];
+                $ledger[] = $exchange($worth - $got);
 
                 continue;
             }
 
-            $posting = LinePosting::of($line, $receipt, 1, $line->party_id ?? $entry->party_id);
+            $posting = LinePosting::of($line, $receipt, 1, $line->party_id ?? $entry->party_id, $entry->currency, $rate);
             $ledger = [...$ledger, ...$posting['ledger']];
             $vat = [...$vat, ...$posting['vat']];
         }
@@ -240,7 +356,8 @@ class MoneyEntries
             [
                 ...((float) $entry->amount !== 0.0 ? [[
                     'account' => (int) $entry->ledger_account_id,
-                    'amount' => -(float) $entry->amount * $side,
+                    'amount' => -(float) $entry->base_amount * $side,
+                    ...$in($entry->currency, -(float) $entry->amount * $side),
                     'party' => $entry->party_id,
                     'matter' => $entry->matter_id,
                     'description' => $entry->description,

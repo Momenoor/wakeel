@@ -2,8 +2,10 @@
 
 namespace App\Filament\Mms\Resources\LedgerAccounts\Schemas;
 
+use App\Enums\CashFlowClass;
 use App\Enums\LedgerAccountType;
 use App\Models\LedgerAccount;
+use App\Support\Currency;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -59,7 +61,20 @@ class LedgerAccountForm
                 Toggle::make('holds_money')
                     ->label(__('Bank or cash account'))
                     ->helperText(__('Money can be received in it and paid from it.'))
+                    ->live()
                     ->hidden(fn (Get $get): bool => (bool) $get('is_group')),
+                Select::make('currency')
+                    ->label(__('Currency'))
+                    ->options(Currency::options())
+                    ->placeholder(Currency::options()[Currency::CODE])
+                    ->searchable()
+                    ->visible(fn (Get $get): bool => (bool) $get('holds_money') && ! $get('is_group'))
+                    ->disabled(fn (?LedgerAccount $record): bool => (bool) $record?->isUsed()),
+                Select::make('cash_flow')
+                    ->label(__('On the cash flow statement'))
+                    ->options(CashFlowClass::class)
+                    ->placeholder(__('By its place in the chart'))
+                    ->hidden(fn (Get $get): bool => $get('is_group') || $get('holds_money')),
                 Toggle::make('is_active')
                     ->label(__('Active'))
                     ->default(true),

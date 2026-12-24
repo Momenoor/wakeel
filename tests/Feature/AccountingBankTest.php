@@ -1,0 +1,289 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\MoneyEntryKind;
+use App\Enums\TradeDocumentKind;
+use App\Enums\VatCode;
+use App\Filament\Mms\Resources\BankStatements\Pages\ListBankStatements;
+use App\Filament\Mms\Resources\BankStatements\Pages\ViewBankStatement;
+use App\Models\BankStatement;
+use App\Models\ExchangeRate;
+use App\Models\JournalVoucher;
+use App\Models\LedgerAccount;
+use App\Models\MoneyEntry;
+use App\Services\Accounting\BankReconciliation;
+use App\Services\Accounting\BankStatementFile;
+use App\Services\Accounting\JournalVouchers;
+use App\Services\Accounting\MoneyEntries;
+use App\Services\Accounting\Revaluation;
+use App\Support\Dates;
+use Filament\Actions\Testing\TestAction;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Livewire\Livewire;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Writer\XLSX\Writer;
+use Spatie\Permission\Models\Permission;
+use Tests\Support\KeepsBooks;
+use Tests\TestCase;
+
+/** The bank's statement read, matched with the books, entered in them and reconciled. */
+class AccountingBankTest extends TestCase
+{
+    use KeepsBooks;
+    use RefreshDatabase;
+
+    private LedgerAccount $bank;
+
+    private BankReconciliation $reconciliation;
+
+    /** @var list<string> */
+    private array $files = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->openBooks();
+        $this->bank = $this->bank('1190');
+        $this->reconciliation = app(BankReconciliation::class);
+    }
+
+    protected function tearDown(): void
+    {
+        array_map(unlink(...), array_filter($this->files, is_file(...)));
+        parent::tearDown();
+    }
+
+    private function csv(string $text): string
+    {
+        return $this->files[] = tap(tempnam(sys_get_temp_dir(), 'bank').'.csv', fn (string $path) => file_put_contents($path, $text));
+    }
+
+    /** @param list<array{string, float, 2?: string}> $lines */
+    private function statement(array $lines, float $opening = 0, string $from = '2027-01-01', string $until = '2027-01-31', ?float $closing = null, ?LedgerAccount $account = null): BankStatement
+    {
+        $rows = collect($lines)->map(fn (array $line): array => ['date' => Carbon::parse($line[0]), 'description' => $line[2] ?? 'Movement', 'reference' => null, 'amount' => $line[1]]);
+
+        return $this->reconciliation->bringIn($this->company, $account ?? $this->bank, $rows, Carbon::parse($from), Carbon::parse($until), $opening, $closing ?? round($opening + $rows->sum('amount'), 2), $this->keeper);
+    }
+
+    private function income(float $amount, string $date = '2027-01-10', array $more = []): MoneyEntry
+    {
+        return $this->moved(MoneyEntryKind::RECEIPT, ['ledger_account_id' => $this->key('fee_income'), 'net' => $amount, 'vat_code' => VatCode::OUT_OF_SCOPE], ['ledger_account_id' => $this->bank->id, 'date' => $date, ...$more]);
+    }
+
+    private function expense(float $amount, string $date = '2027-01-12', array $more = []): MoneyEntry
+    {
+        return $this->moved(MoneyEntryKind::PAYMENT, ['ledger_account_id' => $this->key('marketing_commissions'), 'net' => $amount, 'vat_code' => VatCode::OUT_OF_SCOPE, 'party_id' => $this->supplier->id], ['ledger_account_id' => $this->bank->id, 'date' => $date, ...$more]);
+    }
+
+    public function test_a_statement_is_read_whatever_its_layout(): void
+    {
+        $file = app(BankStatementFile::class);
+
+        $first = $file->read($this->csv("Account,123\nStatement of account\n\nTransaction Date,Value Date,Description,Reference,Debit,Credit,Balance\n05/01/2027,06/01/2027,\"Transfer, Client\",T-1,,\"1,050.00\",\"2,050.00\"\n,,for the January work,,,,\n07/01/2027,07/01/2027,Cheque 1234,,300.00,,\"1,750.00\"\nTotal,,,,300.00,1050.00,\n"), true);
+        $this->assertSame([1000.0, 1750.0], [$first['opening'], $first['closing']]);
+        $this->assertSame([['2027-01-05', 'Transfer, Client for the January work', 'T-1', 1050.0], ['2027-01-07', 'Cheque 1234', null, -300.0]], $first['lines']->map(fn (array $line): array => [$line['date']->toDateString(), $line['description'], $line['reference'], $line['amount']])->all());
+
+        // The newest first, one column with its side, and semicolons.
+        $second = $file->read($this->csv("Date;Narration;Amount;Dr/Cr;Balance\n09-Jan-2027;Second;50.00;DR;150.00\n09-Jan-2027;First;200.00;CR;200.00\n"), true);
+        $this->assertSame([['First', 200.0], ['Second', -50.0]], $second['lines']->map(fn (array $line): array => [$line['description'], $line['amount']])->all());
+        $this->assertSame([0.0, 150.0], [$second['opening'], $second['closing']]);
+
+        // In Arabic, signed, and with no balance.
+        $third = $file->read($this->csv("التاريخ,البيان,المبلغ\n2027-01-03,إيداع,75\n2027-01-04,سحب,(25.50)\n"), true);
+        $this->assertSame([75.0, -25.5, null], [$third['lines'][0]['amount'], $third['lines'][1]['amount'], $third['opening']]);
+
+        $excel = $this->files[] = tempnam(sys_get_temp_dir(), 'bank').'.xlsx';
+        $writer = new Writer;
+        $writer->openToFile($excel);
+        foreach ([['Date', 'Details', 'Withdrawals', 'Deposits', 'Balance'], [new \DateTimeImmutable('2027-01-05'), 'In', '', 10.5, 10.5], [new \DateTimeImmutable('2027-01-06'), 'Out', 0.5, '', 10]] as $row) {
+            $writer->addRow(Row::fromValues($row));
+        }
+        $writer->close();
+        $this->assertSame([10.5, -0.5], $file->read($excel, false)['lines']->pluck('amount')->all());
+
+        $this->assertRefused(fn () => $file->read($this->csv("Date,Description,Debit,Credit,Balance\n01/01/2027,a,,10,10\n02/01/2027,b,,10,30\n"), true), __('The amounts in this file do not lead from its first balance to its last: a row may be missing.'));
+        $this->assertRefused(fn () => $file->read($this->csv("Name,Phone\nA,1\n"), true));
+        $this->assertRefused(fn () => $file->read($this->csv("Date,Description,Debit,Credit\n"), true));
+    }
+
+    public function test_the_same_amounts_are_found_and_the_statement_reconciled(): void
+    {
+        $this->income(1000, '2027-01-10');
+        $this->income(500, '2027-01-11', ['reference' => 'CHQ 004411']);
+        $this->income(500, '2027-01-12', ['reference' => 'CHQ 004412']);
+        $this->expense(200);
+        $late = $this->expense(70, '2027-01-30');
+        // Reversed before the bank saw it: no money.
+        $wrong = $this->income(33);
+        app(MoneyEntries::class)->cancel($wrong, $this->manager, Carbon::parse('2027-01-20'), 'Twice');
+
+        $statement = $this->statement([['2027-01-10', 1000], ['2027-01-15', 500, 'CLEARING 4412'], ['2027-01-15', 500, 'CLEARING 4411'], ['2027-01-13', -200], ['2027-01-31', -5, 'Charges']]);
+        $this->assertSame(4, $this->reconciliation->matchSuggested($statement, $this->keeper));
+        $line = $statement->lines()->where('description', 'CLEARING 4412')->first();
+        $this->assertSame('CHQ 004412', $line->match->entries->first()->voucher->source->reference);
+
+        $summary = $this->reconciliation->summary($statement);
+        $this->assertSame([1795.0, 1730.0, 0.0, -70.0, 0.0, 1], [$summary['bank'], $summary['books'], $summary['in_transit'], $summary['outstanding'], $summary['from_before'], $summary['open']]);
+        $this->assertRefused(fn () => $this->reconciliation->close($statement, $this->keeper));
+
+        $charge = $this->reconciliation->enter($statement, $statement->lines()->open()->first(), ['ledger_account_id' => $this->key('bank_charges'), 'vat_code' => VatCode::STANDARD, 'vat' => 0.24], $this->keeper);
+        $this->assertTrue($charge->isPosted());
+        $this->assertSame([4.76, 0.24], [$this->balance('bank_charges'), $this->balance('vat_recoverable')]);
+        $this->reconciliation->close($statement, $this->keeper);
+        $this->assertTrue($statement->refresh()->isClosed());
+
+        // Closed, it stays as it was: nothing on it is reversed within its days, nor matched.
+        $this->assertRefused(fn () => $this->reconciliation->unmatch($statement, $line->match));
+        $this->assertRefused(fn () => app(MoneyEntries::class)->cancel($charge, $this->manager, Carbon::parse('2027-01-31'), 'x'));
+        $this->assertRefused(fn () => $statement->delete());
+
+        // The next goes on from it; the late payment is on it, and this one's report does not change.
+        $this->assertRefused(fn () => $this->statement([['2027-01-31', -70]], 1795, '2027-01-31', '2027-02-28'));
+        $next = $this->statement([['2027-02-02', -70]], 1795, '2027-02-01', '2027-02-28');
+        $this->assertSame(1, $this->reconciliation->matchSuggested($next, $this->keeper));
+        $this->assertSame(-70.0, $this->reconciliation->summary($statement)['outstanding']);
+        $this->reconciliation->close($next, $this->keeper);
+        $this->assertRefused(fn () => $this->reconciliation->reopen($statement), __('Only the last reconciled statement of an account is opened again.'));
+        $this->assertFalse($this->reconciliation->reopen($next)->isClosed());
+        $this->assertTrue($late->isPosted());
+    }
+
+    public function test_a_statement_does_not_close_over_a_gap(): void
+    {
+        $first = $this->statement([], 100);
+        $this->reconciliation->close($first, $this->keeper);
+        $next = $this->statement([], 90, '2027-02-01', '2027-02-28');
+        $this->assertRefused(fn () => $this->reconciliation->close($next, $this->keeper), '90.00');
+        $next->delete();
+        $short = $this->statement([['2027-02-02', 10]], 100, '2027-02-01', '2027-02-28', 115);
+        $short->lines()->update(['from_before' => true]);
+        $this->assertRefused(fn () => $this->reconciliation->close($short, $this->keeper), '5.00');
+        $this->assertRefused(fn () => $this->statement([], 0, '2026-12-01', '2026-12-31'));
+        $this->assertRefused(fn () => $this->reconciliation->bringIn($this->company, $this->bank, collect(), now(), now(), null, null, $this->keeper));
+    }
+
+    public function test_a_cheque_from_before_the_books_started(): void
+    {
+        $opening = JournalVoucher::create(['company_id' => $this->company->id, 'kind' => 'opening', 'date' => '2026-12-31', 'description' => 'Opening']);
+        $opening->lines()->create(['ledger_account_id' => $this->bank->id, 'debit' => 900]);
+        $opening->lines()->create(['ledger_account_id' => $this->key('retained_earnings'), 'credit' => 900]);
+        $vouchers = app(JournalVouchers::class);
+        $vouchers->submit($opening);
+        $vouchers->approve($opening->refresh(), $this->manager);
+        $vouchers->post($opening->refresh(), $this->keeper);
+
+        // The bank had 1,000: a cheque of 100 was out.
+        $statement = $this->statement([['2027-01-05', -60, 'Part'], ['2027-01-06', -40, 'Rest']], 1000);
+        $this->assertSame(-100.0, $this->reconciliation->summary($statement)['from_before'] + 0.0);
+        foreach ($statement->lines as $line) {
+            $this->reconciliation->markFromBefore($statement, $line, true);
+        }
+        $summary = $this->reconciliation->summary($statement);
+        $this->assertSame([900.0, 900.0, 0.0, 0], [$summary['bank'], $summary['books'], $summary['from_before'], $summary['open']]);
+        $this->reconciliation->close($statement, $this->keeper);
+    }
+
+    public function test_one_entry_shown_in_parts_and_entries_that_cancel_each_other(): void
+    {
+        $paid = $this->expense(300);
+        $statement = $this->statement([['2027-01-12', -100], ['2027-01-12', -200], ['2027-01-13', 40]]);
+        $lines = $statement->lines->pluck('id')->all();
+        $entry = $paid->voucher->lines->firstWhere('ledger_account_id', $this->bank->id)->id;
+
+        $this->assertRefused(fn () => $this->reconciliation->match($statement, [$lines[0]], [$entry], $this->keeper), '-100.00');
+        $match = $this->reconciliation->match($statement, [$lines[0], $lines[1]], [$entry], $this->keeper);
+        $this->assertRefused(fn () => app(MoneyEntries::class)->cancel($paid, $this->manager, now(), 'x'), __('This is matched on the bank statement until :date. Take the match back first.', ['date' => Dates::date($statement->ends_on)]));
+        $this->reconciliation->unmatch($statement, $match);
+        $this->assertSame(3, $statement->lines()->open()->count());
+
+        $one = $this->income(25);
+        $two = $this->expense(25);
+        $ids = collect([$one, $two])->map(fn (MoneyEntry $money): int => $money->voucher->lines->firstWhere('ledger_account_id', $this->bank->id)->id)->all();
+        $this->assertRefused(fn () => $this->reconciliation->match($statement, [], [$ids[0]], $this->keeper));
+        $this->reconciliation->match($statement, [], $ids, $this->keeper);
+        $this->assertSame([$entry], $this->reconciliation->uncleared($statement)->pluck('journal_lines.id')->all());
+    }
+
+    public function test_a_payment_entered_from_the_bank_waits_for_approval(): void
+    {
+        $bill = $this->document(TradeDocumentKind::BILL, 100, more: ['date' => '2027-01-05']);
+        $invoice = $this->document(TradeDocumentKind::INVOICE, 100, more: ['date' => '2027-01-05']);
+        $statement = $this->statement([['2027-01-12', -105], ['2027-01-13', 105]]);
+        [$out, $in] = $statement->lines->all();
+
+        $draft = $this->reconciliation->enter($statement, $out, ['trade_document_id' => $bill->id], $this->keeper);
+        $this->assertTrue($draft->isDraft() && $out->refresh()->isOpen());
+        $this->postMoney($draft);
+        $this->assertSame([$out->id], array_keys($this->reconciliation->suggestions($statement)));
+
+        $this->reconciliation->enter($statement, $in, ['trade_document_id' => $invoice->id], $this->keeper);
+        $this->assertSame([0.0, false], [$invoice->openAmount(), $in->refresh()->isOpen()]);
+        $this->assertRefused(fn () => app(MoneyEntries::class)->postTakenByBank($this->moved(MoneyEntryKind::PAYMENT, ['ledger_account_id' => $this->key('salaries'), 'net' => 5, 'vat_code' => VatCode::OUT_OF_SCOPE], post: false), $this->keeper));
+    }
+
+    public function test_an_account_in_another_currency_is_reconciled_in_it(): void
+    {
+        $euros = $this->bank('1191', 'EUR');
+        ExchangeRate::create(['currency' => 'EUR', 'date' => '2027-01-31', 'rate' => 4.5]);
+        $this->income(100, more: ['ledger_account_id' => $euros->id, 'rate' => 4]);
+        // The month end's rates are no money.
+        app(Revaluation::class)->run($this->company, '2027-01', $this->keeper);
+
+        $statement = $this->statement([['2027-01-11', 100], ['2027-01-20', 10]], account: $euros);
+        $this->assertSame(1, $this->reconciliation->matchSuggested($statement, $this->keeper));
+        $this->reconciliation->enter($statement, $statement->lines()->open()->first(), ['ledger_account_id' => $this->key('fee_income'), 'rate' => 4.2], $this->keeper);
+        $summary = $this->reconciliation->summary($statement);
+        $this->assertSame([110.0, 110.0, 0, 0.0], [$summary['bank'], $summary['books'], $summary['open'], $summary['in_transit']]);
+        $this->reconciliation->close($statement, $this->keeper);
+        $this->assertSame(442.0, $this->balance($euros->id));
+    }
+
+    public function test_the_statement_goes_through_its_page(): void
+    {
+        $this->income(1000);
+        // Livewire clears uploads older than a day: by the test's clock, a file just written is.
+        Carbon::setTestNow();
+        $csv = "Date,Description,Debit,Credit,Balance\n10/01/2027,Transfer in,,1000,1000\n12/01/2027,Service fee,10.50,,989.50\n14/01/2027,Client pays,,50,1039.50\n";
+
+        Livewire::test(ListBankStatements::class)
+            ->callAction('bringIn', ['company_id' => $this->company->id, 'ledger_account_id' => $this->bank->id, 'file' => UploadedFile::fake()->createWithContent('january.csv', $csv), 'ends_on' => '2027-01-31'])
+            ->assertHasNoFormErrors();
+        $statement = BankStatement::query()->sole();
+        [$first, $second, $third] = $statement->lines->all();
+        Carbon::setTestNow('2027-03-15 10:00:00');
+        Livewire::test(ListBankStatements::class)->assertCanSeeTableRecords([$statement]);
+
+        $page = Livewire::test(ViewBankStatement::class, ['record' => $statement->id])
+            ->assertCanSeeTableRecords([$first, $second, $third])
+            ->assertActionVisible('take_suggestions')
+            ->callAction('take_suggestions')
+            ->assertActionHidden(TestAction::make('accept')->table($second))
+            ->callAction(TestAction::make('enter')->table($second), ['vat_code' => 'standard'])->assertHasNoFormErrors();
+        // Its account was guessed from the bank's words, its VAT taken out of it.
+        $this->assertSame([10.0, 0.5], [$this->balance('bank_charges'), $this->balance('vat_recoverable')]);
+        $page->callAction(TestAction::make('from_before')->table($third))
+            ->callAction(TestAction::make('unmatch')->table($third));
+        $this->assertTrue($third->refresh()->isOpen());
+        $this->income(50, '2027-01-14');
+        $entry = $this->reconciliation->uncleared($statement)->first();
+        $page->callAction(TestAction::make('choose')->table($third), ['entries' => [$entry->id]])->assertHasNoFormErrors()
+            ->callAction('close_statement');
+        $this->assertTrue($statement->refresh()->isClosed());
+        $page->assertActionHidden('close_statement')->assertActionHidden('reopen_statement');
+
+        $this->expense(5, '2027-01-30');
+        Livewire::test(ViewBankStatement::class, ['record' => $statement->id])->callAction('switch_side')->assertSee('-5.00');
+
+        $this->manager->givePermissionTo(Permission::findOrCreate('Reopen:BankStatement', 'web'));
+        $this->actingAs($this->manager);
+        Livewire::test(ViewBankStatement::class, ['record' => $statement->id])->callAction('reopen_statement');
+        $this->assertFalse($statement->refresh()->isClosed());
+        // Matching is not the manager's.
+        Livewire::test(ViewBankStatement::class, ['record' => $statement->id])->assertActionHidden('close_statement')->assertActionHidden('add_line');
+        $this->actingAs($this->userWith())->get(ListBankStatements::getUrl())->assertForbidden();
+    }
+}

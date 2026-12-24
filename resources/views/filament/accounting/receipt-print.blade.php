@@ -85,7 +85,7 @@
             <colgroup><col style="width: 71%"><col style="width: 16%"><col style="width: 13%"></colgroup>
             <thead>
                 <tr><th rowspan="2">Particulars</th><th class="light" colspan="2">Amount</th></tr>
-                <tr><th class="light sub">Dirhams</th><th class="light sub">Fils</th></tr>
+                <tr><th class="light sub">{{ $entry->isForeign() ? $entry->currency : 'Dirhams' }}</th><th class="light sub">{{ $entry->isForeign() ? '' : 'Fils' }}</th></tr>
             </thead>
             <tbody>
                 @foreach ($entry->lines as $line)
@@ -102,10 +102,17 @@
                 @endforeach
                 <tr class="space"><td><bdi>{{ $entry->description }}</bdi></td><td></td><td></td></tr>
                 <tr class="total">
-                    <td><div style="display: flex; justify-content: space-between; gap: 4mm"><span style="flex: 1; text-align: center">{{ $words === '' ? '' : 'Dirhams: '.$words.'.' }}</span><span>Total</span></div></td>
+                    <td><div style="display: flex; justify-content: space-between; gap: 4mm"><span style="flex: 1; text-align: center">{{ $words === '' ? '' : ($entry->isForeign() ? $entry->currency : 'Dirhams').': '.$words.'.' }}</span><span>Total</span></div></td>
                     <td class="num">{{ $dirhams($entry->amount) }}</td>
                     <td class="fils">{{ $fils($entry->amount) }}</td>
                 </tr>
+                @if ($entry->isForeign())
+                    <tr class="total">
+                        <td><div style="text-align: right">In dirhams, at 1 {{ $entry->currency }} = AED {{ \App\Support\Currency::rate($entry->rate) }}</div></td>
+                        <td class="num">{{ $dirhams($entry->base_amount) }}</td>
+                        <td class="fils">{{ $fils($entry->base_amount) }}</td>
+                    </tr>
+                @endif
             </tbody>
         </table>
 

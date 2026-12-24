@@ -87,6 +87,7 @@ class Company extends Model implements AttachmentOwner
         'emirate',
         'invoice_prefix',
         'invoice_payment_details',
+        'e_invoice',
         'vat_period_months',
         'vat_first_month',
         'partner_id',
@@ -103,6 +104,7 @@ class Company extends Model implements AttachmentOwner
             'payroll_bank_fee_amount' => 'decimal:2',
             // The first day of its books (App\Services\Accounting\Books); none: nothing is posted to it.
             'books_start_on' => 'date',
+            'e_invoice' => 'array',
             'vat_period_months' => 'integer',
             'vat_first_month' => 'integer',
         ];

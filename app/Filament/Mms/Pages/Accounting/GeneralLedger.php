@@ -7,7 +7,10 @@ use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Models\JournalLine;
 use App\Models\LedgerAccount;
 use App\Models\Party;
+use App\Services\Accounting\ExchangeRates;
 use App\Services\Accounting\LedgerReports;
+use App\Support\Currency;
+use App\Support\Dates;
 use App\Support\MatterSearch;
 use App\Support\ReportExcelAction;
 use App\Support\ReportPrintAction;
@@ -95,7 +98,19 @@ class GeneralLedger extends Page implements HasTable
             Text::make(fn (): string => ($account = $this->account()) === null
                 ? __('Choose an account.')
                 : __(':account: opening balance :amount', ['account' => $account->label(), 'amount' => self::balance($this->opening())])),
+            Text::make(fn (): ?string => $this->inItsCurrency())->visible(fn (): bool => $this->inItsCurrency() !== null),
         ];
+    }
+
+    /** What an account in another currency has at the period's end. */
+    private function inItsCurrency(): ?string
+    {
+        $account = $this->account();
+
+        return $account?->currency === null ? null : __('Balance in its currency at :date: :amount', [
+            'date' => Dates::date($this->until()),
+            'amount' => Currency::plain(app(LedgerReports::class)->currencyBalance($this->companyId(), $account, $this->until()), $account->currency),
+        ]);
     }
 
     /** "1,200.00 Dr" or "1,200.00 Cr". */
@@ -156,6 +171,12 @@ class GeneralLedger extends Page implements HasTable
                     ->aed()
                     ->alignEnd()
                     ->summarize(Sum::make()->label(__('Total'))->aed()),
+                TextColumn::make('currency_amount')
+                    ->label(__('In its currency'))
+                    ->formatStateUsing(fn (JournalLine $record, $state) => Currency::of($state, $record->currency))
+                    ->placeholder('—')
+                    ->alignEnd()
+                    ->visible(fn (): bool => ExchangeRates::inUse()),
                 TextColumn::make('running')
                     ->label(__('Balance'))
                     ->state(fn (JournalLine $record): string => self::balance($this->opening() + (float) $record->running))

@@ -105,6 +105,18 @@ final class StartingChart
         return array_map(fn (array $row): string => $row[0], self::accounts());
     }
 
+    /** Which of Wakeel's own accounts a name is — as the chart started with it, in either language; null for another. */
+    public static function keyOf(string $name): ?string
+    {
+        foreach (self::accounts() as $row) {
+            if (in_array($name, [$row[0], $row[1]], true) && isset($row[5])) {
+                return $row[5];
+            }
+        }
+
+        return null;
+    }
+
     /** Written straight to the table: a migration runs it, before whatever the model has later. */
     public function install(): void
     {

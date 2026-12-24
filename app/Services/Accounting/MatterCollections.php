@@ -64,6 +64,10 @@ class MatterCollections
                 throw new RuntimeException(__('A collection chosen is already recorded in the books, or dated before they start.'));
             }
 
+            if ($account->currency !== null) {
+                throw new RuntimeException(__('The collections of a matter are in dirhams: choose a dirham account.'));
+            }
+
             $lines = $this->lines($company, $allocations, $settles);
             $total = array_sum(array_map(fn (array $line): int => JournalVoucher::fils($line['net']) + JournalVoucher::fils($line['vat'] ?? 0), $lines));
             $kind = $total < 0 ? MoneyEntryKind::PAYMENT : MoneyEntryKind::RECEIPT;
@@ -121,6 +125,9 @@ class MatterCollections
                 $take = round(min($amount, max(0.0, $fee->total - $before)), 2);
                 $invoice = $this->documents->invoiceOf($fee) ?? $settles;
 
+                if ($invoice?->isForeign()) {
+                    throw new RuntimeException(__(':number is in :currency: record what was received on it from its own page.', ['number' => $invoice->displayNumber(), 'currency' => $invoice->currency]));
+                }
                 if ($invoice !== null) {
                     $open = $invoiced[$invoice->getKey()] ??= $invoice->openAmount();
                     $take = round(min($amount, max(0.0, $open)), 2);

@@ -10,6 +10,7 @@ use App\Filament\Support\EntryTable;
 use App\Models\MoneyLine;
 use App\Models\TradeDocument;
 use App\Models\TradeDocumentLine;
+use App\Support\Currency;
 use App\Support\MatterSearch;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -32,8 +33,13 @@ class TradeDocumentInfolist
                         TextEntry::make('due_date')->label(__('Due date'))->date()->placeholder('—'),
                         TextEntry::make('status')->label(__('Status'))->badge()
                             ->helperText(fn (TradeDocument $record): ?string => $record->is_opening ? __('Owed before the books started') : null),
-                        TextEntry::make('total')->label(__('Total'))->aed()->weight(FontWeight::Bold),
-                        TextEntry::make('still_open')->label(__('Still owed'))->aed()
+                        TextEntry::make('total')->label(__('Total'))->weight(FontWeight::Bold)
+                            ->formatStateUsing(fn (TradeDocument $record, $state) => Currency::of($state, $record->currency)),
+                        TextEntry::make('base_total')->label(__('In dirhams'))->aed()
+                            ->helperText(fn (TradeDocument $record): string => __(':rate dirhams for one :currency', ['rate' => Currency::rate($record->rate), 'currency' => $record->currency]))
+                            ->visible(fn (TradeDocument $record): bool => $record->isForeign()),
+                        TextEntry::make('still_open')->label(__('Still owed'))
+                            ->formatStateUsing(fn (TradeDocument $record, $state) => Currency::of($state, $record->currency))
                             ->state(fn (TradeDocument $record): float => $record->openAmount())
                             ->color(fn ($state): string => (float) $state > 0 ? 'warning' : 'success')
                             ->visible(fn (TradeDocument $record): bool => $record->isPosted() && ! $record->kind->reduces()),
@@ -98,6 +104,7 @@ class TradeDocumentInfolist
                 'sum' => $line->total(),
             ])->all(),
             ['description' => __('Total'), 'net' => (float) $document->net, 'vat' => (float) $document->vat, 'sum' => (float) $document->total, 'total' => true],
+            ...($document->isForeign() ? [['description' => __('In dirhams'), 'net' => (float) $document->base_net, 'vat' => (float) $document->base_vat, 'sum' => (float) $document->base_total, 'total' => true]] : []),
         ];
     }
 
@@ -109,7 +116,7 @@ class TradeDocumentInfolist
         }
 
         return $document->moneyLines()->with('entry')->get()
-            ->map(fn (MoneyLine $line): array => ['date' => $line->entry->date, 'number' => $line->entry->displayNumber(), 'status' => $line->entry->status, 'description' => $line->entry->description, 'net' => (float) $line->net, 'url' => MoneyEntryResource::urlOf($line->entry)])
+            ->map(fn (MoneyLine $line): array => ['date' => $line->entry->date, 'number' => $line->entry->displayNumber(), 'status' => $line->entry->status, 'description' => $line->entry->description, 'net' => $line->settled(), 'url' => MoneyEntryResource::urlOf($line->entry)])
             ->concat($document->creditNotes()->get()->map(fn (TradeDocument $note): array => ['date' => $note->date, 'number' => $note->displayNumber(), 'status' => $note->status, 'description' => $note->description, 'net' => (float) $note->total, 'url' => TradeDocumentResource::urlOf($note)]))
             ->sortBy('date')->values()->all();
     }

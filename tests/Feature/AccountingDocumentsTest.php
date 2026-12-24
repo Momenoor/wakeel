@@ -535,7 +535,7 @@ class AccountingDocumentsTest extends TestCase
         Livewire::test(ViewTaxInvoice::class, ['record' => $invoice->id])->callAction('credit')->assertRedirect();
         $note = TradeDocument::query()->where('kind', 'credit_note')->sole();
         Livewire::test(EditTaxInvoice::class, ['record' => $note->id])->assertOk()->fillForm(['description' => null])->call('save')->assertHasFormErrors(['description' => 'required'])
-            ->fillForm(['description' => 'Agreed'])->call('save')->assertHasNoFormErrors();
+            ->fillForm(['description' => 'Agreed', 'credit_reason' => 'DL8.61.1.C'])->call('save')->assertHasNoFormErrors();
         app(TradeDocuments::class)->post($note->refresh(), $this->keeper);
         $this->get(route('accounting.tax-invoice.print', $note))->assertOk()->assertSee('Tax Credit Note')->assertSee('OO27-001')->assertSee('Agreed');
         Livewire::test(ViewTaxInvoice::class, ['record' => $note->id])->assertOk()->assertActionHidden('credit');

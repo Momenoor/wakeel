@@ -5,6 +5,7 @@ namespace App\Filament\Mms\Resources\Parties\Schemas;
 use App\Filament\Support\AssistantSettingsFields;
 use App\Filament\Support\BookFields;
 use App\Filament\Support\ContactFields;
+use App\Filament\Support\EInvoiceFields;
 use App\Filament\Support\EnglishNameField;
 use App\Models\ExpertiseArea;
 use App\Models\Party;
@@ -50,6 +51,7 @@ class PartyForm
                 self::contact(),
                 self::roles(),
                 self::assistant(),
+                ...($picking ? [] : [EInvoiceFields::party()->columnSpanFull()]),
                 self::notes(),
             ]);
     }

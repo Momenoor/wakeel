@@ -23,6 +23,17 @@ enum JournalVoucherKind: string implements HasLabel
     case PAYMENT = 'payment';
     case VAT_RETURN = 'vat_return';
 
+    /** Money moved between the office's own accounts. */
+    case TRANSFER = 'transfer';
+
+    /** What is in another currency, at the rate of a month's end; taken back the next day. */
+    case REVALUATION = 'revaluation';
+    case PAYROLL = 'payroll';
+    case PAYROLL_PAYMENT = 'payroll_payment';
+    case GRATUITY = 'gratuity';
+    case DEPRECIATION = 'depreciation';
+    case DISPOSAL = 'disposal';
+
     public function getLabel(): ?string
     {
         return match ($this) {
@@ -36,6 +47,13 @@ enum JournalVoucherKind: string implements HasLabel
             self::RECEIPT => __('Receipt voucher'),
             self::PAYMENT => __('Payment voucher'),
             self::VAT_RETURN => __('VAT return'),
+            self::TRANSFER => __('Transfer between accounts'),
+            self::REVALUATION => __('Exchange rates at month end'),
+            self::PAYROLL => __('Payroll'),
+            self::PAYROLL_PAYMENT => __('Salaries paid'),
+            self::GRATUITY => __('End-of-service gratuity'),
+            self::DEPRECIATION => __('Depreciation'),
+            self::DISPOSAL => __('Asset disposed of'),
         };
     }
 }

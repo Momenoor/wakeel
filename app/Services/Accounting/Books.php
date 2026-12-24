@@ -4,10 +4,12 @@ namespace App\Services\Accounting;
 
 use App\Enums\BookEntryStatus;
 use App\Enums\JournalVoucherKind;
+use App\Enums\PayrollRunStatus;
 use App\Models\BookMonth;
 use App\Models\Company;
 use App\Models\JournalVoucher;
 use App\Models\MoneyEntry;
+use App\Models\PayrollRun;
 use App\Models\TradeDocument;
 use App\Models\User;
 use App\Support\Dates;
@@ -101,6 +103,15 @@ class Books
                 throw new RuntimeException(__(':count vouchers, invoices, bills, receipts or payments dated up to :month are not posted yet. Post or delete them first.', ['count' => $waiting, 'month' => $month]));
             }
 
+            $payrolls = $this->payrollsWaiting($company, $month);
+
+            if ($payrolls > 0) {
+                throw new RuntimeException(__(':count payrolls up to :month are approved and not in the books. Post them from their pages first.', ['count' => $payrolls, 'month' => $month]));
+            }
+            if (app(FixedAssets::class)->isDue($company, $after->copy()->subDay())) {
+                throw new RuntimeException(__('Record the depreciation of :month first (Accounting → Fixed assets).', ['month' => $month]));
+            }
+
             return BookMonth::query()->updateOrCreate(
                 ['company_id' => $company->getKey(), 'month' => $month],
                 ['closed_at' => now(), 'closed_by' => $by->getKey(), 'reopened_at' => null, 'reopened_by' => null, 'reopen_reason' => null],
@@ -120,6 +131,22 @@ class Books
                 ->whereNotIn('status', $done)
                 ->where('date', '<', $before)
                 ->count());
+    }
+
+    /** The approved payrolls of the books' months until then with no voucher in them. */
+    private function payrollsWaiting(Company $company, string $month): int
+    {
+        return PayrollRun::query()
+            ->where('company_id', $company->getKey())
+            ->whereIn('status', [PayrollRunStatus::APPROVED->value, PayrollRunStatus::DISBURSED->value])
+            ->where('period', '>=', substr($this->startOf($company), 0, 7))
+            ->where('period', '<=', $month)
+            ->whereNotIn('id', JournalVoucher::query()->posted()
+                ->where('kind', JournalVoucherKind::PAYROLL->value)
+                ->where('source_type', (new PayrollRun)->getMorphClass())
+                ->whereDoesntHave('reversal')
+                ->select('source_id'))
+            ->count();
     }
 
     public function reopenLast(Company $company, User $by, string $reason): BookMonth

@@ -9,7 +9,7 @@ use App\Models\TradeDocument;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
-/** What customers owe, or suppliers are owed, as it stood at the end of a day, by how long it is overdue. */
+/** What customers owe, or suppliers are owed, as it stood at the end of a day, by how long it is overdue — in dirhams, whatever its currency. */
 class Ageing
 {
     /** Days overdue: column => [from, until]. */
@@ -29,7 +29,7 @@ class Ageing
             ->select('trade_documents.party_id')
             // Due on its date when no other is given.
             ->selectRaw('COALESCE(trade_documents.due_date, trade_documents.date) as due')
-            ->selectRaw(TradeDocument::openSql($asOf).' as still_open')
+            ->selectRaw(TradeDocument::openSql($asOf, inDirhams: true).' as still_open')
             ->where('trade_documents.company_id', $companyId)
             ->where('trade_documents.kind', ($sale ? TradeDocumentKind::INVOICE : TradeDocumentKind::BILL)->value)
             ->where('trade_documents.status', BookEntryStatus::POSTED->value)

@@ -7,6 +7,7 @@ use App\Enums\VatCode;
 use App\Models\Company;
 use App\Models\LedgerAccount;
 use App\Models\Party;
+use App\Services\Accounting\ExchangeRates;
 use App\Support\Currency;
 use App\Support\MatterSearch;
 use Closure;
@@ -16,6 +17,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Illuminate\Support\Carbon;
 use RuntimeException;
 
 /** The fields the accounting module's forms share. */
@@ -69,18 +71,18 @@ final class BookFields
             ->maxLength(15);
     }
 
-    public static function account(string $label, ?Closure $query = null): Select
+    public static function account(string $label, ?Closure $query = null, string $name = 'ledger_account_id'): Select
     {
-        return Select::make('ledger_account_id')
+        return Select::make($name)
             ->label($label)
             ->options(fn (): array => LedgerAccount::options($query ? $query() : LedgerAccount::query()->postable()))
             ->getOptionLabelUsing(fn ($value): ?string => LedgerAccount::query()->find($value)?->label())
             ->searchable();
     }
 
-    public static function moneyAccount(string $label): Select
+    public static function moneyAccount(string $label, string $name = 'ledger_account_id'): Select
     {
-        return self::account($label, fn () => LedgerAccount::query()->holdingMoney());
+        return self::account($label, fn () => LedgerAccount::query()->holdingMoney(), $name);
     }
 
     public static function method(): Select
@@ -110,6 +112,60 @@ final class BookFields
             ->step('0.01')
             ->maxValue(9999999999999)
             ->prefix(Currency::symbol());
+    }
+
+    /** The amount's own currency before it, instead of the dirham. */
+    public static function in(TextInput $amount, Closure $currency): TextInput
+    {
+        return $amount->prefix(fn (Get $get) => ($code = $currency($get)) === Currency::CODE ? Currency::symbol() : $code);
+    }
+
+    /** What a document is in. The rate of its date comes with it. */
+    public static function currency(): Select
+    {
+        return Select::make('currency')
+            ->label(__('Currency'))
+            ->options(Currency::options())
+            ->default(Currency::CODE)
+            ->selectablePlaceholder(false)
+            ->searchable()
+            ->required()
+            ->live()
+            ->afterStateUpdated(self::fillRate(...));
+    }
+
+    /** Asked only of another currency. @param (Closure(Get): string)|null $currency */
+    public static function rate(?Closure $currency = null): TextInput
+    {
+        $currency ??= fn (Get $get): string => (string) ($get('currency') ?: Currency::CODE);
+
+        return TextInput::make('rate')
+            ->label(fn (Get $get): string => __('Dirhams for one :currency', ['currency' => $currency($get)]))
+            ->helperText(__('The UAE Central Bank\'s rate on the date of supply.'))
+            ->numeric()
+            ->minValue(0.000001)
+            ->maxValue(1000000)
+            ->formatStateUsing(fn ($state): ?string => blank($state) ? null : Currency::rate($state))
+            ->required()
+            ->live(onBlur: true)
+            ->visible(fn (Get $get): bool => $currency($get) !== Currency::CODE);
+    }
+
+    public static function fillRate(Get $get, Set $set): void
+    {
+        $rate = app(ExchangeRates::class)->on((string) ($get('currency') ?: Currency::CODE), self::day($get('date')));
+        $set('rate', $rate === null ? null : Currency::rate($rate));
+    }
+
+    public static function day(mixed $state): Carbon
+    {
+        return filled($state) ? Carbon::parse($state) : today();
+    }
+
+    /** The currency of a bank or cash account chosen on a form. */
+    public static function currencyOf(mixed $accountId): string
+    {
+        return ($accountId ? LedgerAccount::query()->find($accountId)?->currency : null) ?: Currency::CODE;
     }
 
     /** How VAT treats a line; the VAT beside it follows. */

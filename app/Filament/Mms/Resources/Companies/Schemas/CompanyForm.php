@@ -4,6 +4,7 @@ namespace App\Filament\Mms\Resources\Companies\Schemas;
 
 use App\Enums\SignatureStampKind;
 use App\Filament\Support\BookFields;
+use App\Filament\Support\EInvoiceFields;
 use App\Models\Company;
 use App\Models\PayrollRun;
 use App\Models\SignatureStamp;
@@ -174,6 +175,8 @@ class CompanyForm
                     ])
                     ->columns(2)
                     ->collapsible(),
+
+                EInvoiceFields::company(),
 
                 Section::make(__('Notes'))
                     ->schema([

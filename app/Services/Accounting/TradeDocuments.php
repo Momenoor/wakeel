@@ -16,6 +16,7 @@ use App\Models\TradeDocument;
 use App\Models\TradeDocumentLine;
 use App\Models\User;
 use App\Services\MMS\FeeCreditNotes;
+use App\Support\EInvoiceParty;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -38,6 +39,13 @@ class TradeDocuments
         $document->net = round((float) $lines->sum('net'), 2);
         $document->vat = round((float) $lines->sum(fn (TradeDocumentLine $line): float => (float) $line->vat), 2);
         $document->total = round((float) $lines->sum(fn (TradeDocumentLine $line): float => $line->total()), 2);
+
+        // In dirhams line by line, as the ledger has them.
+        $rate = $document->isForeign() ? (float) $document->rate : 1.0;
+        $inDirhams = $lines->map(fn (TradeDocumentLine $line): array => LinePosting::inDirhams($line, $rate));
+        $document->base_net = round((float) $inDirhams->sum(0), 2);
+        $document->base_vat = round((float) $inDirhams->sum(1), 2);
+        $document->base_total = round((float) $lines->sum(fn (TradeDocumentLine $line): float => LinePosting::totalInDirhams($line, $rate)), 2);
         $document->save();
 
         return $document;
@@ -70,7 +78,12 @@ class TradeDocuments
 
             $fresh->snapshot = $this->snapshot($company, $fresh->party);
             $direction = $fresh->kind->reduces() ? -1 : 1;
-            $postings = $fresh->lines()->get()->map(fn (TradeDocumentLine $line): array => LinePosting::of($line, $sale, $direction, (int) $fresh->party_id));
+            $postings = $fresh->lines()->get()->map(fn (TradeDocumentLine $line): array => LinePosting::of($line, $sale, $direction, (int) $fresh->party_id, $fresh->currency, (float) $fresh->rate));
+            // A note that takes the last of an invoice takes the last of its dirhams: what rounding left goes with it.
+            $rounding = $fresh->credits !== null && JournalVoucher::fils($fresh->total) === JournalVoucher::fils($fresh->credits->openAmount())
+                ? round($fresh->credits->openInDirhams() - (float) $fresh->base_total, 2) : 0.0;
+            $fresh->base_total = round((float) $fresh->base_total + $rounding, 2);
+            $side = $direction * ($sale ? 1 : -1);
 
             $voucher = $this->vouchers->record(
                 $fresh,
@@ -82,12 +95,14 @@ class TradeDocuments
                 [
                     [
                         'account' => (int) LedgerAccount::system($fresh->kind->controlKey())->getKey(),
-                        'amount' => (float) $fresh->total * $direction * ($sale ? 1 : -1),
+                        'amount' => (float) $fresh->base_total * $side,
+                        ...($fresh->isForeign() ? ['currency' => $fresh->currency, 'currency_amount' => (float) $fresh->total * $side] : []),
                         'party' => $fresh->party_id,
                         'matter' => $fresh->matter_id,
                         'description' => $fresh->description,
                     ],
                     ...$postings->flatMap(fn (array $posting): array => $posting['ledger'])->all(),
+                    ['account' => (int) LedgerAccount::system('exchange_differences')->getKey(), 'amount' => -$rounding * $side],
                 ],
                 $by,
             );
@@ -145,7 +160,8 @@ class TradeDocuments
 
         return DB::transaction(function () use ($document): TradeDocument {
             $note = TradeDocument::create([
-                ...$document->only(['company_id', 'party_id', 'matter_id']),
+                // At the invoice's own rate: it takes back what was entered.
+                ...$document->only(['company_id', 'party_id', 'matter_id', 'currency', 'rate']),
                 'kind' => $document->kind->reducedBy(),
                 'date' => now()->toDateString(),
                 'credits_id' => $document->getKey(),
@@ -236,7 +252,7 @@ class TradeDocuments
 
         return DB::transaction(function () use ($note, $invoice, $line): TradeDocument {
             $document = new TradeDocument([
-                ...$invoice->only(['company_id', 'party_id']),
+                ...$invoice->only(['company_id', 'party_id', 'currency', 'rate']),
                 'kind' => TradeDocumentKind::CREDIT_NOTE,
                 'matter_id' => $note->matter_id,
                 'date' => $note->date->toDateString(),
@@ -334,6 +350,13 @@ class TradeDocuments
             $problems[] = __('Enter the tax registration number of :company first (Human Resources → Companies).', ['company' => $company->displayName()]);
         }
 
+        if ($document->isForeign() && (float) $document->rate <= 0) {
+            $problems[] = __('Enter what one :currency is in dirhams.', ['currency' => $document->currency]);
+        }
+        if ($document->isForeign() && $lines->contains(fn (TradeDocumentLine $line): bool => $line->fee_id !== null)) {
+            $problems[] = __('The fees of a matter are in dirhams: their invoice is too.');
+        }
+
         if (! $sale) {
             if (blank($document->number)) {
                 $problems[] = __('Enter the number the supplier gave it.');
@@ -352,6 +375,8 @@ class TradeDocuments
 
             if ($credited === null || ! $credited->isPosted() || (int) $credited->company_id !== (int) $document->company_id || (int) $credited->party_id !== (int) $document->party_id) {
                 $problems[] = __('A credit note is on a posted invoice or bill of the same party.');
+            } elseif ($credited->currency !== $document->currency || (float) $credited->rate !== (float) $document->rate) {
+                $problems[] = __('A credit note is in the currency of what it reduces, at the same rate.');
             } elseif (JournalVoucher::fils($document->total) + JournalVoucher::fils($credited->creditNotes()->posted()->sum('total')) > JournalVoucher::fils($credited->total)) {
                 $problems[] = __('It is more than what is left to credit on :number.', ['number' => $credited->displayNumber()]);
             } elseif ($document->date->lt($credited->date)) {
@@ -374,8 +399,8 @@ class TradeDocuments
     private function snapshot(Company $company, Party $party): array
     {
         return [
-            'company' => $company->invoiceDetails(),
-            'party' => ['name' => $party->legal_name ?: $party->name, 'name_en' => $party->name_en, 'trn' => $party->trn, 'address' => $party->address],
+            'company' => [...$company->invoiceDetails(), 'e_invoice' => EInvoiceParty::ofCompany($company)],
+            'party' => ['name' => $party->legal_name ?: $party->name, 'name_en' => $party->name_en, 'trn' => $party->trn, 'address' => $party->address, 'e_invoice' => EInvoiceParty::ofParty($party)],
         ];
     }
 }

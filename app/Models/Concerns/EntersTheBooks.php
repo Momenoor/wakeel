@@ -9,6 +9,7 @@ use App\Models\JournalVoucher;
 use App\Models\Matter;
 use App\Models\Party;
 use App\Models\User;
+use App\Support\Currency;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use RuntimeException;
@@ -35,12 +36,20 @@ trait EntersTheBooks
             $entry->created_by ??= auth()->id();
         });
 
+        static::saving(function (self $entry): void {
+            $entry->currency = $entry->currencyNow();
+
+            if (! $entry->isForeign()) {
+                $entry->rate = 1;
+            }
+        });
+
         static::updating(function (self $entry): void {
             if (BookEntryStatus::from($entry->getRawOriginal('status')) === BookEntryStatus::DRAFT) {
                 return;
             }
             // Past a draft it only moves on: the figures seen are the figures in the books.
-            if ($entry->isDirty([...$entry->getFillable(), 'amount', 'net', 'vat', 'total', 'snapshot'])) {
+            if ($entry->isDirty([...$entry->getFillable(), 'amount', 'net', 'vat', 'total', 'base_amount', 'base_net', 'base_vat', 'base_total', 'snapshot'])) {
                 throw new RuntimeException(__('Only a draft can be changed.'));
             }
         });
@@ -50,6 +59,18 @@ trait EntersTheBooks
                 throw new RuntimeException(__('Only a draft can be deleted.'));
             }
         });
+    }
+
+    /** What it is in: chosen on it, unless something else decides. */
+    protected function currencyNow(): string
+    {
+        return $this->currency ?: Currency::CODE;
+    }
+
+    /** In another currency than the dirham. */
+    public function isForeign(): bool
+    {
+        return $this->currency !== Currency::CODE;
     }
 
     /** @return BelongsTo<Company, $this> */

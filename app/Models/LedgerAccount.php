@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\CashFlowClass;
 use App\Enums\LedgerAccountType;
+use App\Support\Currency;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,6 +36,8 @@ class LedgerAccount extends Model
         'is_group',
         'needs_party',
         'holds_money',
+        'cash_flow',
+        'currency',
         'is_active',
         'notes',
     ];
@@ -52,6 +56,7 @@ class LedgerAccount extends Model
             'is_group' => 'boolean',
             'needs_party' => 'boolean',
             'holds_money' => 'boolean',
+            'cash_flow' => CashFlowClass::class,
             'is_active' => 'boolean',
         ];
     }
@@ -77,12 +82,18 @@ class LedgerAccount extends Model
                 $account->type = $parent->type;
             }
 
+            // Only money is kept in another currency; a dirham account is written as none.
+            $account->currency = $account->holds_money && $account->currency !== Currency::CODE ? ($account->currency ?: null) : null;
+
             if (! $account->exists) {
                 return;
             }
 
             if ($account->isDirty('type') && ($account->system_key !== null || $account->isUsed() || $account->children()->exists())) {
                 throw new RuntimeException(__('The type of an account in use cannot be changed.'));
+            }
+            if ($account->isDirty('currency') && $account->isUsed()) {
+                throw new RuntimeException(__('The currency of an account in use cannot be changed.'));
             }
             if ($account->isDirty('is_group') && ($account->system_key !== null || $account->isUsed() || $account->children()->exists())) {
                 throw new RuntimeException(__('An account in use cannot become a group, nor a group in use an account.'));
@@ -170,10 +181,16 @@ class LedgerAccount extends Model
         return app()->getLocale() === 'ar' && filled($this->name_ar) ? (string) $this->name_ar : (string) $this->name;
     }
 
-    /** "1110 — Cash on hand". */
+    /** What it is kept in. */
+    public function currencyCode(): string
+    {
+        return $this->currency ?: Currency::CODE;
+    }
+
+    /** "1110 — Cash on hand"; one in another currency, "1121 — Dollar account (USD)". */
     public function label(): string
     {
-        return $this->code.' — '.$this->displayName();
+        return $this->code.' — '.$this->displayName().($this->currency ? ' ('.$this->currency.')' : '');
     }
 
     /**

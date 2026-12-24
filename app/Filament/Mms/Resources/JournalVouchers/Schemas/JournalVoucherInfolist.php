@@ -6,6 +6,7 @@ use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Filament\Support\EntryTable;
 use App\Models\JournalLine;
 use App\Models\JournalVoucher;
+use App\Support\Currency;
 use App\Support\MatterSearch;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -52,6 +53,7 @@ class JournalVoucherInfolist
                             TextEntry::make('party')->label(__('Party'))->placeholder('—'),
                             EntryTable::amount('debit', __('Debit')),
                             EntryTable::amount('credit', __('Credit')),
+                            TextEntry::make('foreign')->label(__('In its currency'))->placeholder('')->alignEnd()->extraAttributes(['class' => 'tabular-nums']),
                         ])->state(fn (JournalVoucher $record): array => self::rows($record)),
                     ])
                     ->columnSpanFull(),
@@ -71,6 +73,7 @@ class JournalVoucherInfolist
                 'party' => $line->party?->name,
                 'debit' => (float) $line->debit,
                 'credit' => (float) $line->credit,
+                'foreign' => $line->currency ? Currency::plain($line->currency_amount, $line->currency) : null,
             ])->all(),
             ['account' => __('Total'), 'debit' => $voucher->totalDebit(), 'credit' => $voucher->totalCredit(), 'total' => true],
         ];

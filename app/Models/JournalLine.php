@@ -17,6 +17,8 @@ class JournalLine extends Model
         'description',
         'debit',
         'credit',
+        'currency',
+        'currency_amount',
         'position',
     ];
 
@@ -30,6 +32,7 @@ class JournalLine extends Model
         return [
             'debit' => 'decimal:2',
             'credit' => 'decimal:2',
+            'currency_amount' => 'decimal:2',
             'position' => 'integer',
         ];
     }
@@ -48,6 +51,15 @@ class JournalLine extends Model
             // Left empty on the form: nothing on that side.
             $line->debit = $line->debit ?: 0;
             $line->credit = $line->credit ?: 0;
+
+            // Of an account in another currency, in that currency; on the side of its dirhams, whichever way it was entered.
+            if (filled($line->currency_amount)) {
+                $line->currency ??= $line->account?->currency;
+                $line->currency_amount = abs((float) $line->currency_amount) * ((float) $line->credit > 0 ? -1 : 1);
+            }
+            if ($line->currency === null) {
+                $line->currency_amount = null;
+            }
         });
         static::deleting($onlyInDraft);
     }

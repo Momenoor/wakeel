@@ -63,8 +63,8 @@ class PayrollJournalVoucherService
      *
      * @return array{
      *     period: string,
-     *     debits: list<array{account: string, detail: string|null, amount: float}>,
-     *     credits: list<array{account: string, detail: string|null, amount: float}>,
+     *     debits: list<array{account: string, detail: string|null, party_id: int|null, amount: float}>,
+     *     credits: list<array{account: string, detail: string|null, party_id: int|null, amount: float}>,
      *     total_debit: float,
      *     total_credit: float,
      *     balanced: bool,
@@ -111,14 +111,15 @@ class PayrollJournalVoucherService
             $account = (string) $first->gl_account;
             $isLoan = in_array($account, $loanAccounts, true);
             $detail = $isLoan ? $first->payslip->party->name : null;
+            $partyId = $isLoan ? (int) $first->payslip->party_id : null;
 
             // EMPLOYER_COST lines never reach here — the query above excludes
             // them, since gratuity posts only in the annual closing voucher.
             match (true) {
-                $first->kind === PayslipLineKind::EARNING => $debits[] = ['account' => $account, 'detail' => $detail, 'amount' => $amount],
+                $first->kind === PayslipLineKind::EARNING => $debits[] = ['account' => $account, 'detail' => $detail, 'party_id' => $partyId, 'amount' => $amount],
                 // Unpaid leave lowers the salaries expense debited, not credited to an account of its own.
-                $first->kind === PayslipLineKind::DEDUCTION && $account === PayrollService::GL_UNPAID_LEAVE => $debits[] = ['account' => $account, 'detail' => $detail, 'amount' => -$amount],
-                $first->kind === PayslipLineKind::DEDUCTION => $credits[] = ['account' => $account, 'detail' => $detail, 'amount' => $amount],
+                $first->kind === PayslipLineKind::DEDUCTION && $account === PayrollService::GL_UNPAID_LEAVE => $debits[] = ['account' => $account, 'detail' => $detail, 'party_id' => $partyId, 'amount' => -$amount],
+                $first->kind === PayslipLineKind::DEDUCTION => $credits[] = ['account' => $account, 'detail' => $detail, 'party_id' => $partyId, 'amount' => $amount],
                 default => null,
             };
         }
@@ -174,8 +175,8 @@ class PayrollJournalVoucherService
      * same loan account stay on separate lines while everything else still
      * consolidates.
      *
-     * @param  list<array{account: string, detail: string|null, amount: float}>  $entries
-     * @return list<array{account: string, detail: string|null, amount: float}>
+     * @param  list<array{account: string, detail: string|null, party_id?: int|null, amount: float}>  $entries
+     * @return list<array{account: string, detail: string|null, party_id: int|null, amount: float}>
      */
     private function merged(array $entries): array
     {
@@ -187,6 +188,7 @@ class PayrollJournalVoucherService
             $totals[$key] = [
                 'account' => $entry['account'],
                 'detail' => $entry['detail'],
+                'party_id' => $entry['party_id'] ?? null,
                 'amount' => round(($totals[$key]['amount'] ?? 0) + $entry['amount'], 2),
             ];
         }

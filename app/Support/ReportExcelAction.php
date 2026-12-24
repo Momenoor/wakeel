@@ -61,7 +61,8 @@ class ReportExcelAction
             (new Style)->setFontBold(),
         ));
 
-        $livewire->getFilteredSortedTableQuery()->get()->each(function ($record) use ($writer, $columns, $livewire) {
+        // Rows a report works out itself (Table::records()) come as they are; others by their query, every page of them.
+        ($table->hasQuery() ? $livewire->getFilteredSortedTableQuery()->get() : collect($livewire->getTableRecords()))->each(function ($record) use ($writer, $columns, $livewire) {
             $writer->addRow(Row::fromValues(array_map(
                 fn (Column $column) => self::cell(
                     $column->record($record)->recordKey($livewire->getTableRecordKey($record))->getState(),

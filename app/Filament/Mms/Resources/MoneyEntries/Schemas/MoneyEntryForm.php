@@ -5,7 +5,10 @@ namespace App\Filament\Mms\Resources\MoneyEntries\Schemas;
 use App\Enums\MoneyEntryKind;
 use App\Enums\VatCode;
 use App\Filament\Support\BookFields;
+use App\Models\LedgerAccount;
 use App\Models\TradeDocument;
+use App\Services\Accounting\ExchangeRates;
+use App\Support\Currency;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
@@ -24,6 +27,8 @@ class MoneyEntryForm
     {
         $receipt = $kind === MoneyEntryKind::RECEIPT;
         $settles = $receipt ? __('Invoice') : __('Bill');
+        // Asked only once something of the books is in another currency.
+        $foreign = ExchangeRates::inUse();
         $direct = fn (Get $get): bool => blank($get('trade_document_id'));
 
         return $schema
@@ -33,8 +38,14 @@ class MoneyEntryForm
                         BookFields::company(),
                         BookFields::party($receipt ? __('Received from') : __('Paid to'), $receipt ? 'customer' : 'supplier')
                             ->live(),
-                        DatePicker::make('date')->label(__('Date'))->default(now())->required(),
-                        BookFields::moneyAccount($receipt ? __('Received in') : __('Paid from'))->required(),
+                        DatePicker::make('date')->label(__('Date'))->default(now())->required()
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(self::fillRate(...)),
+                        BookFields::moneyAccount($receipt ? __('Received in') : __('Paid from'))->required()
+                            ->live()
+                            ->afterStateUpdated(self::fillRate(...)),
+                        BookFields::rate(fn (Get $get): string => BookFields::currencyOf($get('ledger_account_id')))
+                            ->helperText(__('What the money was worth the day it moved.')),
                         BookFields::method(),
                         TextInput::make('reference')->label(__('Cheque or transfer number'))->maxLength(255),
                         BookFields::matter(),
@@ -57,6 +68,7 @@ class MoneyEntryForm
                                 TableColumn::make(__('Account'))->width('20%'),
                                 TableColumn::make(__('Description')),
                                 TableColumn::make(__('Amount'))->width('12%'),
+                                ...($foreign ? [TableColumn::make(__('In the other currency'))->width('11%')] : []),
                                 TableColumn::make(__('VAT'))->width('14%'),
                                 TableColumn::make(__('VAT amount'))->width('10%'),
                                 ...($receipt ? [] : [TableColumn::make(__('Recoverable'))->width('7%')]),
@@ -72,9 +84,13 @@ class MoneyEntryForm
                                     ->getOptionLabelUsing(fn ($value): ?string => TradeDocument::query()->find($value)?->displayNumber())
                                     ->searchable()
                                     ->live()
-                                    ->afterStateUpdated(function ($state, Set $set): void {
+                                    ->afterStateUpdated(function ($state, Get $get, Set $set): void {
                                         if ($document = TradeDocument::query()->find($state)) {
-                                            $set('net', $document->openAmount());
+                                            $open = $document->openAmount();
+                                            $currency = BookFields::currencyOf($get('../../ledger_account_id'));
+                                            $crosses = $document->currency !== $currency;
+                                            $set('net', $crosses ? app(ExchangeRates::class)->convert($open, $document->currency, $currency, BookFields::day($get('../../date'))) : $open);
+                                            $set('counter_amount', $crosses ? $open : null);
                                             $set('vat_code', VatCode::OUT_OF_SCOPE->value);
                                             $set('vat', 0);
                                             $set('ledger_account_id', null);
@@ -93,6 +109,16 @@ class MoneyEntryForm
                                     ->required()
                                     ->live(onBlur: true)
                                     ->afterStateUpdated(fn (Get $get, Set $set) => BookFields::fillVat($get, $set, (float) $get('net'))),
+                                ...($foreign ? [
+                                    TextInput::make('counter_amount')
+                                        ->label(__('In the other currency'))
+                                        ->numeric()
+                                        ->step('0.01')
+                                        ->minValue(0.01)
+                                        ->placeholder(fn (Get $get): ?string => self::otherCurrency($get))
+                                        ->required(fn (Get $get): bool => self::otherCurrency($get) !== null)
+                                        ->disabled(fn (Get $get): bool => self::otherCurrency($get) === null),
+                                ] : []),
                                 BookFields::vatCode($receipt, fn (Get $get): float => (float) $get('net'))
                                     ->default(VatCode::OUT_OF_SCOPE->value)
                                     ->disabled(fn (Get $get): bool => ! $direct($get))
@@ -114,6 +140,21 @@ class MoneyEntryForm
                     ])
                     ->columnSpanFull(),
             ]);
+    }
+
+    /** That of the invoice, the bill or the bank account a line goes to, when it is not that of the money. */
+    private static function otherCurrency(Get $get): ?string
+    {
+        $account = LedgerAccount::query()->find($get('ledger_account_id'));
+        $currency = TradeDocument::query()->find($get('trade_document_id'))?->currency ?? ($account?->holds_money ? $account->currencyCode() : null);
+
+        return $currency === null || $currency === BookFields::currencyOf($get('../../ledger_account_id')) ? null : $currency;
+    }
+
+    private static function fillRate(Get $get, Set $set): void
+    {
+        $rate = app(ExchangeRates::class)->on(BookFields::currencyOf($get('ledger_account_id')), BookFields::day($get('date')));
+        $set('rate', $rate === null ? null : Currency::rate($rate));
     }
 
     /** What is still owed, of the party when one is chosen. @return array<int, string> */

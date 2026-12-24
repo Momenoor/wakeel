@@ -4,12 +4,15 @@ namespace App\Services\Accounting;
 
 use App\Enums\JournalVoucherKind;
 use App\Enums\JournalVoucherStatus;
+use App\Models\BankStatement;
 use App\Models\Company;
 use App\Models\JournalLine;
 use App\Models\JournalVoucher;
 use App\Models\User;
+use App\Support\Dates;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -25,11 +28,11 @@ class JournalVouchers
 
     /**
      * The voucher of an invoice, bill, receipt, payment or VAT return, posted at once: whatever had to be approved was,
-     * on what it is of. Within the transaction that holds the company's books (Books::lock()).
+     * on what it is of; with no source, by who may post. Within the transaction that holds the company's books (Books::lock()).
      *
-     * @param  list<array{account: int, amount: float, party?: int|null, matter?: int|null, description?: string|null}>  $lines  a debit above zero, a credit below
+     * @param  list<array{account: int, amount: float, party?: int|null, matter?: int|null, description?: string|null, currency?: string|null, currency_amount?: float|null}>  $lines  in dirhams, a debit above zero, a credit below
      */
-    public function record(Model $source, JournalVoucherKind $kind, Company $company, CarbonInterface $date, string $description, ?string $reference, array $lines, User $by, ?int $approvedBy = null): JournalVoucher
+    public function record(?Model $source, JournalVoucherKind $kind, Company $company, CarbonInterface $date, string $description, ?string $reference, array $lines, User $by, ?int $approvedBy = null): JournalVoucher
     {
         $voucher = new JournalVoucher([
             'company_id' => $company->getKey(),
@@ -39,7 +42,7 @@ class JournalVouchers
             'description' => $description,
         ]);
         $voucher->source()->associate($source);
-        $voucher->created_by = $source->getAttribute('created_by') ?? $by->getKey();
+        $voucher->created_by = $source?->getAttribute('created_by') ?? $by->getKey();
         $voucher->save();
 
         foreach (array_values(array_filter($lines, fn (array $line): bool => JournalVoucher::fils($line['amount']) !== 0)) as $position => $line) {
@@ -50,6 +53,8 @@ class JournalVouchers
                 'description' => mb_substr((string) ($line['description'] ?? ''), 0, 255) ?: null,
                 'debit' => max(0, round($line['amount'], 2)),
                 'credit' => max(0, -round($line['amount'], 2)),
+                'currency' => $line['currency'] ?? null,
+                'currency_amount' => $line['currency_amount'] ?? null,
                 'position' => $position,
             ]);
         }
@@ -130,6 +135,7 @@ class JournalVouchers
             if ($date->toDateString() < $voucher->date->toDateString()) {
                 throw new RuntimeException(__('A reversal is not dated before the voucher it reverses.'));
             }
+            $this->assertNotReconciled($voucher, $date);
             $opening ? $this->assertNothingClosed($company) : $this->books->assertOpen($company, $date);
 
             $reversal = new JournalVoucher([
@@ -146,7 +152,7 @@ class JournalVouchers
 
             foreach ($voucher->lines as $line) {
                 $reversal->lines()->create([
-                    ...$line->only(['ledger_account_id', 'matter_id', 'party_id', 'description', 'position']),
+                    ...$line->only(['ledger_account_id', 'matter_id', 'party_id', 'description', 'currency', 'currency_amount', 'position']),
                     'debit' => $line->credit,
                     'credit' => $line->debit,
                 ]);
@@ -197,6 +203,9 @@ class JournalVouchers
             if ($line->account->is_group || ! $line->account->is_active) {
                 $problems[] = __('Line :line: nothing can be posted to :account.', [...$which, 'account' => $line->account->label()]);
             }
+            if ($line->account->currency !== null && ($line->currency !== $line->account->currency || $line->currency_amount === null)) {
+                $problems[] = __('Line :line: enter the amount in :currency too, as :account is kept in it.', [...$which, 'currency' => $line->account->currency, 'account' => $line->account->label()]);
+            }
             if ($line->account->needs_party && $line->party_id === null) {
                 $problems[] = __('Line :line: :account needs the party it is about.', [...$which, 'account' => $line->account->label()]);
             }
@@ -207,6 +216,22 @@ class JournalVouchers
         }
 
         return $problems;
+    }
+
+    /** What the bank showed stays with the statement it was on: taken back only after it. */
+    private function assertNotReconciled(JournalVoucher $voucher, CarbonInterface $date): void
+    {
+        $statement = BankStatement::query()
+            ->whereHas('matches.entries', fn (Builder $query) => $query->where('journal_voucher_id', $voucher->getKey()))
+            ->orderByDesc('ends_on')
+            ->first();
+
+        if ($statement !== null && ! $statement->isClosed()) {
+            throw new RuntimeException(__('This is matched on the bank statement until :date. Take the match back first.', ['date' => Dates::date($statement->ends_on)]));
+        }
+        if ($statement !== null && $date->toDateString() <= $statement->ends_on->toDateString()) {
+            throw new RuntimeException(__('This is on the reconciled bank statement until :date. Reverse it on a later date.', ['date' => Dates::date($statement->ends_on)]));
+        }
     }
 
     private function assertPostable(JournalVoucher $voucher, Company $company): void

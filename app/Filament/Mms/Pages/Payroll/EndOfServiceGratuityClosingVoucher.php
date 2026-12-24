@@ -3,8 +3,11 @@
 namespace App\Filament\Mms\Pages\Payroll;
 
 use App\Filament\Concerns\RendersFreshContent;
+use App\Filament\Support\BookFields;
 use App\Filament\Support\JournalVoucherEntries;
+use App\Models\Company;
 use App\Models\EosgClosingVoucher;
+use App\Services\Accounting\PayrollBooks;
 use App\Services\MMS\EndOfServiceGratuityClosingVoucherService;
 use App\Support\Currency;
 use App\Support\FinanceViewers;
@@ -224,6 +227,27 @@ class EndOfServiceGratuityClosingVoucher extends Page
                         ])))
                         ->send();
                 }),
+
+            Action::make('post_to_books')
+                ->label(__('Post to the books'))
+                ->icon('heroicon-o-book-open')
+                ->color('warning')
+                ->requiresConfirmation()
+                ->modalDescription(__('One voucher for the employees of each company whose books are open, dated 31 December. Generated again with other figures, it takes the place of the one before.'))
+                ->authorize(fn (): bool => auth()->user()?->can('Post:JournalVoucher') ?? false)
+                ->visible(fn (): bool => config('modules.mms_accounting', true) && $this->voucher !== null && Company::withBooks() !== [])
+                ->action(fn () => BookFields::attempt(function (): void {
+                    $done = app(PayrollBooks::class)->postGratuity($this->year(), auth()->user());
+
+                    if ($done['posted'] !== []) {
+                        Notification::make()->success()->title(__('Posted to the books.'))->body(implode(', ', $done['posted']))->send();
+                    } elseif ($done['refused'] === []) {
+                        Notification::make()->success()->title(__('The books have these figures already.'))->send();
+                    }
+                    if ($done['refused'] !== []) {
+                        Notification::make()->warning()->title(__('Not posted'))->body(implode("\n", $done['refused']))->persistent()->send();
+                    }
+                })),
 
             Action::make('print')
                 ->label(__('Print Voucher'))

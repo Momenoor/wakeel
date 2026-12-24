@@ -6,6 +6,8 @@ use App\Enums\BookEntryStatus;
 use App\Enums\TradeDocumentKind;
 use App\Models\Company;
 use App\Models\TradeDocument;
+use App\Services\Accounting\ExchangeRates;
+use App\Support\Currency;
 use App\Support\MatterSearch;
 use App\Support\ReportDateRangeFilter;
 use Filament\Actions\DeleteAction;
@@ -59,13 +61,15 @@ class TradeDocumentsTable
                     ->label(__('Total'))
                     // A note takes off.
                     ->state(fn (TradeDocument $record): float => (float) $record->total * ($record->kind->reduces() ? -1 : 1))
-                    ->aed()
+                    ->formatStateUsing(fn (TradeDocument $record, $state) => Currency::of($state, $record->currency))
+                    ->description(fn (TradeDocument $record) => $record->isForeign() ? Currency::format((float) $record->base_total * ($record->kind->reduces() ? -1 : 1)) : null)
                     ->alignEnd()
                     ->sortable(),
                 TextColumn::make('open')
                     ->label(__('Still owed'))
                     ->state(fn (TradeDocument $record): ?float => self::open($record))
-                    ->aed()
+                    ->formatStateUsing(fn (TradeDocument $record, $state) => Currency::of($state, $record->currency))
+                    ->description(fn (TradeDocument $record) => $record->isForeign() && self::open($record) !== null ? Currency::format((float) $record->open_in_dirhams) : null)
                     ->placeholder('—')
                     ->alignEnd(),
                 TextColumn::make('status')
@@ -88,6 +92,10 @@ class TradeDocumentsTable
                 SelectFilter::make('company_id')
                     ->label(__('Company'))
                     ->options(fn (): array => Company::withBooks()),
+                SelectFilter::make('currency')
+                    ->label(__('Currency'))
+                    ->options(Currency::options())
+                    ->visible(fn (): bool => ExchangeRates::inUse()),
                 ReportDateRangeFilter::make(column: 'trade_documents.date', label: __('Period'), name: 'period'),
             ])
             ->recordActions([

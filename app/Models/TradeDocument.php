@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\BookEntryStatus;
+use App\Enums\CreditReason;
 use App\Enums\TradeDocumentKind;
 use App\Models\Concerns\EntersTheBooks;
 use App\Models\Contracts\AttachmentOwner;
@@ -31,7 +32,10 @@ class TradeDocument extends Model implements AttachmentOwner
         'due_date',
         'reference',
         'description',
+        'currency',
+        'rate',
         'credits_id',
+        'credit_reason',
     ];
 
     protected $attributes = [
@@ -40,6 +44,11 @@ class TradeDocument extends Model implements AttachmentOwner
         'net' => 0,
         'vat' => 0,
         'total' => 0,
+        'currency' => 'AED',
+        'rate' => 1,
+        'base_net' => 0,
+        'base_vat' => 0,
+        'base_total' => 0,
     ];
 
     protected function casts(): array
@@ -47,6 +56,7 @@ class TradeDocument extends Model implements AttachmentOwner
         return [
             'kind' => TradeDocumentKind::class,
             'status' => BookEntryStatus::class,
+            'credit_reason' => CreditReason::class,
             'is_opening' => 'boolean',
             'date' => 'date',
             'supply_date' => 'date',
@@ -54,6 +64,10 @@ class TradeDocument extends Model implements AttachmentOwner
             'net' => 'decimal:2',
             'vat' => 'decimal:2',
             'total' => 'decimal:2',
+            'rate' => 'decimal:8',
+            'base_net' => 'decimal:2',
+            'base_vat' => 'decimal:2',
+            'base_total' => 'decimal:2',
             'snapshot' => 'array',
             'posted_at' => 'datetime',
         ];
@@ -97,22 +111,24 @@ class TradeDocument extends Model implements AttachmentOwner
 
     /**
      * SQL: what is still owed on an invoice or a bill — its total less the notes on it and what was received or paid
-     * — as it stood at the end of a day, or now.
+     * — as it stood at the end of a day, or now; in its own currency, or in dirhams as the books have it.
      */
-    public static function openSql(?string $asOf = null): string
+    public static function openSql(?string $asOf = null, bool $inDirhams = false): string
     {
         $until = fn (string $table): string => $asOf === null ? '' : " AND {$table}.date < '".Carbon::parse($asOf)->addDay()->toDateString()."'";
         $posted = BookEntryStatus::POSTED->value;
 
-        return '(trade_documents.total'
-            ." - COALESCE((SELECT SUM(notes.total) FROM trade_documents AS notes WHERE notes.credits_id = trade_documents.id AND notes.status = '{$posted}'{$until('notes')}), 0)"
-            ." - COALESCE((SELECT SUM(money_lines.net) FROM money_lines JOIN money_entries ON money_entries.id = money_lines.money_entry_id WHERE money_lines.trade_document_id = trade_documents.id AND money_entries.status = '{$posted}'{$until('money_entries')}), 0))";
+        [$total, $settled] = $inDirhams ? ['base_total', 'COALESCE(money_lines.base_settled, money_lines.net)'] : ['total', 'COALESCE(money_lines.counter_amount, money_lines.net)'];
+
+        return "(trade_documents.{$total}"
+            ." - COALESCE((SELECT SUM(notes.{$total}) FROM trade_documents AS notes WHERE notes.credits_id = trade_documents.id AND notes.status = '{$posted}'{$until('notes')}), 0)"
+            ." - COALESCE((SELECT SUM({$settled}) FROM money_lines JOIN money_entries ON money_entries.id = money_lines.money_entry_id WHERE money_lines.trade_document_id = trade_documents.id AND money_entries.status = '{$posted}'{$until('money_entries')}), 0))";
     }
 
     /** Each with what is still owed on it ($document->open). @param Builder<TradeDocument> $query */
     public function scopeWithOpen(Builder $query): void
     {
-        $query->addSelect('trade_documents.*')->selectRaw('ROUND('.self::openSql().', 2) as open');
+        $query->addSelect('trade_documents.*')->selectRaw('ROUND('.self::openSql().', 2) as open, ROUND('.self::openSql(inDirhams: true).', 2) as open_in_dirhams');
     }
 
     /** Invoices or bills with something still owed on them. @param Builder<TradeDocument> $query */
@@ -129,6 +145,14 @@ class TradeDocument extends Model implements AttachmentOwner
             : round((float) self::query()->whereKey($this->getKey())->selectRaw(self::openSql().' as still_open')->value('still_open'), 2);
     }
 
+    /** The same in dirhams, as it stands in the books. */
+    public function openInDirhams(): float
+    {
+        return $this->kind->reduces() || ! $this->isPosted()
+            ? 0.0
+            : round((float) self::query()->whereKey($this->getKey())->selectRaw(self::openSql(inDirhams: true).' as still_open')->value('still_open'), 2);
+    }
+
     /** Its number: ours, or its supplier's; before it is issued, that it is a draft. */
     public function displayNumber(): string
     {
@@ -138,6 +162,6 @@ class TradeDocument extends Model implements AttachmentOwner
     /** "JP27-001 — Client — 1,050.00", to choose one by. */
     public function optionLabel(float $open): string
     {
-        return $this->displayNumber().' — '.$this->party?->name.' — '.number_format($open, 2);
+        return $this->displayNumber().' — '.$this->party?->name.' — '.($this->isForeign() ? $this->currency.' ' : '').number_format($open, 2);
     }
 }

@@ -136,7 +136,7 @@
                     <table class="vat">
                         <thead>
                             <tr><th class="caption" colspan="3">VAT Summary</th></tr>
-                            <tr><th>Rate</th><th>AED VAT</th><th>AED NET</th></tr>
+                            <tr><th>Rate</th><th>{{ $document->currency }} VAT</th><th>{{ $document->currency }} NET</th></tr>
                         </thead>
                         <tbody>
                             @foreach ($byRate as $rate => $lines)
@@ -148,14 +148,20 @@
                 </td>
                 <td class="flush" rowspan="2">
                     <table class="sum">
-                        <tr><td>Subtotal</td><td class="amount">AED {{ $money($document->net) }}</td></tr>
-                        <tr><td>VAT</td><td class="amount">AED {{ $money($document->vat) }}</td></tr>
-                        <tr><td>{{ $note ? 'Total credited' : 'Total' }}</td><td class="amount">AED {{ $money($document->total) }}</td></tr>
+                        <tr><td>Subtotal</td><td class="amount">{{ $document->currency }} {{ $money($document->net) }}</td></tr>
+                        <tr><td>VAT</td><td class="amount">{{ $document->currency }} {{ $money($document->vat) }}</td></tr>
+                        <tr><td>{{ $note ? 'Total credited' : 'Total' }}</td><td class="amount">{{ $document->currency }} {{ $money($document->total) }}</td></tr>
                         @unless ($note)
-                            @if ($credited > 0)<tr><td>Credited</td><td class="amount">AED {{ $money($credited) }}</td></tr>@endif
-                            <tr><td>Payments</td><td class="amount">AED {{ $money($paid) }}</td></tr>
-                            <tr><td>Balance Due</td><td class="amount">AED {{ $money($open) }}</td></tr>
+                            @if ($credited > 0)<tr><td>Credited</td><td class="amount">{{ $document->currency }} {{ $money($credited) }}</td></tr>@endif
+                            <tr><td>Payments</td><td class="amount">{{ $document->currency }} {{ $money($paid) }}</td></tr>
+                            <tr><td>Balance Due</td><td class="amount">{{ $document->currency }} {{ $money($open) }}</td></tr>
                         @endunless
+                        {{-- The law wants the VAT in dirhams, with the rate, whatever the invoice is in. --}}
+                        @if ($document->isForeign())
+                            <tr><td>Rate</td><td class="amount">1 {{ $document->currency }} = AED {{ \App\Support\Currency::rate($document->rate) }}</td></tr>
+                            <tr><td>VAT in AED</td><td class="amount">AED {{ $money($document->base_vat) }}</td></tr>
+                            <tr><td>Total in AED</td><td class="amount">AED {{ $money($document->base_total) }}</td></tr>
+                        @endif
                     </table>
                 </td>
             </tr>

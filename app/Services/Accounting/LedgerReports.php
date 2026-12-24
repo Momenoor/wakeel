@@ -59,7 +59,7 @@ class LedgerReports
 
         return JournalLine::query()
             ->join('journal_vouchers', 'journal_vouchers.id', '=', 'journal_lines.journal_voucher_id')
-            ->tap(fn (Builder $query) => $this->constrain($query->getQuery(), $companyId, $from, $until))
+            ->tap(fn (Builder $query) => self::constrain($query->getQuery(), $companyId, $from, $until))
             ->whereIn('journal_lines.ledger_account_id', $accountIds)
             ->when($partyId, fn (Builder $query) => $query->where('journal_lines.party_id', $partyId))
             ->select('journal_lines.*')
@@ -80,6 +80,14 @@ class LedgerReports
             ->sum(DB::raw('journal_lines.debit - journal_lines.credit')), 2);
     }
 
+    /** What a bank or cash account has at the end of a day, in the currency it is kept in. */
+    public function currencyBalance(int $companyId, LedgerAccount $account, string $until): float
+    {
+        return round((float) $this->posted($companyId, null, $until)
+            ->where('journal_lines.ledger_account_id', $account->getKey())
+            ->sum(DB::raw($account->currency === null ? 'journal_lines.debit - journal_lines.credit' : 'journal_lines.currency_amount')), 2);
+    }
+
     /** The account an entry counts in as of a day: income and expenses of the years before it, retained earnings. */
     private function accountAsOf(string $day): string
     {
@@ -94,7 +102,7 @@ class LedgerReports
 
     private function posted(int $companyId, ?string $from, string $until): QueryBuilder
     {
-        return $this->constrain(
+        return self::constrain(
             DB::table('journal_lines')
                 ->join('journal_vouchers', 'journal_vouchers.id', '=', 'journal_lines.journal_voucher_id')
                 ->join('ledger_accounts', 'ledger_accounts.id', '=', 'journal_lines.ledger_account_id'),
@@ -102,7 +110,8 @@ class LedgerReports
         );
     }
 
-    private function constrain(QueryBuilder $query, int $companyId, ?string $from, string $until): QueryBuilder
+    /** The posted lines of a company's vouchers, from a day (or the first) up to and including another. */
+    public static function constrain(QueryBuilder $query, int $companyId, ?string $from, string $until): QueryBuilder
     {
         return $query
             ->where('journal_vouchers.company_id', $companyId)

@@ -1,0 +1,372 @@
+<?php
+
+namespace App\Filament\Mms\Resources\BankStatements\Pages;
+
+use App\Enums\TradeDocumentKind;
+use App\Enums\VatCode;
+use App\Filament\Concerns\PrintableReport;
+use App\Filament\Mms\Resources\BankStatements\BankStatementResource;
+use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
+use App\Filament\Mms\Resources\MoneyEntries\MoneyEntryResource;
+use App\Filament\Support\BookFields;
+use App\Models\BankStatement;
+use App\Models\BankStatementLine;
+use App\Models\JournalLine;
+use App\Models\LedgerAccount;
+use App\Models\TradeDocument;
+use App\Services\Accounting\BankReconciliation;
+use App\Services\Accounting\ExchangeRates;
+use App\Support\Dates;
+use App\Support\ReportPrintAction;
+use App\Support\Vat;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
+use Filament\Actions\DeleteAction;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Support\Enums\FontWeight;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+
+/** One statement: the bank's lines, each with what it is in the books, or what the books have and the bank does not show yet. */
+class ViewBankStatement extends ViewRecord implements HasTable
+{
+    use InteractsWithTable;
+    use PrintableReport;
+
+    protected static string $resource = BankStatementResource::class;
+
+    /** The bank's lines, or the books' uncleared entries. */
+    public string $side = 'bank';
+
+    /** @var array<int, int>|null */
+    private ?array $suggested = null;
+
+    private function statement(): BankStatement
+    {
+        /** @var BankStatement */
+        return $this->getRecord();
+    }
+
+    private function open(): bool
+    {
+        return ! $this->statement()->isClosed() && auth()->user()->can('update', $this->statement());
+    }
+
+    private function amount(float|int|string|null $amount): string
+    {
+        return ($this->statement()->account->currency ? $this->statement()->account->currency.' ' : '').number_format((float) $amount, 2);
+    }
+
+    /** @return array<int, int> bank line => entry */
+    private function suggested(): array
+    {
+        return $this->suggested ??= $this->statement()->isClosed() ? [] : app(BankReconciliation::class)->suggestions($this->statement());
+    }
+
+    protected function reportHeaderComponents(): array
+    {
+        return [
+            $this->summarySection(),
+            Text::make(fn (): string => $this->side === 'bank'
+                ? __('The lines of the bank')
+                : __('In the books, and not shown by the bank until :date', ['date' => Dates::date($this->statement()->ends_on)]))->weight(FontWeight::Bold),
+        ];
+    }
+
+    private function summarySection(): Section
+    {
+        $summary = fn (): array => once(fn (): array => app(BankReconciliation::class)->summary($this->statement()));
+        $figure = fn (string $name, string $label): TextEntry => TextEntry::make($name)->label($label)->state(fn (): string => $this->amount($summary()[$name]))->extraAttributes(['class' => 'tabular-nums']);
+
+        return Section::make(fn (): string => BankStatementResource::getRecordTitle($this->statement()).' — '.$this->statement()->company->displayName())
+            ->description(fn (): string => $this->statement()->isClosed()
+                ? __('Reconciled by :name on :date.', ['name' => $this->statement()->closer?->name ?? '—', 'date' => Dates::date($this->statement()->closed_at)])
+                : __(':count lines to match.', ['count' => $summary()['open']]))
+            ->schema([
+                $figure('books', __('In the books'))->weight(FontWeight::Bold),
+                $figure('in_transit', __('Received, not shown by the bank yet')),
+                $figure('outstanding', __('Paid, not shown by the bank yet')),
+                $figure('from_before', __('From before the books started, not shown yet'))
+                    ->visible(fn (): bool => $summary()['from_before'] !== 0.0),
+                $figure('bank', __('At the bank'))->weight(FontWeight::Bold)
+                    ->helperText(fn (): string => __('Started with :amount', ['amount' => $this->amount($this->statement()->opening_balance)])),
+                TextEntry::make('missing')->label(__('Missing from its lines'))->color('danger')
+                    ->state(fn (): string => $this->amount($summary()['missing']))
+                    ->visible(fn (): bool => $summary()['missing'] !== 0.0),
+            ])
+            ->columns(['default' => 1, 'sm' => 2, 'xl' => 5]);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('take_suggestions')
+                ->label(fn (): string => __('Match the :count found', ['count' => count($this->suggested())]))
+                ->icon('heroicon-o-check-circle')
+                ->color('success')
+                ->requiresConfirmation()
+                ->modalDescription(__('Each line is matched with the entry shown beside it: the same amount, close in date or with the same number.'))
+                ->visible(fn (): bool => $this->open() && $this->suggested() !== [])
+                ->action(fn () => $this->step(function (BankReconciliation $bank): void {
+                    $count = $bank->matchSuggested($this->statement(), auth()->user());
+                    Notification::make()->success()->title(__(':count matched.', ['count' => $count]))->send();
+                })),
+            Action::make('close_statement')
+                ->label(__('Reconcile'))
+                ->icon('heroicon-o-lock-closed')
+                ->color('primary')
+                ->requiresConfirmation()
+                ->modalDescription(__('Every line is matched, and the statement goes on from the one before it. After this, nothing on it changes.'))
+                ->visible(fn (): bool => $this->open())
+                ->action(fn () => $this->step(fn (BankReconciliation $bank) => $bank->close($this->statement(), auth()->user()), __('Reconciled.'))),
+            Action::make('reopen_statement')
+                ->label(__('Open it again'))
+                ->icon('heroicon-o-lock-open')
+                ->color('danger')
+                ->requiresConfirmation()
+                ->authorize(fn (): bool => auth()->user()->can('reopen', $this->statement()))
+                ->visible(fn (): bool => $this->statement()->isClosed())
+                ->action(fn () => $this->step(fn (BankReconciliation $bank) => $bank->reopen($this->statement()), __('Open again.'))),
+            Action::make('switch_side')
+                ->label(fn (): string => $this->side === 'bank' ? __('Not shown by the bank yet') : __('The lines of the bank'))
+                ->icon('heroicon-o-arrows-right-left')
+                ->color('gray')
+                ->action(function (): void {
+                    $this->side = $this->side === 'bank' ? 'books' : 'bank';
+                    $this->resetTable();
+                }),
+            Action::make('add_line')
+                ->label(__('Add a line'))
+                ->icon('heroicon-o-plus')
+                ->color('gray')
+                ->schema([
+                    DatePicker::make('date')->label(__('Date'))->minDate(fn () => $this->statement()->starts_on)->maxDate(fn () => $this->statement()->ends_on)->default(fn (): string => $this->statement()->ends_on->toDateString())->required(),
+                    TextInput::make('description')->label(__('Description'))->maxLength(500)->required(),
+                    TextInput::make('reference')->label(__('Reference'))->maxLength(255),
+                    BookFields::in(BookFields::amount('amount', __('Amount')), fn (): string => $this->statement()->account->currencyCode())->helperText(__('Money out with a minus before it.'))->required()->notIn([0]),
+                ])
+                ->visible(fn (): bool => $this->open())
+                ->action(function (array $data): void {
+                    $this->statement()->lines()->create([...$data, 'position' => 1 + (int) $this->statement()->lines()->max('position')]);
+                }),
+            ReportPrintAction::make(),
+            DeleteAction::make()
+                ->modalDescription(__('Its matches go with it. The entries of the books stay.'))
+                ->visible(fn (): bool => ! $this->statement()->isClosed()),
+        ];
+    }
+
+    public function table(Table $table): Table
+    {
+        return $this->side === 'bank' ? $this->bankTable($table) : $this->booksTable($table);
+    }
+
+    private function bankTable(Table $table): Table
+    {
+        return $table
+            ->query(fn (): Builder => BankStatementLine::query()->where('bank_statement_id', $this->statement()->getKey())->with(['match.entries.voucher', 'match.lines']))
+            ->modelLabel(__('Line'))
+            ->pluralModelLabel(__('Lines'))
+            ->defaultSort('position')
+            ->paginated([50, 100, 'all'])
+            ->defaultPaginationPageOption(100)
+            ->emptyStateHeading(__('No movements'))
+            ->columns([
+                TextColumn::make('date')->label(__('Date'))->date(),
+                TextColumn::make('description')->label(__('Description'))->searchable()->wrap()
+                    ->description(fn (BankStatementLine $record): ?string => $record->reference),
+                TextColumn::make('amount')->label(__('Amount'))->alignEnd()->formatStateUsing(fn ($state): string => number_format((float) $state, 2))
+                    ->color(fn (BankStatementLine $record): string => (float) $record->amount < 0 ? 'danger' : 'success'),
+                TextColumn::make('in_books')->label(__('In the books'))->wrap()
+                    ->state(fn (BankStatementLine $record): string => $this->inBooks($record))
+                    ->color(fn (BankStatementLine $record): ?string => match (true) {
+                        ! $record->isOpen() => null,
+                        isset($this->suggested()[$record->getKey()]) => 'primary',
+                        default => 'warning',
+                    })
+                    ->description(fn (BankStatementLine $record): ?string => $record->isOpen() && isset($this->suggested()[$record->getKey()]) ? __('Found: match it if it is the same') : null),
+            ])
+            ->recordActions([
+                Action::make('accept')
+                    ->label(__('Match'))
+                    ->icon('heroicon-o-check')
+                    ->color('success')
+                    ->visible(fn (BankStatementLine $record): bool => $this->open() && $record->isOpen() && isset($this->suggested()[$record->getKey()]))
+                    ->action(fn (BankStatementLine $record) => $this->step(fn (BankReconciliation $bank) => $bank->match($this->statement(), [(int) $record->getKey()], [$this->suggested()[$record->getKey()]], auth()->user()))),
+                ActionGroup::make([
+                    $this->chooseAction(),
+                    $this->enterAction(),
+                    Action::make('from_before')
+                        ->label(__('From before the books started'))
+                        ->icon('heroicon-o-clock')
+                        ->requiresConfirmation()
+                        ->modalDescription(__('A cheque written, or money deposited, before the books started: it is in the opening balance already.'))
+                        ->visible(fn (BankStatementLine $record): bool => $record->isOpen())
+                        ->action(fn (BankStatementLine $record) => $this->step(fn (BankReconciliation $bank) => $bank->markFromBefore($this->statement(), $record, true))),
+                    Action::make('unmatch')
+                        ->label(__('Take the match back'))
+                        ->icon('heroicon-o-x-mark')
+                        ->color('danger')
+                        ->visible(fn (BankStatementLine $record): bool => ! $record->isOpen())
+                        ->action(fn (BankStatementLine $record) => $this->step(fn (BankReconciliation $bank) => $record->match
+                            ? $bank->unmatch($this->statement(), $record->match)
+                            : $bank->markFromBefore($this->statement(), $record, false))),
+                    DeleteAction::make()->visible(fn (BankStatementLine $record): bool => $record->isOpen() && $this->open()),
+                ])->visible(fn (): bool => $this->open()),
+            ]);
+    }
+
+    /** What a line is in the books, or most likely is. */
+    private function inBooks(BankStatementLine $line): string
+    {
+        $entries = match (true) {
+            $line->from_before => null,
+            $line->match !== null => $line->match->entries,
+            isset($this->suggested()[$line->getKey()]) => JournalLine::query()->with('voucher')->whereKey($this->suggested()[$line->getKey()])->get(),
+            default => collect(),
+        };
+
+        return match (true) {
+            $entries === null => __('From before the books started'),
+            $entries->isEmpty() => __('Not found'),
+            default => $entries->map(fn (JournalLine $entry): string => self::describe($entry))->implode("\n"),
+        };
+    }
+
+    private static function describe(JournalLine $entry): string
+    {
+        return $entry->voucher->number().' · '.Dates::date($entry->voucher->date).' · '.mb_strimwidth((string) $entry->voucher->description, 0, 90, '…');
+    }
+
+    private function chooseAction(): Action
+    {
+        $options = fn (Collection $rows, callable $label): array => $rows->mapWithKeys(fn ($row): array => [$row->getKey() => $label($row)])->all();
+
+        return Action::make('choose')
+            ->label(__('Choose what it is'))
+            ->icon('heroicon-o-magnifying-glass')
+            ->modalDescription(fn (BankStatementLine $record): string => $this->amount($record->amount).' — '.$record->description)
+            ->schema([
+                CheckboxList::make('entries')
+                    ->label(__('In the books'))
+                    ->options(fn (): array => $options(
+                        app(BankReconciliation::class)->uncleared($this->statement())->with('voucher')->orderByDesc('journal_vouchers.date')->limit(300)->get(),
+                        fn (JournalLine $entry): string => number_format((float) $entry->getAttribute('moved'), 2).' · '.self::describe($entry),
+                    ))
+                    ->searchable()
+                    ->required(),
+                CheckboxList::make('others')
+                    ->label(__('Together with these lines of the bank'))
+                    ->helperText(__('One entry the bank shows in parts, such as salaries sent one by one.'))
+                    ->options(fn (BankStatementLine $record): array => $options(
+                        $this->statement()->lines()->open()->whereKeyNot($record->getKey())->get(),
+                        fn (BankStatementLine $line): string => number_format((float) $line->amount, 2).' · '.Dates::date($line->date).' · '.mb_strimwidth((string) $line->description, 0, 80, '…'),
+                    ))
+                    ->searchable(),
+            ])
+            ->visible(fn (BankStatementLine $record): bool => $record->isOpen())
+            ->action(fn (BankStatementLine $record, array $data) => $this->step(fn (BankReconciliation $bank) => $bank->match($this->statement(), [(int) $record->getKey(), ...array_map(intval(...), $data['others'] ?? [])], array_map(intval(...), $data['entries']), auth()->user()), __('Matched.')));
+    }
+
+    private function enterAction(): Action
+    {
+        $gross = fn (?BankStatementLine $record): float => abs((float) $record?->amount);
+        // VAT within what moved: of 105, 5.
+        $within = fn (VatCode $code, float $amount): float => $code === VatCode::REVERSE_CHARGE ? $code->vatOn($amount) : ($code->hasVat() ? round($amount - $amount / (1 + Vat::fraction()), 2) : 0.0);
+
+        return Action::make('enter')
+            ->label(__('Enter it in the books'))
+            ->icon('heroicon-o-plus-circle')
+            ->modalDescription(fn (BankStatementLine $record): string => $this->amount($record->amount).' — '.$record->description)
+            ->schema(fn (BankStatementLine $record): array => [
+                Select::make('trade_document_id')
+                    ->label((float) $record->amount > 0 ? __('Invoice it settles') : __('Bill it pays'))
+                    ->options(fn (): array => TradeDocument::query()->outstanding((float) $record->amount > 0 ? TradeDocumentKind::INVOICE : TradeDocumentKind::BILL)
+                        ->where('trade_documents.company_id', $this->statement()->company_id)
+                        ->where('trade_documents.currency', $this->statement()->account->currencyCode())
+                        ->withOpen()->with('party')->get()
+                        ->mapWithKeys(fn (TradeDocument $document): array => [$document->getKey() => $document->optionLabel((float) $document->getAttribute('open'))])->all())
+                    ->searchable()
+                    ->live(),
+                BookFields::account(__('Account'))
+                    ->default(fn (): ?int => (float) $record->amount < 0 && preg_match('/charge|fee|commission|عمولة|رسوم/iu', (string) $record->description) === 1 ? (int) LedgerAccount::system('bank_charges')->getKey() : null)
+                    ->visible(fn (Get $get): bool => blank($get('trade_document_id')))
+                    ->required(),
+                BookFields::party(__('Party'), (float) $record->amount > 0 ? 'customer' : 'supplier')->visible(fn (Get $get): bool => blank($get('trade_document_id'))),
+                BookFields::vatCode((float) $record->amount > 0, fn (): float => $gross($record))
+                    ->default(VatCode::OUT_OF_SCOPE->value)
+                    ->afterStateUpdated(fn (Get $get, Set $set) => $set('vat', $within(BookFields::code($get('vat_code')), $gross($record))))
+                    ->visible(fn (Get $get): bool => blank($get('trade_document_id'))),
+                BookFields::in(BookFields::amount('vat', __('VAT within it')), fn (): string => $this->statement()->account->currencyCode())
+                    ->default(0)->minValue(0)
+                    ->visible(fn (Get $get): bool => blank($get('trade_document_id')) && BookFields::code($get('vat_code'))->hasVat()),
+                BookFields::rate(fn (): string => $this->statement()->account->currencyCode())
+                    ->default(fn (): ?float => app(ExchangeRates::class)->on($this->statement()->account->currencyCode(), $record->date)),
+                TextInput::make('description')->label(__('Description'))->default(mb_substr((string) $record->description, 0, 255))->maxLength(255),
+            ])
+            ->authorize(fn (): bool => auth()->user()->can('Post:MoneyEntry'))
+            ->visible(fn (BankStatementLine $record): bool => $record->isOpen())
+            ->action(function (BankStatementLine $record, array $data): void {
+                $this->step(function (BankReconciliation $bank) use ($record, $data): void {
+                    $entry = $bank->enter($this->statement(), $record, [...$data, 'vat_code' => BookFields::code($data['vat_code'] ?? null)], auth()->user());
+
+                    $entry->isPosted()
+                        ? Notification::make()->success()->title(__('Posted and matched.'))->send()
+                        : Notification::make()->warning()->title(__('A payment draft was made. Send it for approval: once posted, it is matched here.'))
+                            ->actions([Action::make('open')->label(__('Open it'))->url(MoneyEntryResource::urlOf($entry))])->persistent()->send();
+                });
+            });
+    }
+
+    private function booksTable(Table $table): Table
+    {
+        return $table
+            ->query(fn (): Builder => app(BankReconciliation::class)->uncleared($this->statement())->with('voucher'))
+            ->modelLabel(__('Entry'))
+            ->pluralModelLabel(__('Entries'))
+            ->defaultSort('journal_vouchers.date')
+            ->paginated([50, 100, 'all'])
+            ->defaultPaginationPageOption(100)
+            ->emptyStateHeading(__('The bank shows everything the books have'))
+            ->columns([
+                TextColumn::make('voucher.date')->label(__('Date'))->date(),
+                TextColumn::make('number')->label(__('Journal voucher'))->state(fn (JournalLine $record): string => $record->voucher->number())->color('primary')
+                    ->url(fn (JournalLine $record): ?string => auth()->user()->can('view', $record->voucher) ? JournalVoucherResource::getUrl('view', ['record' => $record->journal_voucher_id]) : null),
+                TextColumn::make('voucher.description')->label(__('Description'))->wrap(),
+                TextColumn::make('moved')->label(__('Amount'))->alignEnd()->formatStateUsing(fn ($state): string => number_format((float) $state, 2))
+                    ->color(fn ($state): string => (float) $state < 0 ? 'danger' : 'success'),
+            ])
+            ->toolbarActions([
+                BulkAction::make('cancel_each_other')
+                    ->label(__('They cancel each other'))
+                    ->icon('heroicon-o-scale')
+                    ->requiresConfirmation()
+                    ->modalDescription(__('Entries that add up to nothing and the bank will never show, such as one corrected by another.'))
+                    ->visible(fn (): bool => $this->open())
+                    ->deselectRecordsAfterCompletion()
+                    ->action(fn (Collection $records) => $this->step(fn (BankReconciliation $bank) => $bank->match($this->statement(), [], $records->modelKeys(), auth()->user()), __('Matched.'))),
+            ]);
+    }
+
+    private function step(callable $step, ?string $done = null): void
+    {
+        BookFields::attempt(fn () => $step(app(BankReconciliation::class)), $done);
+        $this->suggested = null;
+        $this->getRecord()->refresh();
+    }
+}

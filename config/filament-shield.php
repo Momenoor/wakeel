@@ -7,10 +7,12 @@ use App\Filament\Mms\Pages\CompressPdf;
 use App\Filament\Mms\Pages\MergePdf;
 use App\Filament\Mms\Pages\SignPdf;
 use App\Filament\Mms\Pages\SplitPdf;
+use App\Filament\Mms\Resources\BankStatements\BankStatementResource;
 use App\Filament\Mms\Resources\BulkMailCampaigns\BulkMailCampaignResource;
 use App\Filament\Mms\Resources\CalendarEvents\CalendarEventResource;
 use App\Filament\Mms\Resources\EmployeeLoans\EmployeeLoanResource;
 use App\Filament\Mms\Resources\EmployeeRequests\EmployeeRequestResource;
+use App\Filament\Mms\Resources\FixedAssets\FixedAssetResource;
 use App\Filament\Mms\Resources\Incentive\IncentiveCalculations\IncentiveCalculationResource;
 use App\Filament\Mms\Resources\Incentive\IncentiveMetaAdjustments\IncentiveMetaAdjustmentResource;
 use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
@@ -251,6 +253,13 @@ return [
                 'approve',
                 'post',
                 'reverse',
+            ],
+            BankStatementResource::class => [
+                'reopen',
+            ],
+            FixedAssetResource::class => [
+                'depreciate',
+                'dispose',
             ],
             // Of supplier bills and payments too (excluded below): the same records.
             TaxInvoiceResource::class => [

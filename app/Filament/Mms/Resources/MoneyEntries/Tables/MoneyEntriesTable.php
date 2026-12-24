@@ -7,6 +7,7 @@ use App\Enums\MoneyEntryKind;
 use App\Models\Company;
 use App\Models\LedgerAccount;
 use App\Models\MoneyEntry;
+use App\Support\Currency;
 use App\Support\MatterSearch;
 use App\Support\ReportDateRangeFilter;
 use Filament\Actions\DeleteAction;
@@ -49,7 +50,9 @@ class MoneyEntriesTable
                     ->label(__('Bank or cash account'))
                     ->state(fn (MoneyEntry $record): ?string => $record->account?->displayName())
                     ->placeholder('—'),
-                TextColumn::make('amount')->label(__('Amount'))->aed()->alignEnd()->sortable(),
+                TextColumn::make('amount')->label(__('Amount'))->alignEnd()->sortable()
+                    ->formatStateUsing(fn (MoneyEntry $record, $state) => Currency::of($state, $record->currency))
+                    ->description(fn (MoneyEntry $record) => $record->isForeign() ? Currency::format($record->base_amount) : null),
                 TextColumn::make('status')->label(__('Status'))->badge(),
             ])
             ->defaultSort(fn (Builder $query): Builder => $query->orderByDesc('date')->orderByDesc('id'))

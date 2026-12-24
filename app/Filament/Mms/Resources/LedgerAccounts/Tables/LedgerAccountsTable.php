@@ -39,6 +39,10 @@ class LedgerAccountsTable
                 TextColumn::make('type')
                     ->label(__('Type'))
                     ->badge(),
+                TextColumn::make('currency')->toggledHiddenOnPhone()
+                    ->label(__('Currency'))
+                    ->state(fn (LedgerAccount $record): ?string => $record->holds_money ? $record->currencyCode() : null)
+                    ->placeholder('—'),
                 IconColumn::make('needs_party')->toggledHiddenOnPhone()
                     ->label(__('Needs a party'))
                     ->boolean(),

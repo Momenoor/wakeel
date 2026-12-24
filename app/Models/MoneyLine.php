@@ -26,6 +26,7 @@ class MoneyLine extends Model
         'allocation_amount',
         'description',
         'net',
+        'counter_amount',
         'vat_code',
         'vat',
         'vat_recoverable',
@@ -42,6 +43,8 @@ class MoneyLine extends Model
     {
         return [
             'net' => 'decimal:2',
+            'counter_amount' => 'decimal:2',
+            'base_settled' => 'decimal:2',
             'vat_code' => VatCode::class,
             'vat' => 'decimal:2',
             'vat_recoverable' => 'boolean',
@@ -77,6 +80,12 @@ class MoneyLine extends Model
     public function party(): BelongsTo
     {
         return $this->belongsTo(Party::class);
+    }
+
+    /** What it settles of its invoice or bill, in that one's currency. */
+    public function settled(): float
+    {
+        return (float) ($this->counter_amount ?? $this->net);
     }
 
     protected static function headOf(): array

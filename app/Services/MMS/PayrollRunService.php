@@ -9,6 +9,7 @@ use App\Models\EosgAccrual;
 use App\Models\PayrollRun;
 use App\Models\Payslip;
 use App\Models\User;
+use App\Services\Accounting\PayrollBooks;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -102,12 +103,17 @@ class PayrollRunService
             throw new RuntimeException('A disbursed run cannot be reopened.');
         }
 
-        return $this->moveTo($run, PayrollRunStatus::DRAFT, [
-            'hr_approved_by' => null,
-            'hr_approved_at' => null,
-            'finance_approved_by' => null,
-            'finance_approved_at' => null,
-        ]);
+        return DB::transaction(function () use ($run): PayrollRun {
+            // Its voucher goes with the approval: the next one brings the corrected figures.
+            app(PayrollBooks::class)->takeBack($run);
+
+            return $this->moveTo($run, PayrollRunStatus::DRAFT, [
+                'hr_approved_by' => null,
+                'hr_approved_at' => null,
+                'finance_approved_by' => null,
+                'finance_approved_at' => null,
+            ]);
+        });
     }
 
     /**

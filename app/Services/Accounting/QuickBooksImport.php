@@ -15,6 +15,7 @@ use App\Models\Party;
 use App\Models\TradeDocument;
 use App\Models\TradeDocumentLine;
 use App\Models\User;
+use App\Support\Currency;
 use App\Support\Dates;
 use App\Support\PartyNames;
 use Illuminate\Support\Carbon;
@@ -377,11 +378,12 @@ class QuickBooksImport
      * @param  array{date: Carbon|null, rows: Collection<int, array{code: string|null, name: string, amount: float}>}  $trial
      * @param  Collection<int, array{name: string, balance: float}>  $customers
      * @param  Collection<int, array{name: string, balance: float}>  $suppliers
+     * @param  array<string, array{currency: string, dirhams: float}>  $inOthers  by name: whose balance is in another currency, and what it is in dirhams
      * @return array{voucher: JournalVoucher, notes: list<string>} what is to be looked at, in words
      */
-    public function importOpening(Company $company, array $trial, Collection $customers, Collection $suppliers, User $by): array
+    public function importOpening(Company $company, array $trial, Collection $customers, Collection $suppliers, User $by, array $inOthers = []): array
     {
-        return DB::transaction(function () use ($company, $trial, $customers, $suppliers, $by): array {
+        return DB::transaction(function () use ($company, $trial, $customers, $suppliers, $by, $inOthers): array {
             $books = app(Books::class);
             $company = $books->lock((int) $company->getKey());
             $date = $books->openingDate($company);
@@ -429,6 +431,9 @@ class QuickBooksImport
                 if ($account->needs_party && end($lines)['party_id'] === null) {
                     $notes[] = __('Choose the party of the line on :account.', ['account' => $account->label()]);
                 }
+                if ($account->currency !== null) {
+                    $notes[] = __('Enter what :account had in :currency on its line.', ['account' => $account->label(), 'currency' => $account->currency]);
+                }
             }
 
             foreach ([['receivables', $customers, 1, true], ['payables', $suppliers, -1, false]] as [$key, $contacts, $sign, $sale]) {
@@ -439,22 +444,25 @@ class QuickBooksImport
 
                 foreach ($with as $number => $contact) {
                     $owed = $contact['balance'] > 0;
+                    $other = $inOthers[$contact['name']] ?? null;
+                    $dirhams = $other === null ? $contact['balance'] : abs($other['dirhams']) * ($owed ? 1 : -1);
                     $lines[] = [
                         // Paid ahead by a customer: owed to them.
                         'ledger_account_id' => $owed || ! $sale ? $account->getKey() : LedgerAccount::system('customer_advances')->getKey(),
                         'party_id' => $ids[$contact['name']],
-                        'amount' => $contact['balance'] * $sign,
+                        'amount' => $dirhams * $sign,
+                        ...($other === null ? [] : ['currency' => $other['currency'], 'currency_amount' => $contact['balance'] * $sign]),
                     ];
-                    $left -= $contact['balance'] * $sign;
+                    $left -= $dirhams * $sign;
 
                     if ($owed) {
-                        $this->openingDocument($company, $sale, $ids[$contact['name']], $contact['balance'], $date, $number + 1, $by);
+                        $this->openingDocument($company, $sale, $ids[$contact['name']], $contact['balance'], $date, $number + 1, $by, $other['currency'] ?? Currency::CODE, $dirhams);
                     }
                 }
 
                 if (JournalVoucher::fils($left) !== 0) {
                     $lines[] = ['ledger_account_id' => $account->getKey(), 'party_id' => null, 'amount' => $left, 'description' => __('Difference between the list and the trial balance')];
-                    $notes[] = __(':amount on :account is on nobody\'s balance. QuickBooks lists a balance in another currency in that currency: write it in dirhams in the list, then bring the files in again.', ['amount' => number_format($left, 2), 'account' => $account->label()]);
+                    $notes[] = __(':amount on :account is on nobody\'s balance. QuickBooks lists a balance in another currency in that currency: name whose it is, with its amount in dirhams, when you bring the files in again.', ['amount' => number_format($left, 2), 'account' => $account->label()]);
                 }
             }
 
@@ -495,7 +503,7 @@ class QuickBooksImport
         }
     }
 
-    private function openingDocument(Company $company, bool $sale, int $partyId, float $amount, Carbon $date, int $number, User $by): void
+    private function openingDocument(Company $company, bool $sale, int $partyId, float $amount, Carbon $date, int $number, User $by, string $currency, float $dirhams): void
     {
         (new TradeDocument)->forceFill([
             'company_id' => $company->getKey(),
@@ -508,6 +516,10 @@ class QuickBooksImport
             'description' => __('Balance before the books started'),
             'net' => $amount,
             'total' => $amount,
+            'currency' => $currency,
+            'rate' => round($dirhams / $amount, 8),
+            'base_net' => $dirhams,
+            'base_total' => $dirhams,
             'created_by' => $by->getKey(),
             'posted_by' => $by->getKey(),
             'posted_at' => now(),

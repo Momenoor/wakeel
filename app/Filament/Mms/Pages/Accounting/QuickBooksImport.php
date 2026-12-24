@@ -6,11 +6,16 @@ use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Filament\Support\BookFields;
 use App\Models\Company;
 use App\Services\Accounting\QuickBooksImport as Import;
+use App\Support\Currency;
+use App\Support\PartyNames;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
@@ -149,6 +154,21 @@ class QuickBooksImport extends Page
                 self::file('trial', __('Trial balance')),
                 self::file('customers', __('Customer Contact List')),
                 self::file('suppliers', __('Supplier Contact List')),
+                Repeater::make('others')
+                    ->label(__('Balances in another currency'))
+                    ->helperText(__('QuickBooks lists these in their own currency. Give each name as in the list, and what the trial balance has for it in dirhams.'))
+                    ->table([
+                        TableColumn::make(__('Name')),
+                        TableColumn::make(__('Currency'))->width('30%'),
+                        TableColumn::make(__('In dirhams'))->width('25%'),
+                    ])
+                    ->schema([
+                        TextInput::make('name')->label(__('Name'))->required(),
+                        Select::make('currency')->label(__('Currency'))->options(Currency::options(foreignOnly: true))->searchable()->required(),
+                        TextInput::make('dirhams')->label(__('In dirhams'))->numeric()->minValue(0.01)->required(),
+                    ])
+                    ->defaultItems(0)
+                    ->compact(),
             ])
             ->action(function (array $data): void {
                 $done = null;
@@ -161,6 +181,7 @@ class QuickBooksImport extends Page
                         $import->contacts(self::path($data['customers']), true),
                         $import->contacts(self::path($data['suppliers']), false),
                         auth()->user(),
+                        collect($data['others'] ?? [])->mapWithKeys(fn (array $other): array => [PartyNames::tidy($other['name']) => ['currency' => $other['currency'], 'dirhams' => (float) $other['dirhams']]])->all(),
                     );
                 })) {
                     return;

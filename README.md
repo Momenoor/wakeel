@@ -73,6 +73,13 @@ Two panels, each a module that can be switched on per installation:
 - Payroll runs with payslips, WPS/salary authorization and journal vouchers.
 - Incentive engine by matter type with extra rules and adjustments.
 
+### Accounting
+- One chart of accounts with a separate set of books for each company: journal vouchers with approval, closed months, general ledger, trial balance.
+- Tax invoices, credit notes, receipts, supplier bills and payments linked to matters and their collections; what is owed by age; the VAT return.
+- Any currency, always with its value in dirhams, and exchange differences counted at a month's end.
+- Bank reconciliation from Excel or CSV statements; fixed assets with monthly depreciation; payroll and gratuity posted to the books.
+- Income statement, balance sheet, cash flow, changes in equity, profit by matter; the electronic invoice file in the UAE format (PINT AE).
+
 ### Property Management (PMS)
 - Owner groups, properties and units, tenants, quotations, leases with installments, condition and print templates.
 

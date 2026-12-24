@@ -2,13 +2,17 @@
 
 namespace App\Filament\Mms\Resources\TradeDocuments\Schemas;
 
+use App\Enums\CreditReason;
+use App\Enums\TradeDocumentKind;
 use App\Enums\VatCode;
 use App\Filament\Support\BookFields;
 use App\Models\LedgerAccount;
 use App\Models\TradeDocument;
+use App\Support\Currency;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -42,7 +46,9 @@ class TradeDocumentForm
                         DatePicker::make('date')
                             ->label($sale ? __('Invoice date') : __('Date'))
                             ->default(now())
-                            ->required(),
+                            ->required()
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (Get $get, Set $set, ?TradeDocument $record) => $isNote($record) || $get('currency') === Currency::CODE ? null : BookFields::fillRate($get, $set)),
                         ...($sale ? [
                             DatePicker::make('supply_date')
                                 ->label(__('Date of supply'))
@@ -53,9 +59,17 @@ class TradeDocumentForm
                             ->afterOrEqual('date')
                             ->hidden($isNote),
                         BookFields::matter(),
+                        // A note is in what it reduces is in, at its rate.
+                        BookFields::currency()->disabled($isNote),
+                        BookFields::rate()->disabled($isNote),
                         TextInput::make('reference')
                             ->label(__('Reference'))
                             ->maxLength(255),
+                        Select::make('credit_reason')
+                            ->label(__('Why it is credited, by the VAT law'))
+                            ->options(CreditReason::class)
+                            ->visible(fn (?TradeDocument $record): bool => $record?->kind === TradeDocumentKind::CREDIT_NOTE)
+                            ->required(),
                         Textarea::make('description')
                             ->label(fn (?TradeDocument $record): string => $isNote($record) ? __('Reason') : __('Description'))
                             ->required($isNote)
@@ -130,7 +144,8 @@ class TradeDocumentForm
                             $vat = $lines->sum(fn ($line): float => BookFields::code($line['vat_code'] ?? null)->hasVat() ? (float) ($line['vat'] ?? 0) : 0.0);
                             $added = $lines->sum(fn ($line): float => BookFields::code($line['vat_code'] ?? null) === VatCode::STANDARD ? (float) ($line['vat'] ?? 0) : 0.0);
 
-                            return __('Before VAT: :net — VAT: :vat — total: :total', ['net' => number_format($net, 2), 'vat' => number_format($vat, 2), 'total' => number_format($net + $added, 2)]);
+                            return __('Before VAT: :net — VAT: :vat — total: :total', ['net' => number_format($net, 2), 'vat' => number_format($vat, 2), 'total' => number_format($net + $added, 2)])
+                                .(($currency = (string) ($get('currency') ?: Currency::CODE)) === Currency::CODE ? '' : ' '.$currency.' — '.__('in dirhams: :amount', ['amount' => number_format(($net + $added) * (float) $get('rate'), 2)]));
                         })->weight('bold'),
                     ])
                     ->columnSpanFull(),

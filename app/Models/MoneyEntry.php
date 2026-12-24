@@ -7,6 +7,7 @@ use App\Enums\MoneyEntryKind;
 use App\Enums\MoneyMethod;
 use App\Models\Concerns\EntersTheBooks;
 use App\Models\Contracts\AttachmentOwner;
+use App\Support\Currency;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -29,12 +30,17 @@ class MoneyEntry extends Model implements AttachmentOwner
         'date',
         'reference',
         'description',
+        'currency',
+        'rate',
     ];
 
     protected $attributes = [
         'status' => 'draft',
         'method' => 'transfer',
         'amount' => 0,
+        'currency' => 'AED',
+        'rate' => 1,
+        'base_amount' => 0,
     ];
 
     protected function casts(): array
@@ -45,11 +51,21 @@ class MoneyEntry extends Model implements AttachmentOwner
             'method' => MoneyMethod::class,
             'date' => 'date',
             'amount' => 'decimal:2',
+            'rate' => 'decimal:8',
+            'base_amount' => 'decimal:2',
             'year' => 'integer',
             'sequence' => 'integer',
             'approved_at' => 'datetime',
             'posted_at' => 'datetime',
         ];
+    }
+
+    /** That of the bank account it moves in; of the invoice, when no money moves (MoneyEntries::settle()). */
+    protected function currencyNow(): string
+    {
+        return $this->isDraft() && $this->ledger_account_id !== null
+            ? $this->account()->value('currency') ?? Currency::CODE
+            : $this->currency;
     }
 
     /** @return HasMany<MoneyLine, $this> */
