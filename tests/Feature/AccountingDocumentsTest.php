@@ -57,11 +57,13 @@ use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use RuntimeException;
 use Spatie\Permission\Models\Permission;
+use Tests\Support\PrintsBooks;
 use Tests\TestCase;
 
 /** Invoices, receipts, bills, payments and the VAT return: into the books, out of them, and on their screens. */
 class AccountingDocumentsTest extends TestCase
 {
+    use PrintsBooks;
     use RefreshDatabase;
 
     private const KEEPER = ['ViewAny:TradeDocument', 'View:TradeDocument', 'Create:TradeDocument', 'Update:TradeDocument', 'Delete:TradeDocument', 'Post:TradeDocument',
@@ -459,8 +461,8 @@ class AccountingDocumentsTest extends TestCase
         Livewire::test(ListTaxInvoices::class)->assertCanSeeTableRecords([$invoice])->filterTable('owed')->assertCanSeeTableRecords([$invoice]);
         Livewire::test(ListSupplierBills::class)->assertCanNotSeeTableRecords([$invoice]);
 
-        $this->get(route('accounting.tax-invoice.print', $invoice))->assertOk()
-            ->assertSee('Tax Invoice')->assertSee('OO27-001')->assertSee('100000000000003')->assertSee('2 × 500.00')->assertSee('VAT@5.0%')
+        $this->printed($invoice)->assertOk()
+            ->assertSee('TAX INVOICE')->assertSee('OO27-001')->assertSee('100000000000003')->assertSee('2 × 500.00')->assertSee('VAT@5.0%')
             ->assertSeeInOrder(['Subtotal', 'AED 1,000.00', 'Total', 'AED 1,050.00', 'Payments', 'AED 0.00', 'Balance Due', 'AED 1,050.00'])->assertDontSee('DRAFT');
         $this->actingAs(User::factory()->create())->get(route('accounting.tax-invoice.print', $invoice))->assertForbidden();
 
@@ -468,7 +470,7 @@ class AccountingDocumentsTest extends TestCase
         $page->callAction('settle', ['amount' => 1050, 'date' => '2027-03-02', 'ledger_account_id' => $this->key('cash'), 'method' => 'transfer'])->assertHasNoActionErrors();
         $receipt = MoneyEntry::sole();
         $this->assertSame([0.0, true], [$invoice->openAmount(), $receipt->isPosted()]);
-        $this->get(route('accounting.tax-invoice.print', $invoice))->assertSeeInOrder(['Payments', 'AED 1,050.00', 'Balance Due', 'AED 0.00']);
+        $this->printed($invoice)->assertSeeInOrder(['Payments', 'AED 1,050.00', 'Balance Due', 'AED 0.00']);
         Livewire::test(ViewReceipt::class, ['record' => $receipt->id])->assertOk()->assertSee('OO27-001')->assertActionHidden('cancel_entry');
         Livewire::test(ListReceipts::class)->assertCanSeeTableRecords([$receipt]);
         Livewire::test(ListSupplierPayments::class)->assertCanNotSeeTableRecords([$receipt]);
@@ -480,7 +482,8 @@ class AccountingDocumentsTest extends TestCase
         $receipt = $this->money(MoneyEntryKind::RECEIPT, ['trade_document_id' => $invoice->id, 'net' => 3150.5], ['method' => MoneyMethod::CHEQUE, 'reference' => '000922', 'description' => '1st payment']);
         $print = route('accounting.receipt.print', $receipt);
 
-        $this->get($print)->assertOk()->assertSee('DRAFT')
+        $this->get($print)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->printed($receipt)->assertSee('DRAFT')
             ->assertSeeInOrder(['Receivable Voucher', 'Office One', 'Client One', 'Cheque No. 000922', 'Tax services', 'Invoice OO27-001', '3,150', '50', '1st payment', 'Dirhams: Three thousand one hundred fifty and 50 fils.', 'Prepared By:']);
         Livewire::test(ViewReceipt::class, ['record' => $receipt->id])->assertActionHasUrl('print', $print);
 
@@ -493,24 +496,24 @@ class AccountingDocumentsTest extends TestCase
     {
         Storage::fake(Company::LOGO_DISK);
         Storage::fake(SignatureStamp::disk());
-        Storage::disk(Company::LOGO_DISK)->put('company-logos/a.png', 'the-logo');
-        $stamp = SignatureStamp::create(['name' => 'Seal', 'kind' => 'stamp', 'user_id' => $this->manager->id, 'is_shared' => true, 'path' => SignatureStamp::storeImage('the-stamp'), 'width_mm' => 35, 'disk' => SignatureStamp::disk()]);
+        Storage::disk(Company::LOGO_DISK)->put('company-logos/a.png', $this->picture(1));
+        $stamp = SignatureStamp::create(['name' => 'Seal', 'kind' => 'stamp', 'user_id' => $this->manager->id, 'is_shared' => true, 'path' => SignatureStamp::storeImage($this->picture(2)), 'width_mm' => 35, 'disk' => SignatureStamp::disk()]);
         $this->company->update(['invoice_logo' => 'company-logos/a.png', 'invoice_stamp_id' => $stamp->id, 'invoice_email' => 'office@example.com', 'invoice_phone' => 'T 04']);
-        [$logo, $seal] = [base64_encode('the-logo'), base64_encode('the-stamp')];
+        [$logo, $seal] = [base64_encode($this->picture(1)), base64_encode($this->picture(2))];
 
         $invoice = $this->document(TradeDocumentKind::INVOICE, 100, post: false);
-        $this->get(route('accounting.tax-invoice.print', $invoice))->assertSee($logo)->assertSee('office@example.com')->assertDontSee($seal);
+        $this->printed($invoice)->assertSee($logo)->assertSee('office@example.com')->assertDontSee($seal);
         app(TradeDocuments::class)->post($invoice, $this->keeper);
-        $this->get(route('accounting.tax-invoice.print', $invoice))->assertSee($seal);
+        $this->printed($invoice)->assertSee($seal);
 
         $receipt = $this->money(MoneyEntryKind::RECEIPT, ['trade_document_id' => $invoice->id, 'net' => 105]);
-        $this->get(route('accounting.receipt.print', $receipt))->assertSee($logo)->assertSee('T 04 - E office@example.com')->assertDontSee($seal);
+        $this->printed($receipt)->assertSee($logo)->assertSee('T 04 - E office@example.com')->assertDontSee($seal);
         app(MoneyEntries::class)->post($receipt, $this->keeper);
-        $this->get(route('accounting.receipt.print', $receipt))->assertSee($seal);
+        $this->printed($receipt)->assertSee($seal);
 
         // No longer the office's: it is on nothing printed from then on.
         $stamp->update(['is_shared' => false]);
-        $this->get(route('accounting.receipt.print', $receipt))->assertDontSee($seal);
+        $this->printed($receipt)->assertDontSee($seal);
     }
 
     public function test_the_stamp_is_chosen_by_whoever_may_use_the_offices(): void
@@ -537,7 +540,7 @@ class AccountingDocumentsTest extends TestCase
         Livewire::test(EditTaxInvoice::class, ['record' => $note->id])->assertOk()->fillForm(['description' => null])->call('save')->assertHasFormErrors(['description' => 'required'])
             ->fillForm(['description' => 'Agreed', 'credit_reason' => 'DL8.61.1.C'])->call('save')->assertHasNoFormErrors();
         app(TradeDocuments::class)->post($note->refresh(), $this->keeper);
-        $this->get(route('accounting.tax-invoice.print', $note))->assertOk()->assertSee('Tax Credit Note')->assertSee('OO27-001')->assertSee('Agreed');
+        $this->printed($note)->assertOk()->assertSee('TAX CREDIT NOTE')->assertSee('OO27-001')->assertSee('Agreed');
         Livewire::test(ViewTaxInvoice::class, ['record' => $note->id])->assertOk()->assertActionHidden('credit');
     }
 

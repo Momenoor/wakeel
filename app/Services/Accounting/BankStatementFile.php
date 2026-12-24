@@ -16,7 +16,7 @@ use RuntimeException;
 use Throwable;
 
 /**
- * A bank's statement as Excel or CSV. Each bank has its own layout: the columns are known by their headings, in
+ * A bank's statement as Excel, CSV or PDF. Each bank has its own layout: the columns are known by their headings, in
  * English or Arabic; what is above them and below is passed over.
  */
 class BankStatementFile
@@ -33,6 +33,9 @@ class BankStatementFile
         'amount' => '/amount|المبلغ/iu',
     ];
 
+    /** What sums up a page or a statement, and is no movement. */
+    private const SUMMARY = '/^((opening|closing|available|ledger|current)\s+balance|(sub-?|grand )?totals?\b|balance\b|(brought|carried)\s+(forward|down)|page\s+\d|end of\b|الرصيد|رصيد|الإجمالي|المجموع|صفحة)/iu';
+
     /**
      * Its movements, the oldest first.
      *
@@ -40,10 +43,40 @@ class BankStatementFile
      */
     public function read(string $path, bool $csv): array
     {
+        return $this->movements($this->cells($path, $csv));
+    }
+
+    /**
+     * The same from a PDF: its words with their places on the page, as the browser read them
+     * (resources/js/statement-pdf-field.js): of each page a list of [left, width, down, size, right to left, text].
+     *
+     * @return array{lines: Collection<int, array{date: Carbon, description: string, reference: string|null, amount: float}>, opening: float|null, closing: float|null}
+     */
+    public function readPdf(string $words): array
+    {
+        $pages = json_decode($words, true, 8);
+
+        if (! is_array($pages) || $pages === []) {
+            throw new RuntimeException(__('This PDF has no text to read: it is a picture. Bring in the Excel file, or add its lines one by one.'));
+        }
+
+        return $this->movements(app(BankStatementPdf::class)->rows(
+            $pages,
+            fn (array $cells): bool => self::columns($cells) !== null,
+            fn (string $heading): bool => in_array(self::columnOf($heading), ['in', 'out', 'amount', 'balance'], true),
+        ));
+    }
+
+    /**
+     * @param  iterable<list<mixed>>  $table  its rows, the headings among them
+     * @return array{lines: Collection<int, array{date: Carbon, description: string, reference: string|null, amount: float}>, opening: float|null, closing: float|null}
+     */
+    private function movements(iterable $table): array
+    {
         $columns = null;
         $rows = collect();
 
-        foreach ($this->cells($path, $csv) as $cells) {
+        foreach ($table as $cells) {
             if ($columns === null) {
                 $columns = self::columns($cells);
 
@@ -53,19 +86,26 @@ class BankStatementFile
             $of = fn (string $column): mixed => isset($columns[$column]) ? ($cells[$columns[$column]] ?? '') : '';
             $date = self::date($of('date'));
             $amount = self::movement($of, isset($columns['amount']));
+            $about = self::text($of('description'));
+            $summary = preg_match(self::SUMMARY, $about) === 1;
+
+            // A day's movements, where only the first of them has its date.
+            if ($date === null && $amount !== null && $about !== '' && ! $summary && self::text($of('date')) === '') {
+                $date = $rows->last()['date'] ?? null;
+            }
 
             if ($date !== null && $amount !== null && JournalVoucher::fils($amount) !== 0) {
                 $rows[] = [
                     'date' => $date,
-                    'description' => self::text($of('description')),
+                    'description' => $about,
                     'reference' => mb_substr(self::text($of('reference')), 0, 255) ?: null,
                     'amount' => $amount,
                     'balance' => self::number($of('balance')),
                 ];
-            } elseif ($date === null && $amount === null && $rows->isNotEmpty() && self::text($of('date')) === '' && self::text($of('description')) !== '') {
+            } elseif ($date === null && $amount === null && $rows->isNotEmpty() && self::text($of('date')) === '' && $about !== '' && ! $summary) {
                 // The rest of a long description, on a row of its own.
                 $last = $rows->pop();
-                $rows[] = [...$last, 'description' => trim($last['description'].' '.self::text($of('description')))];
+                $rows[] = [...$last, 'description' => trim($last['description'].' '.$about)];
             }
         }
 
@@ -96,19 +136,17 @@ class BankStatementFile
         foreach ($cells as $place => $cell) {
             $heading = self::text($cell);
 
-            if ($heading === '' || mb_strlen($heading) > 60) {
-                continue;
-            }
-            foreach (self::COLUMNS as $column => $names) {
-                if (preg_match($names, $heading) === 1) {
-                    $found[$column] ??= $place;
-
-                    break;
-                }
+            if (($column = self::columnOf($heading)) !== null) {
+                $found[$column] ??= $place;
             }
         }
 
         return isset($found['date']) && (isset($found['amount']) || (isset($found['in']) && isset($found['out']))) ? $found : null;
+    }
+
+    private static function columnOf(string $heading): ?string
+    {
+        return $heading === '' || mb_strlen($heading) > 60 ? null : array_find_key(self::COLUMNS, fn (string $names): bool => preg_match($names, $heading) === 1);
     }
 
     /** In above zero, out below; null when the row is no movement. */

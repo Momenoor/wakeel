@@ -6,9 +6,11 @@ use App\Enums\LetterTemplateCategories;
 use App\Enums\MatterCommissiong;
 use App\Filament\Forms\Components\RichText;
 use App\Filament\Mms\Resources\Matters\Schemas\MinutesRecordForm;
+use App\Models\Company;
 use App\Models\EmailTemplate;
 use App\Models\Letterhead;
 use App\Models\LetterItem;
+use App\Services\Accounting\BookPlaceholders;
 use App\Services\MMS\Letters\LetterComposer;
 use App\Support\EditorFonts;
 use Filament\Forms\Components\CheckboxList;
@@ -59,6 +61,13 @@ class LetterTemplateForm
                             ->default(LetterTemplateCategories::LETTER)
                             ->live()
                             ->required(),
+                        // An invoice's, a credit note's or a receipt's design.
+                        Select::make('company_id')
+                            ->label(__('Company'))
+                            ->options(fn (): array => Company::options())
+                            ->placeholder(__('Every company'))
+                            ->helperText(__('A company\'s own design comes before the one of every company. Its name, TRN, address, logo, stamp and bank details come from Human Resources → Companies.'))
+                            ->visible(self::isBookDesign(...)),
                         Select::make('locale')
                             ->label(__('Language'))
                             ->options(['ar' => __('Arabic'), 'en' => __('English')])
@@ -70,7 +79,7 @@ class LetterTemplateForm
                         Select::make('letterhead_id')
                             ->label(__('Letterhead'))
                             ->relationship('letterhead', 'name')
-                            ->placeholder(__('The default letterhead'))
+                            ->placeholder(fn (Get $get): string => self::isBookDesign($get) ? __('Plain paper') : __('The default letterhead'))
                             // The editor's page is as wide as its text.
                             ->live()
                             ->preload(),
@@ -93,6 +102,7 @@ class LetterTemplateForm
                             ->options(['formal' => __('Formal — honorific at the end of the line, "بوكالة" for the lawyer, emails and phones on one line each')])
                             ->placeholder(__('Standard lines'))
                             ->helperText(__('How {{recipients}} addresses those the letter is for.'))
+                            ->hidden(self::isBookDesign(...))
                             ->live(),
                         Textarea::make('recipients_format.lines')
                             ->label(__('Recipients lines'))
@@ -115,12 +125,14 @@ class LetterTemplateForm
                             ->relationship('emailTemplate', 'name', fn ($query) => $query->where('is_active', true)->where('purpose', EmailTemplate::LETTER))
                             ->placeholder(__('The default covering email'))
                             ->helperText(__('Chosen when a letter from this template is sent by email; can be changed when sending.'))
+                            ->hidden(self::isBookDesign(...))
                             ->preload(),
                         Textarea::make('sms_template')
                             ->label(__('SMS text'))
                             ->helperText(__('The SMS that goes with a letter of this template when an assistant asks for it to be sent by SMS: shown to whoever sends it, to copy. The letter\'s placeholders work here, e.g. {{company.name}}, {{reference}}, {{subject}}, {{matter.number}}, {{matter.year}}. Leave empty for a line naming the letter.'))
                             ->rows(3)
                             ->extraInputAttributes(['dir' => 'auto'])
+                            ->hidden(self::isBookDesign(...))
                             ->visible(fn (Get $get) => ($get('category') instanceof LetterTemplateCategories ? $get('category') : LetterTemplateCategories::tryFrom((string) $get('category'))) !== LetterTemplateCategories::MINUTES)
                             ->columnSpanFull(),
                         Toggle::make('is_active')
@@ -132,7 +144,8 @@ class LetterTemplateForm
                             ->label(__('For matters'))
                             ->options(MatterCommissiong::class)
                             ->placeholder(__('Committee and individual'))
-                            ->helperText(__('Issuing a letter on a matter offers this template only for matters given to a committee, or only to one expert. Leave empty to offer it for both.')),
+                            ->helperText(__('Issuing a letter on a matter offers this template only for matters given to a committee, or only to one expert. Leave empty to offer it for both.'))
+                            ->hidden(self::isBookDesign(...)),
                         // The matter types are set from the matter type (Settings › Matter types).
                         Select::make('courts')
                             ->label(__('Courts'))
@@ -142,6 +155,7 @@ class LetterTemplateForm
                             ->searchable()
                             ->placeholder(__('All courts'))
                             ->helperText(__('Issuing a letter on a matter offers only the templates for its court too. Leave empty to offer this one at every court.'))
+                            ->hidden(self::isBookDesign(...))
                             ->columnSpanFull(),
                         // Picking one of these entities on a letter picks this template.
                         Select::make('entities')
@@ -151,16 +165,18 @@ class LetterTemplateForm
                             ->preload()
                             ->searchable()
                             ->helperText(__('Written to these entities (parties of the role "External entity"): adding one to a letter picks this template.'))
+                            ->hidden(self::isBookDesign(...))
                             ->visible(fn (Get $get) => ($get('category') instanceof LetterTemplateCategories ? $get('category') : LetterTemplateCategories::tryFrom((string) $get('category'))) !== LetterTemplateCategories::MINUTES)
                             ->columnSpanFull(),
                         TextInput::make('subject')
-                            ->label(__('Subject'))
+                            ->label(fn (Get $get): string => self::isBookDesign($get) ? __('Title of the PDF') : __('Subject'))
                             ->required()
                             ->columnSpanFull()
-                            ->helperText(__('Placeholders work here too, e.g. الدعوى رقم {{matter.number}} لسنة {{matter.year}}. Use {{subject}} in the letter to repeat it.')),
+                            ->helperText(fn (Get $get): ?string => self::isBookDesign($get) ? null : __('Placeholders work here too, e.g. الدعوى رقم {{matter.number}} لسنة {{matter.year}}. Use {{subject}} in the letter to repeat it.')),
                     ]),
 
                 Section::make(__('What to fill in when issuing'))
+                    ->hidden(self::isBookDesign(...))
                     ->description(__('Each field appears in the form when a letter is issued from this template, and fills {{input.KEY}} in the letter.'))
                     ->columnSpanFull()
                     ->collapsible()
@@ -314,12 +330,17 @@ class LetterTemplateForm
                             ->required()
                             ->document()
                             ->placeholders(fn (Get $get) => LetterComposer::catalog(null, $get('inputs') ?? [], $get('category')))
-                            ->signatureBlocks()
+                            ->signatureBlocks(fn (Get $get): bool => ! self::isBookDesign($get))
                             ->contentDirection(fn (Get $get) => $get('locale') === 'en' ? 'ltr' : 'rtl')
                             ->letterFonts(fn (Get $get) => [$get('letter_font_id'), $get('arabic_font_id')]),
 
+                        TextEntry::make('design_help')
+                            ->hiddenLabel()
+                            ->visible(self::isBookDesign(...))
+                            ->state(fn (Get $get): string => ($design = LetterTemplateCategories::bookDesign($get('category'))) ? BookPlaceholders::help($design).' '.__('A part between << and >> is printed only when its placeholders are filled. A tax invoice is to keep the words "Tax Invoice", both TRNs, the number and date, and the VAT in dirhams.') : ''),
                         TextEntry::make('placeholder_help')
                             ->hiddenLabel()
+                            ->hidden(self::isBookDesign(...))
                             ->state(new HtmlString(e(__('Insert placeholders from the { } menu, or type them: {{recipients}} puts the addressee block (put it alone on its own line), {{input.KEY}} what was filled in, {{input.KEY.day}} a date\'s weekday, {{signature}} and {{stamp}} the letterhead\'s images. The blocks menu has a ready signature block: the expert\'s name with the signature and stamp, placed where you drop it. Write a part between << and >> (or [[ and ]]) to print it only when its placeholders are filled — e.g. <<The meeting is at {{meeting.time}}.>>')))),
                         // Minutes laid out as a form: ticks and dots that follow the meeting.
                         TextEntry::make('marks_help')
@@ -348,6 +369,11 @@ class LetterTemplateForm
                 ['present' => true, 'title' => '', 'name' => 'Example LLC', 'capacity' => 'Defendant', 'id_number' => '', 'phone' => '', 'party_id' => -2],
                 ['present' => true, 'title' => 'Mr.', 'name' => 'Mohamed Hassan', 'capacity' => 'Plaintiff\'s lawyer', 'id_number' => '', 'phone' => '0559876543', 'party_id' => -3, 'represents' => -1],
             ];
+    }
+
+    private static function isBookDesign(Get $get): bool
+    {
+        return LetterTemplateCategories::bookDesign($get('category')) !== null;
     }
 
     private static function isMinutes(mixed $category): bool

@@ -126,7 +126,7 @@
     "src": "node_modules/pdfjs-dist/wasm/qcms_bg.wasm"
   },
   "resources/css/app.css": {
-    "file": "assets/app-C6-mbdXq.css",
+    "file": "assets/app-DZEh01S7.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -264,6 +264,15 @@
     "isEntry": true,
     "imports": [
       "_drawing-hXHplTkP.js"
+    ]
+  },
+  "resources/js/statement-pdf-field.js": {
+    "file": "assets/statement-pdf-field-BTXHPSs9.js",
+    "name": "statement-pdf-field",
+    "src": "resources/js/statement-pdf-field.js",
+    "isEntry": true,
+    "imports": [
+      "_render-D2M0ANcJ.js"
     ]
   }
 }

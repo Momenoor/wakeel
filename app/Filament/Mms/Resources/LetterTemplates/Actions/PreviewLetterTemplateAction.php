@@ -3,14 +3,20 @@
 namespace App\Filament\Mms\Resources\LetterTemplates\Actions;
 
 use App\Enums\LetterTemplateCategories;
+use App\Enums\MoneyEntryKind;
+use App\Enums\TradeDocumentKind;
 use App\Models\LetterItem;
 use App\Models\LetterTemplate;
 use App\Models\Matter;
 use App\Models\MatterParty;
+use App\Models\MoneyEntry;
+use App\Models\TradeDocument;
+use App\Services\Accounting\BookPrint;
 use App\Services\MMS\Letters\LetterComposer;
 use App\Services\MMS\Letters\LetterPdf;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
+use Illuminate\Database\Eloquent\Builder;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -30,7 +36,7 @@ class PreviewLetterTemplateAction
             ->color('gray')
             ->modalWidth('xl')
             ->modalSubmitActionLabel(__('Preview'))
-            ->schema([
+            ->schema(fn (LetterTemplate $record): array => LetterTemplateCategories::bookDesign($record->category) ? [self::bookRecord($record)] : [
                 Select::make('matter_id')
                     ->label(__('Matter'))
                     ->options(fn () => Matter::query()->latest('id')->limit(50)->get()->mapWithKeys(fn (Matter $m) => [$m->id => $m->reference]))
@@ -40,7 +46,40 @@ class PreviewLetterTemplateAction
                     ->searchable()
                     ->required(),
             ])
-            ->action(fn (LetterTemplate $record, array $data) => self::download($record, Matter::findOrFail($data['matter_id'])));
+            ->action(fn (LetterTemplate $record, array $data) => LetterTemplateCategories::bookDesign($record->category)
+                ? self::bookDesign($record, $data['record_id'] ?? null)
+                : self::download($record, Matter::findOrFail($data['matter_id'])));
+    }
+
+    /** One of the last invoices or receipts, of those the user may see; none: made-up figures. */
+    private static function bookRecord(LetterTemplate $template): Select
+    {
+        return Select::make('record_id')
+            ->label($template->category->getLabel())
+            ->placeholder(__('Made-up figures'))
+            ->options(fn (): array => self::bookRecords($template)->with('party')->latest('id')->limit(100)->get()
+                ->filter(fn (TradeDocument|MoneyEntry $one): bool => auth()->user()->can('view', $one))
+                ->mapWithKeys(fn (TradeDocument|MoneyEntry $one): array => [$one->getKey() => $one->displayNumber().' — '.$one->party?->name])->all())
+            ->searchable();
+    }
+
+    /** @return Builder<TradeDocument>|Builder<MoneyEntry> */
+    private static function bookRecords(LetterTemplate $template): Builder
+    {
+        return match ($template->category) {
+            LetterTemplateCategories::RECEIPT => MoneyEntry::query()->where('kind', MoneyEntryKind::RECEIPT->value),
+            LetterTemplateCategories::CREDIT_NOTE => TradeDocument::query()->where('kind', TradeDocumentKind::CREDIT_NOTE->value),
+            default => TradeDocument::query()->where('kind', TradeDocumentKind::INVOICE->value)->where('is_opening', false),
+        };
+    }
+
+    private static function bookDesign(LetterTemplate $template, int|string|null $id): StreamedResponse
+    {
+        $record = filled($id) ? self::bookRecords($template)->findOrFail($id) : null;
+        abort_if($record !== null && ! auth()->user()->can('view', $record), 403);
+        $pdf = BookPrint::pdf($record ? BookPrint::composer($record, $template) : BookPrint::sample($template));
+
+        return response()->streamDownload(fn () => print ($pdf), 'preview.pdf', ['Content-Type' => 'application/pdf']);
     }
 
     public static function download(LetterTemplate $template, Matter $matter): StreamedResponse

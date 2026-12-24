@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Resources\BankStatements\Pages;
 
+use App\Filament\Forms\Components\StatementPdf;
 use App\Filament\Mms\Resources\BankStatements\BankStatementResource;
 use App\Filament\Support\BookFields;
 use App\Models\BankStatement;
@@ -39,9 +40,14 @@ class ListBankStatements extends ListRecords
                 BookFields::moneyAccount(__('Bank or cash account'))->required()->live(),
                 FileUpload::make('file')
                     ->label(__('The statement, as Excel or CSV'))
-                    ->helperText(__('As the bank\'s website exports it. Without a file, its lines are written by hand on the next page.'))
+                    ->helperText(__('As the bank\'s website exports it.'))
                     ->storeFiles(false)
-                    ->rules(['extensions:xlsx,csv,txt']),
+                    ->rules(['extensions:xlsx,csv,txt'])
+                    // PDF chosen: that is the statement.
+                    ->hidden(fn (Get $get): bool => filled($get('pdf'))),
+                StatementPdf::make('pdf')
+                    ->label(__('Or as PDF'))
+                    ->helperText(__('The one the bank sends each month, not a scan. It is read on your computer; a locked one asks for its password here. Without any file, the transactions are added one by one on the next page.')),
                 Grid::make(2)->schema([
                     DatePicker::make('starts_on')->label(__('From'))->helperText(__('Empty: its first movement.')),
                     DatePicker::make('ends_on')->label(__('Until'))->helperText(__('Empty: its last movement.')),
@@ -55,9 +61,11 @@ class ListBankStatements extends ListRecords
 
                 if (BookFields::attempt(function () use ($data, &$statement): void {
                     $file = is_array($data['file'] ?? null) ? reset($data['file']) : ($data['file'] ?? null);
-                    $read = $file instanceof TemporaryUploadedFile
-                        ? app(BankStatementFile::class)->read($file->getRealPath(), strtolower($file->getClientOriginalExtension()) !== 'xlsx')
-                        : ['lines' => collect(), 'opening' => null, 'closing' => null];
+                    $read = match (true) {
+                        filled($data['pdf'] ?? null) => app(BankStatementFile::class)->readPdf($data['pdf']),
+                        $file instanceof TemporaryUploadedFile => app(BankStatementFile::class)->read($file->getRealPath(), strtolower($file->getClientOriginalExtension()) !== 'xlsx'),
+                        default => ['lines' => collect(), 'opening' => null, 'closing' => null],
+                    };
 
                     $statement = app(BankReconciliation::class)->bringIn(
                         Company::query()->findOrFail($data['company_id']),

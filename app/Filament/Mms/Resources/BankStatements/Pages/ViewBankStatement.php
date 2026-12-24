@@ -9,6 +9,7 @@ use App\Filament\Mms\Resources\BankStatements\BankStatementResource;
 use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Filament\Mms\Resources\MoneyEntries\MoneyEntryResource;
 use App\Filament\Support\BookFields;
+use App\Models\Allocation;
 use App\Models\BankStatement;
 use App\Models\BankStatementLine;
 use App\Models\JournalLine;
@@ -16,7 +17,9 @@ use App\Models\LedgerAccount;
 use App\Models\TradeDocument;
 use App\Services\Accounting\BankReconciliation;
 use App\Services\Accounting\ExchangeRates;
+use App\Services\Accounting\MatterCollections;
 use App\Support\Dates;
+use App\Support\MatterSearch;
 use App\Support\ReportPrintAction;
 use App\Support\Vat;
 use Filament\Actions\Action;
@@ -27,13 +30,17 @@ use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
 use Filament\Support\Enums\FontWeight;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -151,24 +158,55 @@ class ViewBankStatement extends ViewRecord implements HasTable
                     $this->resetTable();
                 }),
             Action::make('add_line')
-                ->label(__('Add a line'))
+                ->label(__('Add a transaction'))
                 ->icon('heroicon-o-plus')
                 ->color('gray')
-                ->schema([
-                    DatePicker::make('date')->label(__('Date'))->minDate(fn () => $this->statement()->starts_on)->maxDate(fn () => $this->statement()->ends_on)->default(fn (): string => $this->statement()->ends_on->toDateString())->required(),
-                    TextInput::make('description')->label(__('Description'))->maxLength(500)->required(),
-                    TextInput::make('reference')->label(__('Reference'))->maxLength(255),
-                    BookFields::in(BookFields::amount('amount', __('Amount')), fn (): string => $this->statement()->account->currencyCode())->helperText(__('Money out with a minus before it.'))->required()->notIn([0]),
-                ])
+                ->schema($this->lineFields())
+                ->fillForm(fn (): array => $this->nextLine())
+                ->modalSubmitActionLabel(__('Add'))
+                ->extraModalFooterActions(fn (Action $action): array => [$action->makeModalSubmitAction('add_another', ['another' => true])->label(__('Add, and another'))])
                 ->visible(fn (): bool => $this->open())
-                ->action(function (array $data): void {
-                    $this->statement()->lines()->create([...$data, 'position' => 1 + (int) $this->statement()->lines()->max('position')]);
+                ->action(function (array $data, array $arguments, Action $action, Schema $schema): void {
+                    if (! $this->step(fn (BankReconciliation $bank) => $bank->write($this->statement(), self::lineData($data)), __('Added.'))) {
+                        $action->halt();
+                    }
+                    if ($arguments['another'] ?? false) {
+                        $schema->fill($this->nextLine());
+                        $action->halt();
+                    }
                 }),
             ReportPrintAction::make(),
             DeleteAction::make()
                 ->modalDescription(__('Its matches go with it. The entries of the books stay.'))
                 ->visible(fn (): bool => ! $this->statement()->isClosed()),
         ];
+    }
+
+    /** @return list<Component> */
+    private function lineFields(): array
+    {
+        return [
+            Grid::make(2)->schema([
+                DatePicker::make('date')->label(__('Date'))->minDate(fn () => $this->statement()->starts_on)->maxDate(fn () => $this->statement()->ends_on)->required(),
+                ToggleButtons::make('way')->label(__('In or out'))->options(['in' => __('In'), 'out' => __('Out')])->colors(['in' => 'success', 'out' => 'danger'])->grouped()->required(),
+                BookFields::in(BookFields::amount('amount', __('Amount')), fn (): string => $this->statement()->account->currencyCode())->minValue(0.01)->required(),
+                TextInput::make('reference')->label(__('Reference'))->maxLength(255),
+            ]),
+            TextInput::make('description')->label(__('Description'))->maxLength(500)->required(),
+            BookFields::matter(),
+        ];
+    }
+
+    /** The next to add: on the day of the last one. @return array<string, mixed> */
+    private function nextLine(): array
+    {
+        return ['date' => ($this->statement()->lines()->reorder('id', 'desc')->first()?->date ?? $this->statement()->starts_on)->toDateString(), 'way' => 'in'];
+    }
+
+    /** @param array<string, mixed> $data @return array<string, mixed> */
+    private static function lineData(array $data): array
+    {
+        return [...$data, 'amount' => ($data['way'] === 'out' ? -1 : 1) * abs((float) $data['amount'])];
     }
 
     public function table(Table $table): Table
@@ -179,9 +217,9 @@ class ViewBankStatement extends ViewRecord implements HasTable
     private function bankTable(Table $table): Table
     {
         return $table
-            ->query(fn (): Builder => BankStatementLine::query()->where('bank_statement_id', $this->statement()->getKey())->with(['match.entries.voucher', 'match.lines']))
-            ->modelLabel(__('Line'))
-            ->pluralModelLabel(__('Lines'))
+            ->query(fn (): Builder => BankStatementLine::query()->where('bank_statement_id', $this->statement()->getKey())->with(['match.entries.voucher', 'match.lines', 'matter']))
+            ->modelLabel(__('Transaction'))
+            ->pluralModelLabel(__('Transactions'))
             ->defaultSort('position')
             ->paginated([50, 100, 'all'])
             ->defaultPaginationPageOption(100)
@@ -192,6 +230,8 @@ class ViewBankStatement extends ViewRecord implements HasTable
                     ->description(fn (BankStatementLine $record): ?string => $record->reference),
                 TextColumn::make('amount')->label(__('Amount'))->alignEnd()->formatStateUsing(fn ($state): string => number_format((float) $state, 2))
                     ->color(fn (BankStatementLine $record): string => (float) $record->amount < 0 ? 'danger' : 'success'),
+                TextColumn::make('matter')->toggledHiddenOnPhone()->label(__('Matter'))->placeholder('—')->wrap()
+                    ->state(fn (BankStatementLine $record): ?string => $record->matter ? MatterSearch::label($record->matter, short: true) : null),
                 TextColumn::make('in_books')->label(__('In the books'))->wrap()
                     ->state(fn (BankStatementLine $record): string => $this->inBooks($record))
                     ->color(fn (BankStatementLine $record): ?string => match (true) {
@@ -211,6 +251,21 @@ class ViewBankStatement extends ViewRecord implements HasTable
                 ActionGroup::make([
                     $this->chooseAction(),
                     $this->enterAction(),
+                    $this->collectionsAction(),
+                    Action::make('link_matter')
+                        ->label(__('Link to a matter'))
+                        ->icon('heroicon-o-scale')
+                        ->modalDescription(__('Shown on the transaction, and taken with it when it is entered in the books. An entry already in the books keeps the matter it was entered with.'))
+                        ->fillForm(fn (BankStatementLine $record): array => ['matter_id' => $record->matter_id])
+                        ->schema([BookFields::matter()])
+                        ->action(fn (BankStatementLine $record, array $data) => $this->step(fn (BankReconciliation $bank) => $bank->linkMatter($this->statement(), $record, filled($data['matter_id'] ?? null) ? (int) $data['matter_id'] : null), __('Saved'))),
+                    Action::make('edit_line')
+                        ->label(__('Edit'))
+                        ->icon('heroicon-o-pencil-square')
+                        ->schema($this->lineFields())
+                        ->fillForm(fn (BankStatementLine $record): array => [...$record->only(['description', 'reference', 'matter_id']), 'date' => $record->date->toDateString(), 'way' => (float) $record->amount < 0 ? 'out' : 'in', 'amount' => number_format(abs((float) $record->amount), 2, '.', '')])
+                        ->visible(fn (BankStatementLine $record): bool => $record->isOpen())
+                        ->action(fn (BankStatementLine $record, array $data) => $this->step(fn (BankReconciliation $bank) => $bank->write($this->statement(), self::lineData($data), $record), __('Saved'))),
                     Action::make('from_before')
                         ->label(__('From before the books started'))
                         ->icon('heroicon-o-clock')
@@ -283,6 +338,28 @@ class ViewBankStatement extends ViewRecord implements HasTable
             ->action(fn (BankStatementLine $record, array $data) => $this->step(fn (BankReconciliation $bank) => $bank->match($this->statement(), [(int) $record->getKey(), ...array_map(intval(...), $data['others'] ?? [])], array_map(intval(...), $data['entries']), auth()->user()), __('Matched.')));
     }
 
+    /** Money in from a matter, already collected on it: one step for its receipt and the match. */
+    private function collectionsAction(): Action
+    {
+        return Action::make('collections')
+            ->label(__('Record as a matter\'s collection'))
+            ->icon('heroicon-o-banknotes')
+            ->modalDescription(fn (BankStatementLine $record): string => $this->amount($record->amount).' — '.$record->description)
+            ->fillForm(fn (BankStatementLine $record): array => ['matter_id' => $record->matter_id])
+            ->schema([
+                BookFields::matter()->required()->live()->afterStateUpdated(fn (Set $set) => $set('allocations', [])),
+                CheckboxList::make('allocations')
+                    ->label(__('Its collections not in the books yet'))
+                    ->helperText(__('Together they come to what the bank shows. A collection is first entered on its matter.'))
+                    ->options(fn (Get $get): array => blank($get('matter_id')) ? [] : app(MatterCollections::class)->pending($this->statement()->company)->where('allocations.matter_id', $get('matter_id'))->with('fee')->orderBy('date')->get()
+                        ->mapWithKeys(fn (Allocation $allocation): array => [$allocation->getKey() => number_format((float) $allocation->amount, 2).' · '.Dates::date($allocation->date).' · '.$allocation->fee->type->getLabel()])->all())
+                    ->required(),
+            ])
+            ->authorize(fn (): bool => auth()->user()->can('Post:MoneyEntry'))
+            ->visible(fn (BankStatementLine $record): bool => $record->isOpen() && (float) $record->amount > 0 && $this->statement()->account->currency === null)
+            ->action(fn (BankStatementLine $record, array $data) => $this->step(fn (BankReconciliation $bank) => $bank->enterCollections($this->statement(), $record, array_map(intval(...), $data['allocations']), auth()->user()), __('Posted and matched.')));
+    }
+
     private function enterAction(): Action
     {
         $gross = fn (?BankStatementLine $record): float => abs((float) $record?->amount);
@@ -308,6 +385,7 @@ class ViewBankStatement extends ViewRecord implements HasTable
                     ->visible(fn (Get $get): bool => blank($get('trade_document_id')))
                     ->required(),
                 BookFields::party(__('Party'), (float) $record->amount > 0 ? 'customer' : 'supplier')->visible(fn (Get $get): bool => blank($get('trade_document_id'))),
+                BookFields::matter()->default($record->matter_id)->visible(fn (Get $get): bool => blank($get('trade_document_id'))),
                 BookFields::vatCode((float) $record->amount > 0, fn (): float => $gross($record))
                     ->default(VatCode::OUT_OF_SCOPE->value)
                     ->afterStateUpdated(fn (Get $get, Set $set) => $set('vat', $within(BookFields::code($get('vat_code')), $gross($record))))
@@ -363,10 +441,13 @@ class ViewBankStatement extends ViewRecord implements HasTable
             ]);
     }
 
-    private function step(callable $step, ?string $done = null): void
+    /** Whether it was done. */
+    private function step(callable $step, ?string $done = null): bool
     {
-        BookFields::attempt(fn () => $step(app(BankReconciliation::class)), $done);
+        $went = BookFields::attempt(fn () => $step(app(BankReconciliation::class)), $done);
         $this->suggested = null;
         $this->getRecord()->refresh();
+
+        return $went;
     }
 }

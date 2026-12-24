@@ -209,6 +209,21 @@ class Letterhead extends Model
         ]);
     }
 
+    /** Nothing on the page but the text, near its edges: an invoice's or a receipt's design without a letterhead. */
+    public static function plain(): self
+    {
+        return new self([
+            'name' => 'Plain',
+            'orientation' => 'portrait',
+            'margin_top' => 12,
+            'margin_right' => 12,
+            'margin_bottom' => 12,
+            'margin_left' => 12,
+            'watermark_type' => 'none',
+            'elements' => [],
+        ]);
+    }
+
     /**
      * An uploaded file of this letterhead as a path on disk (mPDF and
      * PHPWord read files, not URLs), or null.

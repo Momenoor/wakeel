@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Resources\LetterTemplates\Schemas;
 
+use App\Enums\LetterTemplateCategories;
 use App\Models\LetterTemplate;
 use App\Services\MMS\Letters\LetterComposer;
 use Filament\Infolists\Components\IconEntry;
@@ -22,7 +23,7 @@ class LetterTemplateInfolist
                     ->schema([
                         TextEntry::make('name')->label(__('Name')),
                         TextEntry::make('category')->label(__('Category'))->badge(),
-                        TextEntry::make('letterhead.name')->label(__('Letterhead'))->placeholder(__('The default letterhead')),
+                        TextEntry::make('letterhead.name')->label(__('Letterhead'))->placeholder(fn (LetterTemplate $record): string => LetterTemplateCategories::bookDesign($record->category) ? __('Plain paper') : __('The default letterhead')),
                         TextEntry::make('types.name')->label(__('Matter types'))->badge()->placeholder(__('All matter types')),
                         TextEntry::make('commissioning')->label(__('For matters'))->badge()->placeholder(__('Committee and individual')),
                         IconEntry::make('is_active')->label(__('Active'))->boolean(),

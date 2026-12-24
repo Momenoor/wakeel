@@ -262,8 +262,8 @@ class AccountingCurrenciesTest extends TestCase
         Livewire::test(Receivables::class)->assertSee('2,000.00');
         Livewire::test(ViewJournalVoucher::class, ['record' => $receipt->refresh()->journal_voucher_id])->assertSee('EUR 25.00');
 
-        $this->get(route('accounting.tax-invoice.print', $invoice))->assertOk()->assertSee('EUR 1,050.00')->assertSee('VAT in AED')->assertSee('AED 200.00')->assertSee('AED 4,200.00');
-        $this->get(route('accounting.receipt.print', $receipt))->assertOk()->assertSee('EUR: Twenty-five.')->assertSee('1 EUR = AED 4.0000');
+        $this->printed($invoice)->assertOk()->assertSee('EUR 1,050.00')->assertSee('VAT in AED')->assertSee('AED 200.00')->assertSee('AED 4,200.00');
+        $this->printed($receipt)->assertOk()->assertSee('EUR: Twenty-five.')->assertSee('1 EUR = AED 4.0000');
 
         Livewire::test(ListJournalVouchers::class)
             ->callAction('transfer', ['company_id' => $this->company->id, 'from_id' => $euros->id, 'to_id' => $this->key('cash'), 'date' => '2027-02-25', 'sent' => 25, 'got' => 99])->assertHasNoFormErrors();

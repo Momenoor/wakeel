@@ -24,6 +24,8 @@ use Spatie\Permission\Models\Permission;
 /** A company with its books open from 2027, someone who keeps them and someone who approves; names and figures made up. */
 trait KeepsBooks
 {
+    use PrintsBooks;
+
     protected Company $company;
 
     protected Party $client;

@@ -9,6 +9,7 @@ use App\Models\LetterTemplate;
 use App\Models\Matter;
 use App\Models\MatterParty;
 use App\Models\Type;
+use App\Services\Accounting\BookPlaceholders;
 use App\Services\MMS\EmployeePlaceholders;
 use App\Services\MMS\Letters\Blocks\SignatureBlock;
 use App\Services\Placeholders\ExpertPlaceholders;
@@ -1075,6 +1076,11 @@ class LetterComposer
                 : $value, $html) ?? $html;
         }
 
+        // Pictures of an invoice or a receipt: where they are written, the paragraph round them kept.
+        if ($this->matter === null) {
+            $blocks += array_intersect_key($values, array_flip(BookPlaceholders::PICTURES));
+        }
+
         // What's left: text placeholders (escaped) and inline blocks.
         $text = array_diff_key($values, $blocks);
 
@@ -1082,6 +1088,10 @@ class LetterComposer
         // licence CN-…, a phone) kept left to right as it is written: the Arabic around it turned it over.
         if ($this->isArabic()) {
             foreach ($text as $key => $value) {
+                // A list of an invoice's is filled in one go, its items' values with it.
+                if ($this->matter === null && str_starts_with($key, '__')) {
+                    continue;
+                }
                 if (preg_match('/\d/', $value) && preg_match('/[\w][-–][\w]|^\+/u', $value) && ! preg_match('/\p{Arabic}|</u', $value)) {
                     $blocks[$key] = self::ltr($value);
                     unset($text[$key]);
@@ -1090,7 +1100,7 @@ class LetterComposer
         }
         $html = PlaceholderRenderer::apply($html, $text, escape: true);
 
-        return $this->physicalAlignment(PlaceholderRenderer::apply($html, $blocks));
+        return str_replace(BookPlaceholders::BREAK, '<br>', $this->physicalAlignment(PlaceholderRenderer::apply($html, $blocks)));
     }
 
     /**
@@ -1160,6 +1170,11 @@ class LetterComposer
                 ...EmployeePlaceholders::catalog(),
                 ...CompanyContact::catalog(),
             ];
+        }
+
+        // An invoice's or a receipt's design: its own, and its company's.
+        if ($design = LetterTemplateCategories::bookDesign($category)) {
+            return BookPlaceholders::catalog($design);
         }
 
         $catalog = [

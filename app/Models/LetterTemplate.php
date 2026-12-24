@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
  * heading}] — type is text | textarea | date | time | url | number |
  * select | items (a numbered list ticked from the item library's group).
  */
-#[Fillable('name', 'slug', 'subject', 'body', 'placeholders', 'locale', 'is_active', 'is_default', 'category', 'commissioning', 'letterhead_id', 'inputs', 'minutes_opening', 'minutes_closing', 'email_template_id', 'sms_template', 'minutes_attendees', 'recipients_layout', 'recipients_format', 'letter_font_id', 'arabic_font_id')]
+#[Fillable('name', 'slug', 'subject', 'body', 'placeholders', 'locale', 'is_active', 'is_default', 'category', 'commissioning', 'letterhead_id', 'inputs', 'minutes_opening', 'minutes_closing', 'email_template_id', 'sms_template', 'minutes_attendees', 'recipients_layout', 'recipients_format', 'letter_font_id', 'arabic_font_id', 'company_id')]
 class LetterTemplate extends Model
 {
     public const INPUT_TYPES = ['text', 'textarea', 'date', 'time', 'url', 'number', 'select', 'items'];
@@ -53,6 +53,12 @@ class LetterTemplate extends Model
             $slug = "{$base}-{$i}";
         }
         $this->slug = $slug;
+    }
+
+    /** Whose invoices or receipts it is the design of; none: every company's. @return BelongsTo<Company, $this> */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
     }
 
     /** The copy is for the same matter types (and those left out), courts and entities. */

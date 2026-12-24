@@ -15,6 +15,7 @@ class BankStatementLine extends Model
         'description',
         'reference',
         'amount',
+        'matter_id',
         'from_before',
         'position',
     ];
@@ -33,6 +34,12 @@ class BankStatementLine extends Model
     public function statement(): BelongsTo
     {
         return $this->belongsTo(BankStatement::class, 'bank_statement_id');
+    }
+
+    /** The matter it is of, as whoever keeps the books said. @return BelongsTo<Matter, $this> */
+    public function matter(): BelongsTo
+    {
+        return $this->belongsTo(Matter::class)->withTrashed();
     }
 
     /** The entries of the books it is. @return BelongsTo<BankMatch, $this> */

@@ -2,15 +2,19 @@
 
 namespace Tests\Feature;
 
+use App\Enums\FeeType;
 use App\Enums\MoneyEntryKind;
 use App\Enums\TradeDocumentKind;
 use App\Enums\VatCode;
 use App\Filament\Mms\Resources\BankStatements\Pages\ListBankStatements;
 use App\Filament\Mms\Resources\BankStatements\Pages\ViewBankStatement;
+use App\Models\Allocation;
 use App\Models\BankStatement;
 use App\Models\ExchangeRate;
+use App\Models\Fee;
 use App\Models\JournalVoucher;
 use App\Models\LedgerAccount;
+use App\Models\Matter;
 use App\Models\MoneyEntry;
 use App\Services\Accounting\BankReconciliation;
 use App\Services\Accounting\BankStatementFile;
@@ -108,6 +112,109 @@ class AccountingBankTest extends TestCase
         $this->assertRefused(fn () => $file->read($this->csv("Date,Description,Debit,Credit,Balance\n01/01/2027,a,,10,10\n02/01/2027,b,,10,30\n"), true), __('The amounts in this file do not lead from its first balance to its last: a row may be missing.'));
         $this->assertRefused(fn () => $file->read($this->csv("Name,Phone\nA,1\n"), true));
         $this->assertRefused(fn () => $file->read($this->csv("Date,Description,Debit,Credit\n"), true));
+    }
+
+    /** A page of words as the browser reads them: [left, right, down, text]. */
+    private function page(array ...$words): array
+    {
+        return array_map(fn (array $word): array => [$word[0], $word[1] - $word[0], $word[2], 9, 0, $word[3]], $words);
+    }
+
+    public function test_a_pdf_statement_is_read_by_where_its_words_stand(): void
+    {
+        $heading = fn (float $down): array => [[20, 60, $down, 'Date'], [80, 140, $down, 'Description'], [330, 360, $down, 'Debit'], [400, 435, $down, 'Credit'], [480, 520, $down, 'Balance']];
+        $pages = [
+            $this->page(...[
+                [20, 200, 20, 'Example Bank'], [20, 90, 40, 'Account 123'], [300, 520, 40, 'Statement of account'],
+                ...$heading(80),
+                [20, 65, 95, '01/01/2027'], [80, 170, 95, 'Opening balance'], [483, 520, 95, '1,000.00'],
+                // Its words apart, its description on two lines and as wide as the next column.
+                [20, 65, 110, '05/01/2027'], [80, 120, 110, 'Transfer'], [122, 335, 110, 'from a client with a long name'], [398, 435, 110, '1,050.00'], [483, 520, 110, '2,050.00'],
+                [80, 180, 121, 'for the January work'],
+                [20, 65, 135, '07/01/2027'], [80, 150, 135, 'Cheque 1234'], [330, 360, 135, '300.00'], [483, 520, 135, '1,750.00'],
+                // Its day is the one above.
+                [80, 150, 150, 'Bank charge'], [336, 360, 150, '5.25'], [483, 520, 150, '1,744.75'],
+                [80, 200, 780, 'Page 1 of 2'], [80, 300, 792, 'Example Bank is licensed'],
+            ]),
+            $this->page(...[
+                [20, 200, 20, 'Example Bank'], [80, 300, 32, 'Statement of account, continued'],
+                ...$heading(80),
+                // Its description stands on both sides of its row.
+                [80, 150, 90, 'Cash'], [80, 150, 101, 'deposit'], [20, 65, 95, '20/01/2027'], [405, 435, 95, '55.25'], [483, 520, 95, '1,800.00'],
+                [80, 150, 125, 'Closing balance'], [483, 520, 125, '1,800.00'],
+            ]),
+        ];
+
+        $read = app(BankStatementFile::class)->readPdf(json_encode($pages));
+        $this->assertSame([
+            ['2027-01-05', 'Transfer from a client with a long name for the January work', 1050.0],
+            ['2027-01-07', 'Cheque 1234', -300.0],
+            ['2027-01-07', 'Bank charge', -5.25],
+            ['2027-01-20', 'Cash deposit', 55.25],
+        ], $read['lines']->map(fn (array $line): array => [$line['date']->toDateString(), $line['description'], $line['amount']])->all());
+        $this->assertSame([1000.0, 1800.0], [$read['opening'], $read['closing']]);
+
+        // Headings on two lines, one column of amounts, and Arabic joined from the right.
+        $arabic = [[[20, 40, 50, 9, 0, 'Value'], [20, 40, 60, 9, 0, 'Date'], [100, 60, 60, 9, 0, 'Details'], [400, 40, 60, 9, 0, 'Amount'],
+            [20, 45, 80, 9, 0, '03/01/2027'], [100, 30, 80, 9, 1, 'عميل'], [132, 30, 80, 9, 1, 'تحويل'], [403, 37, 80, 9, 0, '-75.00']]];
+        $line = app(BankStatementFile::class)->readPdf(json_encode($arabic))['lines']->sole();
+        $this->assertSame(['تحويل عميل', -75.0], [$line['description'], $line['amount']]);
+
+        $this->assertRefused(fn () => app(BankStatementFile::class)->readPdf('[]'));
+        $this->assertRefused(fn () => app(BankStatementFile::class)->readPdf('not json'));
+        $this->assertRefused(fn () => app(BankStatementFile::class)->readPdf(json_encode([$this->page([20, 60, 20, 'A letter'])])));
+
+        Livewire::test(ListBankStatements::class)
+            ->callAction('bringIn', ['company_id' => $this->company->id, 'ledger_account_id' => $this->bank->id, 'pdf' => json_encode($pages)])->assertHasNoFormErrors()->assertRedirect();
+        $this->assertSame([4, 1800.0], [BankStatement::sole()->lines()->count(), (float) BankStatement::sole()->closing_balance]);
+    }
+
+    public function test_transactions_are_added_one_by_one_and_linked_to_a_matter(): void
+    {
+        $matter = Matter::factory()->create();
+        $statement = $this->statement([], closing: 940);
+        $page = Livewire::test(ViewBankStatement::class, ['record' => $statement->id])
+            ->callAction('add_line', ['date' => '2027-01-05', 'way' => 'in', 'amount' => 1000, 'description' => 'Expert fee', 'matter_id' => $matter->id], ['another' => true])
+            ->assertHasNoFormErrors()->assertActionMounted('add_line')->assertSchemaStateSet(['date' => '2027-01-05', 'amount' => null, 'description' => null])
+            ->unmountAction()
+            ->callAction('add_line', ['date' => '2027-01-06', 'way' => 'out', 'amount' => 60, 'description' => 'Courier'])->assertHasNoFormErrors()
+            ->callAction('add_line', ['date' => '2027-02-06', 'way' => 'out', 'amount' => 60, 'description' => 'Outside'])->assertHasFormErrors(['date']);
+        [$fee, $courier] = $statement->lines()->get()->all();
+        $this->assertSame([1000.0, $matter->id, -60.0, null], [(float) $fee->amount, $fee->matter_id, (float) $courier->amount, $courier->matter_id]);
+
+        $page->unmountAction()
+            ->callAction(TestAction::make('edit_line')->table($courier), ['date' => '2027-01-07', 'way' => 'out', 'amount' => 55, 'description' => 'Courier, corrected'])->assertHasNoFormErrors()
+            ->callAction(TestAction::make('link_matter')->table($courier), ['matter_id' => $matter->id])->assertHasNoFormErrors();
+        $this->assertSame([-55.0, 'Courier, corrected', $matter->id], [(float) $courier->refresh()->amount, $courier->description, $courier->matter_id]);
+
+        // Entered in the books, on the matter it was linked to.
+        $page->callAction(TestAction::make('enter')->table($fee), ['ledger_account_id' => $this->key('fee_income'), 'vat_code' => VatCode::OUT_OF_SCOPE])->assertHasNoFormErrors();
+        $entry = MoneyEntry::sole();
+        $this->assertSame([$matter->id, $matter->id, true], [$entry->matter_id, $entry->lines->sole()->matter_id, $entry->isPosted()]);
+        $this->assertFalse($fee->refresh()->isOpen());
+        $this->assertRefused(fn () => $this->reconciliation->write($statement, ['date' => '2027-01-05', 'description' => 'x', 'amount' => 1], $fee));
+        $page->callAction(TestAction::make('link_matter')->table($fee), ['matter_id' => null]);
+        $this->assertSame([null, $matter->id], [$fee->refresh()->matter_id, $entry->refresh()->matter_id]);
+    }
+
+    public function test_money_in_is_recorded_as_a_matters_collections(): void
+    {
+        $matter = Matter::factory()->create();
+        $fee = Fee::create(['matter_id' => $matter->id, 'type' => FeeType::EXPERT_FEE, 'date' => '2027-01-02', 'amount' => 1000, 'vat' => 50]);
+        [$one, $two] = array_map(fn (float $amount) => Allocation::create(['fee_id' => $fee->id, 'matter_id' => $matter->id, 'date' => '2027-01-03', 'amount' => $amount]), [600, 450]);
+        $statement = $this->statement([['2027-01-05', 1050]]);
+        $line = $statement->lines()->sole();
+
+        $page = Livewire::test(ViewBankStatement::class, ['record' => $statement->id])
+            ->callAction(TestAction::make('collections')->table($line), ['matter_id' => $matter->id, 'allocations' => [$one->id]])->assertNotified(__('Could not continue'));
+        $this->assertSame([0, true], [MoneyEntry::count(), $line->refresh()->isOpen()]);
+
+        $page->callAction(TestAction::make('collections')->table($line), ['matter_id' => $matter->id, 'allocations' => [$one->id, $two->id]])->assertHasNoFormErrors();
+        $entry = MoneyEntry::sole();
+        $this->assertSame([$matter->id, '2027-01-05', false, $matter->id], [$entry->matter_id, $entry->date->toDateString(), $line->refresh()->isOpen(), $line->matter_id]);
+        $this->assertSame([-1000.0, 1050.0], [$this->balance('fee_income'), $this->balance($this->bank->id)]);
+        $this->reconciliation->close($statement, $this->keeper);
+        $this->assertRefused(fn () => $this->reconciliation->linkMatter($statement, $line, null));
     }
 
     public function test_the_same_amounts_are_found_and_the_statement_reconciled(): void

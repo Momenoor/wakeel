@@ -92,7 +92,7 @@ class BankStatementResource extends Resource
             ])
             ->recordActions([ViewAction::make()->iconButton()])
             ->emptyStateHeading(__('No bank statements yet'))
-            ->emptyStateDescription(__('Bring in the statement of a month as Excel or CSV, then match its lines with the books.'));
+            ->emptyStateDescription(__('Bring in the statement of a month as Excel, CSV or PDF, or add its transactions one by one, then match them with the books.'));
     }
 
     public static function getPages(): array

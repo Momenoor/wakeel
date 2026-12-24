@@ -36,7 +36,7 @@ class BankReconciliation
 
     private const AFTER = 5;
 
-    public function __construct(private readonly Books $books, private readonly MoneyEntries $money, private readonly LedgerReports $reports) {}
+    public function __construct(private readonly Books $books, private readonly MoneyEntries $money, private readonly LedgerReports $reports, private readonly MatterCollections $collections) {}
 
     /**
      * A statement, to be matched.
@@ -263,6 +263,68 @@ class BankReconciliation
     }
 
     /**
+     * A transaction typed in by hand, or an open one put right.
+     *
+     * @param  array{date: string, description: string, reference?: string|null, amount: float|string, matter_id?: int|string|null}  $data
+     */
+    public function write(BankStatement $statement, array $data, ?BankStatementLine $line = null): BankStatementLine
+    {
+        return $this->change($statement, function (BankStatement $statement) use ($data, $line): BankStatementLine {
+            $day = Carbon::parse($data['date'])->toDateString();
+
+            if ($day < $statement->starts_on->toDateString() || $day > $statement->ends_on->toDateString()) {
+                throw new RuntimeException(__('Some of its movements are outside the days given.'));
+            }
+            if (JournalVoucher::fils($data['amount']) === 0) {
+                throw new RuntimeException(__('Enter the amount.'));
+            }
+
+            $line = $line === null
+                ? $statement->lines()->make(['position' => 1 + (int) $statement->lines()->max('position')])
+                : $statement->lines()->open()->find($line->getKey()) ?? throw new RuntimeException(__('Take the match back first.'));
+            $line->fill([
+                'date' => $day,
+                'description' => $data['description'],
+                'reference' => ($data['reference'] ?? null) ?: null,
+                'amount' => round((float) $data['amount'], 2),
+                'matter_id' => ($data['matter_id'] ?? null) ?: null,
+            ])->save();
+
+            return $line;
+        });
+    }
+
+    /** The matter a transaction is of; none: taken off. What is in the books already stays as it was entered. */
+    public function linkMatter(BankStatement $statement, BankStatementLine $line, ?int $matterId): void
+    {
+        $this->change($statement, fn (BankStatement $statement) => $statement->lines()->findOrFail($line->getKey())->update(['matter_id' => $matterId]));
+    }
+
+    /**
+     * Money in that is what a matter collected: its collections recorded in the books as one receipt, and matched.
+     *
+     * @param  list<int>  $allocations
+     */
+    public function enterCollections(BankStatement $statement, BankStatementLine $line, array $allocations, User $by): MoneyEntry
+    {
+        return $this->change($statement, function (BankStatement $statement) use ($line, $allocations, $by): MoneyEntry {
+            $line = $statement->lines()->open()->find($line->getKey()) ?? throw new RuntimeException(__('One of them is matched already, or no longer there. Refresh the page.'));
+            $chosen = $this->collections->pending($statement->company)->whereKey($allocations)->get();
+            $entry = $this->collections->record($statement->company, $chosen, $statement->account, MoneyMethod::TRANSFER, $line->reference, $line->date, $by);
+            $booked = $this->uncleared($statement)->where('journal_lines.journal_voucher_id', $entry->journal_voucher_id ?? 0)->get();
+
+            if (! $entry->isPosted() || JournalVoucher::fils($booked->sum('moved')) !== JournalVoucher::fils($line->amount)) {
+                throw new RuntimeException(__('The bank has :bank and the collections chosen come to :books: they are to be equal.', ['bank' => number_format((float) $line->amount, 2), 'books' => number_format((float) $chosen->sum('amount'), 2)]));
+            }
+
+            $line->update(['matter_id' => $chosen->first()->matter_id]);
+            $this->match($statement, [(int) $line->getKey()], $booked->modelKeys(), $by);
+
+            return $entry;
+        });
+    }
+
+    /**
      * What the bank shows and the books do not have, entered in them. Money in, and the bank's own charges, are
      * posted and matched; another payment is a draft for a manager's approval, matched once it is posted.
      *
@@ -274,6 +336,7 @@ class BankReconciliation
             $line = $statement->lines()->open()->find($line->getKey()) ?? throw new RuntimeException(__('One of them is matched already, or no longer there. Refresh the page.'));
             $in = (float) $line->amount > 0;
             $amount = abs((float) $line->amount);
+            $matter = array_key_exists('matter_id', $data) ? $data['matter_id'] : $line->matter_id;
             $document = filled($data['trade_document_id'] ?? null) ? TradeDocument::query()->findOrFail($data['trade_document_id']) : null;
             $code = $document === null ? ($data['vat_code'] ?? VatCode::OUT_OF_SCOPE) : VatCode::OUT_OF_SCOPE;
             $vat = $document === null ? round((float) ($data['vat'] ?? 0), 2) : 0.0;
@@ -286,7 +349,7 @@ class BankReconciliation
                 'company_id' => $statement->company_id,
                 'kind' => $in ? MoneyEntryKind::RECEIPT : MoneyEntryKind::PAYMENT,
                 'party_id' => $document?->party_id ?? $data['party_id'] ?? null,
-                'matter_id' => $document?->matter_id ?? $data['matter_id'] ?? null,
+                'matter_id' => $document?->matter_id ?? $matter,
                 'ledger_account_id' => $statement->ledger_account_id,
                 'method' => MoneyMethod::TRANSFER,
                 'date' => $line->date->toDateString(),
@@ -301,13 +364,14 @@ class BankReconciliation
                 'trade_document_id' => $document?->getKey(),
                 'ledger_account_id' => $document === null ? ($data['ledger_account_id'] ?? null) : null,
                 'party_id' => $document === null ? ($data['party_id'] ?? null) : null,
-                'matter_id' => $data['matter_id'] ?? null,
+                'matter_id' => $document?->matter_id ?? $matter,
                 // The bank shows what moved, its VAT in it; under the reverse charge the supplier took none.
                 'net' => $code === VatCode::REVERSE_CHARGE ? $amount : round($amount - $vat, 2),
                 'vat_code' => $code,
                 'vat' => $vat,
             ]);
             $this->money->total($entry);
+            $line->update(['matter_id' => $entry->matter_id]);
 
             $charge = ! $in && $document === null && (int) ($data['ledger_account_id'] ?? 0) === (int) LedgerAccount::system('bank_charges')->getKey();
 
