@@ -9,19 +9,21 @@ use App\Filament\Mms\Resources\BankStatements\BankStatementResource;
 use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Filament\Mms\Resources\MoneyEntries\MoneyEntryResource;
 use App\Filament\Support\BookFields;
-use App\Models\Allocation;
+use App\Filament\Support\CollectFields;
 use App\Models\BankStatement;
 use App\Models\BankStatementLine;
+use App\Models\Company;
 use App\Models\JournalLine;
 use App\Models\LedgerAccount;
+use App\Models\Matter;
 use App\Models\TradeDocument;
 use App\Services\Accounting\BankReconciliation;
 use App\Services\Accounting\ExchangeRates;
-use App\Services\Accounting\MatterCollections;
 use App\Support\Dates;
 use App\Support\MatterSearch;
 use App\Support\ReportPrintAction;
 use App\Support\Vat;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
@@ -48,6 +50,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /** One statement: the bank's lines, each with what it is in the books, or what the books have and the bank does not show yet. */
 class ViewBankStatement extends ViewRecord implements HasTable
@@ -161,13 +164,22 @@ class ViewBankStatement extends ViewRecord implements HasTable
                 ->label(__('Add a transaction'))
                 ->icon('heroicon-o-plus')
                 ->color('gray')
-                ->schema($this->lineFields())
+                ->schema(fn (): array => $this->lineFields(collect: true))
                 ->fillForm(fn (): array => $this->nextLine())
                 ->modalSubmitActionLabel(__('Add'))
                 ->extraModalFooterActions(fn (Action $action): array => [$action->makeModalSubmitAction('add_another', ['another' => true])->label(__('Add, and another'))])
                 ->visible(fn (): bool => $this->open())
                 ->action(function (array $data, array $arguments, Action $action, Schema $schema): void {
-                    if (! $this->step(fn (BankReconciliation $bank) => $bank->write($this->statement(), self::lineData($data)), __('Added.'))) {
+                    // Fees ticked: collected and in the books with it, or none of it.
+                    $collected = ($data['fees'] ?? []) !== [] || ($data['allocations'] ?? []) !== [];
+
+                    if (! $this->step(fn (BankReconciliation $bank) => DB::transaction(function () use ($bank, $data, $collected): void {
+                        $line = $bank->write($this->statement(), self::lineData($data));
+
+                        if ($collected) {
+                            $this->collect($bank, $line, $data);
+                        }
+                    }), $collected ? __('Collected, posted and matched.') : __('Added.'))) {
                         $action->halt();
                     }
                     if ($arguments['another'] ?? false) {
@@ -183,18 +195,38 @@ class ViewBankStatement extends ViewRecord implements HasTable
     }
 
     /** @return list<Component> */
-    private function lineFields(): array
+    private function lineFields(bool $collect = false): array
     {
+        $collect = $collect && $this->collects();
+
         return [
             Grid::make(2)->schema([
                 DatePicker::make('date')->label(__('Date'))->minDate(fn () => $this->statement()->starts_on)->maxDate(fn () => $this->statement()->ends_on)->required(),
-                ToggleButtons::make('way')->label(__('In or out'))->options(['in' => __('In'), 'out' => __('Out')])->colors(['in' => 'success', 'out' => 'danger'])->grouped()->required(),
-                BookFields::in(BookFields::amount('amount', __('Amount')), fn (): string => $this->statement()->account->currencyCode())->minValue(0.01)->required(),
+                ToggleButtons::make('way')->label(__('In or out'))->options(['in' => __('In'), 'out' => __('Out')])->colors(['in' => 'success', 'out' => 'danger'])->grouped()->live()->required(),
+                BookFields::in(BookFields::amount('amount', __('Amount')), fn (): string => $this->statement()->account->currencyCode())->minValue(0.01)->live(onBlur: true)->required(),
                 TextInput::make('reference')->label(__('Reference'))->maxLength(255),
             ]),
             TextInput::make('description')->label(__('Description'))->maxLength(500)->required(),
-            BookFields::matter(),
+            ...($collect ? [CollectFields::matter(), ...$this->collectFields(fn (Get $get): float => (float) $get('amount'), fn (Get $get): bool => $get('way') === 'in')] : [BookFields::matter()]),
         ];
+    }
+
+    /** Whether money in here can be collected on a matter's fees: in dirhams, by whoever records receipts. */
+    private function collects(): bool
+    {
+        return $this->statement()->account->currency === null && auth()->user()->can('Post:MoneyEntry');
+    }
+
+    /** @return list<Component> */
+    private function collectFields(Closure $amount, ?Closure $when = null): array
+    {
+        return CollectFields::make(fn (): Company => $this->statement()->company, $amount, $when);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function collect(BankReconciliation $bank, BankStatementLine $line, array $data): void
+    {
+        $bank->enterCollections($this->statement(), $line, Matter::query()->withTrashed()->findOrFail($data['matter_id']), $data, auth()->user());
     }
 
     /** The next to add: on the day of the last one. @return array<string, mixed> */
@@ -338,26 +370,25 @@ class ViewBankStatement extends ViewRecord implements HasTable
             ->action(fn (BankStatementLine $record, array $data) => $this->step(fn (BankReconciliation $bank) => $bank->match($this->statement(), [(int) $record->getKey(), ...array_map(intval(...), $data['others'] ?? [])], array_map(intval(...), $data['entries']), auth()->user()), __('Matched.')));
     }
 
-    /** Money in from a matter, already collected on it: one step for its receipt and the match. */
+    /** Money in from a matter: its fees ticked, and one step for the collection, the invoice, the receipt and the match. */
     private function collectionsAction(): Action
     {
         return Action::make('collections')
-            ->label(__('Record as a matter\'s collection'))
+            ->label(__('Collect a matter\'s fees'))
             ->icon('heroicon-o-banknotes')
             ->modalDescription(fn (BankStatementLine $record): string => $this->amount($record->amount).' — '.$record->description)
-            ->fillForm(fn (BankStatementLine $record): array => ['matter_id' => $record->matter_id])
-            ->schema([
-                BookFields::matter()->required()->live()->afterStateUpdated(fn (Set $set) => $set('allocations', [])),
-                CheckboxList::make('allocations')
-                    ->label(__('Its collections not in the books yet'))
-                    ->helperText(__('Together they come to what the bank shows. A collection is first entered on its matter.'))
-                    ->options(fn (Get $get): array => blank($get('matter_id')) ? [] : app(MatterCollections::class)->pending($this->statement()->company)->where('allocations.matter_id', $get('matter_id'))->with('fee')->orderBy('date')->get()
-                        ->mapWithKeys(fn (Allocation $allocation): array => [$allocation->getKey() => number_format((float) $allocation->amount, 2).' · '.Dates::date($allocation->date).' · '.$allocation->fee->type->getLabel()])->all())
-                    ->required(),
+            ->fillForm(fn (BankStatementLine $record): array => ['matter_id' => $record->matter_id, 'party_id' => CollectFields::customer($record->matter_id)])
+            ->schema(fn (BankStatementLine $record): array => [
+                CollectFields::matter()->required(),
+                ...$this->collectFields(fn (): float => (float) $record->amount),
             ])
-            ->authorize(fn (): bool => auth()->user()->can('Post:MoneyEntry'))
-            ->visible(fn (BankStatementLine $record): bool => $record->isOpen() && (float) $record->amount > 0 && $this->statement()->account->currency === null)
-            ->action(fn (BankStatementLine $record, array $data) => $this->step(fn (BankReconciliation $bank) => $bank->enterCollections($this->statement(), $record, array_map(intval(...), $data['allocations']), auth()->user()), __('Posted and matched.')));
+            ->authorize(fn (): bool => $this->collects())
+            ->visible(fn (BankStatementLine $record): bool => $record->isOpen() && (float) $record->amount > 0)
+            ->action(function (BankStatementLine $record, array $data, Action $action): void {
+                if (! $this->step(fn (BankReconciliation $bank) => $this->collect($bank, $record, $data), __('Collected, posted and matched.'))) {
+                    $action->halt();
+                }
+            });
     }
 
     private function enterAction(): Action

@@ -28,6 +28,7 @@ use App\Filament\Support\AttachFilesAction;
 use App\Filament\Support\AttachmentFields;
 use App\Filament\Support\AttachmentList;
 use App\Filament\Support\EntryTable;
+use App\Filament\Support\FeeInvoiceFields;
 use App\Filament\Support\FeeVatFields;
 use App\Filament\Support\SignPdfAction;
 use App\Livewire\MatterContacts;
@@ -856,7 +857,7 @@ class MatterInfolist
                     ->visible(fn ($record) => auth()->user()->can('CreateFee:Matter'))
                     ->label(__('Add Fee'))
                     ->icon('heroicon-o-plus')
-                    ->schema([
+                    ->schema(fn (Matter $record): array => [
                         Select::make('type')
                             ->label(__('Type'))
                             ->options(FeeType::newFeeOptions())
@@ -875,14 +876,17 @@ class MatterInfolist
                         // Optional: today when left empty (Fee).
                         DatePicker::make('date')
                             ->label(__('Date'))
+                            ->live()
                             ->default(now()),
                         Textarea::make('description')
                             ->label(__('Description')),
+                        ...FeeInvoiceFields::make($record),
                         // The invoice, the contract … with it, if there is one.
                         ...AttachmentFields::given(new Fee),
                     ])->action(function (array $data, $record, $component) {
-                        $fee = $record->fees()->create([...Arr::except($data, [...AttachmentFields::GIVEN, 'is_vat_included', 'is_vat_exempt']), ...FeeVatFields::attributes($data)]);
+                        $fee = $record->fees()->create([...Arr::except($data, [...AttachmentFields::GIVEN, ...FeeInvoiceFields::GIVEN, 'is_vat_included', 'is_vat_exempt']), ...FeeVatFields::attributes($data)]);
                         AttachmentFields::saveGiven($fee, $data);
+                        FeeInvoiceFields::saveGiven($record, $fee, $data);
                         $record->updateCollectionStatus();
                         $record->refresh();
                         $component->getLivewire()->refresh();
@@ -951,6 +955,7 @@ class MatterInfolist
                         ])->alignEnd()->columnSpan(['default' => 2, 'md' => 1]),
                         TextEntry::make('description')->label(__('Description'))
                             ->placeholder('—')->columnSpan(['default' => 2, 'md' => 2]),
+                        FeeInvoiceFields::entry(),
                         AttachmentList::make(),
                         // What it was reduced by: each credit note, its document with it.
                         RepeatableEntry::make('creditNotes')

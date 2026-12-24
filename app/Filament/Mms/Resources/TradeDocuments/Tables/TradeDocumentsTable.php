@@ -3,6 +3,7 @@
 namespace App\Filament\Mms\Resources\TradeDocuments\Tables;
 
 use App\Enums\BookEntryStatus;
+use App\Enums\FeeStatus;
 use App\Enums\TradeDocumentKind;
 use App\Models\Company;
 use App\Models\TradeDocument;
@@ -72,6 +73,12 @@ class TradeDocumentsTable
                     ->description(fn (TradeDocument $record) => $record->isForeign() && self::open($record) !== null ? Currency::format((float) $record->open_in_dirhams) : null)
                     ->placeholder('—')
                     ->alignEnd(),
+                TextColumn::make('payment')
+                    ->toggledHiddenOnPhone()
+                    ->label(__('Payment Status'))
+                    ->state(fn (TradeDocument $record): ?FeeStatus => $record->payment())
+                    ->badge()
+                    ->placeholder('—'),
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge(),

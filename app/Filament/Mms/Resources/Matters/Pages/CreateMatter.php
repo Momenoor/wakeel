@@ -5,6 +5,7 @@ namespace App\Filament\Mms\Resources\Matters\Pages;
 use App\Filament\Mms\Resources\CalendarEvents\Schemas\CalendarEventForm;
 use App\Filament\Mms\Resources\Matters\MatterResource;
 use App\Filament\Mms\Resources\Matters\Schemas\MatterForm;
+use App\Filament\Support\FeeInvoiceFields;
 use App\Models\Matter;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Support\Arr;
@@ -37,6 +38,12 @@ class CreateMatter extends CreateRecord
             $this->data = [...$this->data, ...Arr::only($copy, MatterForm::COPIED_LISTS)];
             $this->copiedFrom = $source->number.'/'.$source->year;
         }
+    }
+
+    /** Its fees invoiced: a draft, to its first plaintiff. */
+    protected function afterCreate(): void
+    {
+        FeeInvoiceFields::invoice($this->record, $this->record->fees()->get());
     }
 
     public function getSubheading(): ?string

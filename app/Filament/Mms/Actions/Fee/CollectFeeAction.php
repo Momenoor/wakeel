@@ -2,14 +2,25 @@
 
 namespace App\Filament\Mms\Actions\Fee;
 
+use App\Enums\MoneyMethod;
 use App\Filament\Support\AttachmentFields;
+use App\Filament\Support\BookFields;
+use App\Filament\Support\CollectFields;
 use App\Models\Allocation;
+use App\Models\Fee;
+use App\Models\LedgerAccount;
+use App\Models\Party;
+use App\Services\Accounting\FeeInvoices;
+use App\Services\Accounting\MatterCollections;
 use App\Support\Currency;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Enums\Size;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 
 /**
@@ -100,11 +111,12 @@ class CollectFeeAction extends Action
                     ->default(abs(static::feeBalance($record)))
                     ->required()
                     ->helperText(static::withAmount(__('Max allowed'), abs(static::feeBalance($record)))),
-                DatePicker::make('date')->label(__('Payment Date'))->default(now())->required(),
+                DatePicker::make('date')->label(__('Payment Date'))->default(now())->live()->required(),
                 Textarea::make('description')
                     ->label(__('Notes / Reference'))
                     ->rows(2)
                     ->placeholder(__('Cheque number, bank transfer ref, etc.')),
+                ...static::bookFields($record),
                 // The receipt, the transfer, the cheque — if there is one.
                 ...AttachmentFields::given(new Allocation),
             ])
@@ -113,13 +125,24 @@ class CollectFeeAction extends Action
                     ? -abs($data['amount'])
                     : abs($data['amount']);
 
-                $allocation = Allocation::create([
-                    'matter_id' => $record->matter_id,
-                    'fee_id' => $record->id,
-                    'amount' => $amount,
-                    'date' => $data['date'],
-                    'description' => $data['description'] ?? null,
-                ]);
+                $allocation = null;
+                // Into the books with it, or not at all.
+                $kept = BookFields::attempt(function () use (&$allocation, $data, $record, $amount): void {
+                    DB::transaction(function () use (&$allocation, $data, $record, $amount): void {
+                        $allocation = Allocation::create([
+                            'matter_id' => $record->matter_id,
+                            'fee_id' => $record->id,
+                            'amount' => $amount,
+                            'date' => $data['date'],
+                            'description' => $data['description'] ?? null,
+                        ]);
+                        static::enterInBooks($allocation, $data);
+                    });
+                });
+
+                if (! $kept) {
+                    $this->halt();
+                }
 
                 AttachmentFields::saveGiven($allocation, $data);
 
@@ -135,6 +158,57 @@ class CollectFeeAction extends Action
                 ? __('Payment recorded successfully.')
                 : __('Collection recorded successfully.')
             );
+    }
+
+    /**
+     * For whoever records receipts: where it was received, so that it is in the books at once and the fee's invoice is
+     * marked paid. Left empty, or not theirs to say, it waits for the accountant.
+     *
+     * @return list<Component>
+     */
+    private static function bookFields(Fee $record): array
+    {
+        $matter = $record->matter()->withTrashed()->first();
+        $company = $matter && ! $record->type?->isNegative() && FeeInvoices::inUse() && auth()->user()->can('Post:MoneyEntry')
+            ? app(FeeInvoices::class)->companyOf($matter) : null;
+
+        if ($company === null) {
+            return [];
+        }
+
+        $inBooks = fn (Get $get): bool => BookFields::day($get('date'))->gte($company->books_start_on);
+
+        return [
+            BookFields::account(__('Received in'), fn () => LedgerAccount::query()->holdingMoney()->whereNull('currency'))
+                ->default(CollectFields::lastAccount($company))
+                ->helperText(__('Its receipt is posted in the books, and the fee\'s invoice issued and marked paid. Empty: the accountant records it later.'))
+                ->live()
+                ->visible($inBooks),
+            BookFields::method()->visible(fn (Get $get): bool => $inBooks($get) && filled($get('ledger_account_id'))),
+            CollectFields::customerField(fn (Get $get): bool => $inBooks($get) && filled($get('ledger_account_id')) && CollectFields::lackInvoice($company, collect([$record])), fn (): array => [(int) $record->matter_id])
+                ->default(CollectFields::customer($record->matter_id)),
+        ];
+    }
+
+    /** @param array<string, mixed> $data */
+    private static function enterInBooks(Allocation $allocation, array $data): void
+    {
+        if (blank($data['ledger_account_id'] ?? null) || ! auth()->user()->can('Post:MoneyEntry')) {
+            return;
+        }
+
+        $company = app(FeeInvoices::class)->companyOf($allocation->matter()->withTrashed()->firstOrFail());
+        $collections = app(MatterCollections::class);
+        $collections->invoice($company, collect([$allocation->fee]), filled($data['party_id'] ?? null) ? Party::query()->findOrFail($data['party_id']) : null, $allocation->date);
+        $collections->record(
+            $company,
+            Allocation::query()->whereKey($allocation->getKey())->get(),
+            LedgerAccount::query()->findOrFail($data['ledger_account_id']),
+            $data['method'] instanceof MoneyMethod ? $data['method'] : MoneyMethod::from($data['method']),
+            filled($data['description'] ?? null) ? mb_substr($data['description'], 0, 255) : null,
+            $allocation->date,
+            auth()->user(),
+        );
     }
 
     private static function collectedAmount($record): float

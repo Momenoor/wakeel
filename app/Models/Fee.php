@@ -8,6 +8,7 @@ use App\Enums\FeeType;
 use App\Models\Concerns\AnnouncesChanges;
 use App\Models\Concerns\HasAttachments;
 use App\Models\Contracts\AttachmentOwner;
+use App\Services\Accounting\FeeInvoices;
 use App\Services\MMS\FeeChangeNotifier;
 use App\Services\MMS\IncentiveReversals;
 use App\Services\MMS\MarketingCommissions;
@@ -97,6 +98,10 @@ class Fee extends Model implements AttachmentOwner
             if ($fee->wasChanged(['amount', 'vat', 'type'])) {
                 app(MarketingCommissions::class)->afterChange($fee->matter);
             }
+            // Its tax invoice, while it is a draft, follows it.
+            if ($fee->wasChanged(['amount', 'vat', 'type', 'date', 'description'])) {
+                app(FeeInvoices::class)->follow($fee);
+            }
         });
 
         static::saving(function (Fee $fee) {
@@ -127,6 +132,8 @@ class Fee extends Model implements AttachmentOwner
         });
 
         static::deleted(function (Fee $fee) {
+            app(FeeInvoices::class)->drop($fee);
+
             if ($fee->type === FeeType::COURT_PENALITY) {
                 // Only clear if no other court penalty fees remain
                 $hasOtherPenalties = $fee->matter->fees()

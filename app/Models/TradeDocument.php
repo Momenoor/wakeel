@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\BookEntryStatus;
 use App\Enums\CreditReason;
+use App\Enums\FeeStatus;
 use App\Enums\TradeDocumentKind;
 use App\Models\Concerns\EntersTheBooks;
 use App\Models\Contracts\AttachmentOwner;
@@ -117,18 +118,27 @@ class TradeDocument extends Model implements AttachmentOwner
     {
         $until = fn (string $table): string => $asOf === null ? '' : " AND {$table}.date < '".Carbon::parse($asOf)->addDay()->toDateString()."'";
         $posted = BookEntryStatus::POSTED->value;
-
-        [$total, $settled] = $inDirhams ? ['base_total', 'COALESCE(money_lines.base_settled, money_lines.net)'] : ['total', 'COALESCE(money_lines.counter_amount, money_lines.net)'];
+        $total = $inDirhams ? 'base_total' : 'total';
 
         return "(trade_documents.{$total}"
             ." - COALESCE((SELECT SUM(notes.{$total}) FROM trade_documents AS notes WHERE notes.credits_id = trade_documents.id AND notes.status = '{$posted}'{$until('notes')}), 0)"
-            ." - COALESCE((SELECT SUM({$settled}) FROM money_lines JOIN money_entries ON money_entries.id = money_lines.money_entry_id WHERE money_lines.trade_document_id = trade_documents.id AND money_entries.status = '{$posted}'{$until('money_entries')}), 0))";
+            .' - '.self::settledSql($asOf, $inDirhams).')';
+    }
+
+    /** SQL: what was received or paid on it by then, as openSql(). */
+    private static function settledSql(?string $asOf = null, bool $inDirhams = false): string
+    {
+        $until = $asOf === null ? '' : " AND money_entries.date < '".Carbon::parse($asOf)->addDay()->toDateString()."'";
+        $settled = $inDirhams ? 'COALESCE(money_lines.base_settled, money_lines.net)' : 'COALESCE(money_lines.counter_amount, money_lines.net)';
+        $posted = BookEntryStatus::POSTED->value;
+
+        return "COALESCE((SELECT SUM({$settled}) FROM money_lines JOIN money_entries ON money_entries.id = money_lines.money_entry_id WHERE money_lines.trade_document_id = trade_documents.id AND money_entries.status = '{$posted}'{$until}), 0)";
     }
 
     /** Each with what is still owed on it ($document->open). @param Builder<TradeDocument> $query */
     public function scopeWithOpen(Builder $query): void
     {
-        $query->addSelect('trade_documents.*')->selectRaw('ROUND('.self::openSql().', 2) as open, ROUND('.self::openSql(inDirhams: true).', 2) as open_in_dirhams');
+        $query->addSelect('trade_documents.*')->selectRaw('ROUND('.self::openSql().', 2) as open, ROUND('.self::openSql(inDirhams: true).', 2) as open_in_dirhams, ROUND('.self::settledSql().', 2) as settled');
     }
 
     /** Invoices or bills with something still owed on them. @param Builder<TradeDocument> $query */
@@ -143,6 +153,24 @@ class TradeDocument extends Model implements AttachmentOwner
         return $this->kind->reduces() || ! $this->isPosted()
             ? 0.0
             : round((float) self::query()->whereKey($this->getKey())->selectRaw(self::openSql().' as still_open')->value('still_open'), 2);
+    }
+
+    /** Whether it is paid; nothing to say of a draft, a note, or one credited in full. */
+    public function payment(): ?FeeStatus
+    {
+        if ($this->kind->reduces() || ! $this->isPosted()) {
+            return null;
+        }
+
+        // withOpen() has them already.
+        $figures = $this->hasAttribute('settled') ? $this : self::query()->withOpen()->findOrFail($this->getKey());
+        [$open, $settled] = [(float) $figures->getAttribute('open'), (float) $figures->getAttribute('settled')];
+
+        return match (true) {
+            $settled <= 0 => $open > 0 ? FeeStatus::UNPAID : null,
+            $open > 0 => FeeStatus::PARTIAL,
+            default => FeeStatus::PAID,
+        };
     }
 
     /** The same in dirhams, as it stands in the books. */

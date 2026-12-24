@@ -13,7 +13,9 @@ use App\Models\Company;
 use App\Models\JournalLine;
 use App\Models\JournalVoucher;
 use App\Models\LedgerAccount;
+use App\Models\Matter;
 use App\Models\MoneyEntry;
+use App\Models\Party;
 use App\Models\TradeDocument;
 use App\Models\User;
 use App\Support\Dates;
@@ -301,23 +303,28 @@ class BankReconciliation
     }
 
     /**
-     * Money in that is what a matter collected: its collections recorded in the books as one receipt, and matched.
+     * Money in that a matter's client paid: collected on the fees chosen, or the collections already on the matter;
+     * their invoice made if they have none, issued and settled by one receipt, and the receipt matched.
      *
-     * @param  list<int>  $allocations
+     * @param  array{fees?: list<int|string>|null, allocations?: list<int|string>|null, party_id?: int|string|null, settles_id?: int|string|null}  $chosen
      */
-    public function enterCollections(BankStatement $statement, BankStatementLine $line, array $allocations, User $by): MoneyEntry
+    public function enterCollections(BankStatement $statement, BankStatementLine $line, Matter $matter, array $chosen, User $by): MoneyEntry
     {
-        return $this->change($statement, function (BankStatement $statement) use ($line, $allocations, $by): MoneyEntry {
+        return $this->change($statement, function (BankStatement $statement) use ($line, $matter, $chosen, $by): MoneyEntry {
             $line = $statement->lines()->open()->find($line->getKey()) ?? throw new RuntimeException(__('One of them is matched already, or no longer there. Refresh the page.'));
-            $chosen = $this->collections->pending($statement->company)->whereKey($allocations)->get();
-            $entry = $this->collections->record($statement->company, $chosen, $statement->account, MoneyMethod::TRANSFER, $line->reference, $line->date, $by);
+            $entry = $this->collections->collect(
+                $statement->company, $matter, array_map(intval(...), $chosen['fees'] ?? []), array_map(intval(...), $chosen['allocations'] ?? []),
+                (float) $line->amount, $statement->account, MoneyMethod::TRANSFER, $line->reference, $line->date, $by,
+                filled($chosen['party_id'] ?? null) ? Party::query()->findOrFail($chosen['party_id']) : null,
+                filled($chosen['settles_id'] ?? null) ? TradeDocument::query()->findOrFail($chosen['settles_id']) : null,
+            );
             $booked = $this->uncleared($statement)->where('journal_lines.journal_voucher_id', $entry->journal_voucher_id ?? 0)->get();
 
             if (! $entry->isPosted() || JournalVoucher::fils($booked->sum('moved')) !== JournalVoucher::fils($line->amount)) {
-                throw new RuntimeException(__('The bank has :bank and the collections chosen come to :books: they are to be equal.', ['bank' => number_format((float) $line->amount, 2), 'books' => number_format((float) $chosen->sum('amount'), 2)]));
+                throw new RuntimeException(__('The bank has :bank and the collections chosen come to :books: they are to be equal.', ['bank' => number_format((float) $line->amount, 2), 'books' => number_format((float) $booked->sum('moved'), 2)]));
             }
 
-            $line->update(['matter_id' => $chosen->first()->matter_id]);
+            $line->update(['matter_id' => $matter->getKey()]);
             $this->match($statement, [(int) $line->getKey()], $booked->modelKeys(), $by);
 
             return $entry;

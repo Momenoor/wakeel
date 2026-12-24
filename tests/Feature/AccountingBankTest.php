@@ -205,11 +205,12 @@ class AccountingBankTest extends TestCase
         $statement = $this->statement([['2027-01-05', 1050]]);
         $line = $statement->lines()->sole();
 
-        $page = Livewire::test(ViewBankStatement::class, ['record' => $statement->id])
+        Livewire::test(ViewBankStatement::class, ['record' => $statement->id])
             ->callAction(TestAction::make('collections')->table($line), ['matter_id' => $matter->id, 'allocations' => [$one->id]])->assertNotified(__('Could not continue'));
         $this->assertSame([0, true], [MoneyEntry::count(), $line->refresh()->isOpen()]);
 
-        $page->callAction(TestAction::make('collections')->table($line), ['matter_id' => $matter->id, 'allocations' => [$one->id, $two->id]])->assertHasNoFormErrors();
+        Livewire::test(ViewBankStatement::class, ['record' => $statement->id])
+            ->callAction(TestAction::make('collections')->table($line), ['matter_id' => $matter->id, 'allocations' => [$one->id, $two->id]])->assertHasNoFormErrors();
         $entry = MoneyEntry::sole();
         $this->assertSame([$matter->id, '2027-01-05', false, $matter->id], [$entry->matter_id, $entry->date->toDateString(), $line->refresh()->isOpen(), $line->matter_id]);
         $this->assertSame([-1000.0, 1050.0], [$this->balance('fee_income'), $this->balance($this->bank->id)]);

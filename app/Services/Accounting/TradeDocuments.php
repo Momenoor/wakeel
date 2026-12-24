@@ -240,6 +240,15 @@ class TradeDocuments
             ->first();
     }
 
+    /** The draft invoice a fee is on; null when none. */
+    public function draftOf(Fee $fee): ?TradeDocument
+    {
+        return TradeDocument::query()->where('status', BookEntryStatus::DRAFT->value)
+            ->where('kind', TradeDocumentKind::INVOICE->value)
+            ->whereHas('lines', fn (Builder $query) => $query->where('fee_id', $fee->getKey()))
+            ->first();
+    }
+
     /** A credit note added to an invoiced fee on its matter: a draft of the invoice's, for the accountant to issue. */
     public function draftFromFeeNote(FeeCreditNote $note): ?TradeDocument
     {
@@ -291,7 +300,8 @@ class TradeDocuments
         return (float) $fee->vat !== 0.0 ? VatCode::STANDARD : VatCode::OUT_OF_SCOPE;
     }
 
-    private static function describe(Fee $fee): string
+    /** What a fee's line of an invoice says. */
+    public static function describe(Fee $fee): string
     {
         $matter = $fee->matter()->withTrashed()->first();
         $label = (string) $fee->type->getLabel();

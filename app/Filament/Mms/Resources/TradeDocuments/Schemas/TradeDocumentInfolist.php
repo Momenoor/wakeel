@@ -2,6 +2,7 @@
 
 namespace App\Filament\Mms\Resources\TradeDocuments\Schemas;
 
+use App\Enums\FeeStatus;
 use App\Enums\TradeDocumentKind;
 use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Filament\Mms\Resources\MoneyEntries\MoneyEntryResource;
@@ -33,6 +34,9 @@ class TradeDocumentInfolist
                         TextEntry::make('due_date')->label(__('Due date'))->date()->placeholder('—'),
                         TextEntry::make('status')->label(__('Status'))->badge()
                             ->helperText(fn (TradeDocument $record): ?string => $record->is_opening ? __('Owed before the books started') : null),
+                        TextEntry::make('payment')->label(__('Payment Status'))->badge()
+                            ->state(fn (TradeDocument $record): ?FeeStatus => $record->payment())
+                            ->visible(fn (TradeDocument $record): bool => $record->payment() !== null),
                         TextEntry::make('total')->label(__('Total'))->weight(FontWeight::Bold)
                             ->formatStateUsing(fn (TradeDocument $record, $state) => Currency::of($state, $record->currency)),
                         TextEntry::make('base_total')->label(__('In dirhams'))->aed()

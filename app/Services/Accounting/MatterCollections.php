@@ -13,8 +13,10 @@ use App\Models\Company;
 use App\Models\Fee;
 use App\Models\JournalVoucher;
 use App\Models\LedgerAccount;
+use App\Models\Matter;
 use App\Models\MoneyEntry;
 use App\Models\MoneyLine;
+use App\Models\Party;
 use App\Models\TradeDocument;
 use App\Models\TradeDocumentLine;
 use App\Models\User;
@@ -27,7 +29,7 @@ use RuntimeException;
 
 /**
  * What the matters collected, into the books. A collection on an invoiced fee settles its invoice; on a fee with none —
- * the courts' deposits — it is the fee's income and VAT on the day. What a client paid beyond the fee is held until the
+ * the courts' deposits — it is the fee's income and VAT on the day. A draft invoice of the fee is issued by it. What a client paid beyond the fee is held until the
  * matter's office share gives it to the partner's current account; an office share with nothing held is taken off the
  * fee's income. A court's penalty, a discount or what was not collected is taken off the money. The matter's expenses
  * are held for the client.
@@ -68,6 +70,10 @@ class MatterCollections
                 throw new RuntimeException(__('The collections of a matter are in dirhams: choose a dirham account.'));
             }
 
+            if ($settles === null) {
+                $this->issueDrafts($allocations, $date ?? $allocations->max('date'), $by);
+            }
+
             $lines = $this->lines($company, $allocations, $settles);
             $total = array_sum(array_map(fn (array $line): int => JournalVoucher::fils($line['net']) + JournalVoucher::fils($line['vat'] ?? 0), $lines));
             $kind = $total < 0 ? MoneyEntryKind::PAYMENT : MoneyEntryKind::RECEIPT;
@@ -96,6 +102,139 @@ class MatterCollections
 
             return $kind === MoneyEntryKind::PAYMENT ? $this->money->total($entry) : $this->money->post($entry, $by);
         });
+    }
+
+    /**
+     * What of a matter's fees is still to be collected, the oldest first.
+     *
+     * @return Collection<int, Fee>
+     */
+    public function uncollected(int $matterId): Collection
+    {
+        return Fee::query()->where('matter_id', $matterId)->withSum('allocations as collected', 'amount')->orderBy('date')->orderBy('id')->get()
+            ->filter(fn (Fee $fee): bool => ! $fee->type->isNegative() && self::left($fee) > 0)
+            ->values();
+    }
+
+    /** What is left to collect on a fee of uncollected(). */
+    public static function left(Fee $fee): float
+    {
+        return round($fee->total - (float) $fee->getAttribute('collected'), 2);
+    }
+
+    /**
+     * Money received on a matter, all in one step: collected on the fees chosen, the oldest first — with collections
+     * already on the matter, if some of it is those — their invoice made when there is a customer and they have none,
+     * issued, and settled by the receipt.
+     *
+     * @param  list<int>  $feeIds
+     * @param  list<int>  $allocationIds  collections of the matter not in the books yet
+     */
+    public function collect(Company $company, Matter $matter, array $feeIds, array $allocationIds, float $amount, LedgerAccount $account, MoneyMethod $method, ?string $reference, CarbonInterface $date, User $by, ?Party $customer = null, ?TradeDocument $settles = null): MoneyEntry
+    {
+        return DB::transaction(function () use ($company, $matter, $feeIds, $allocationIds, $amount, $account, $method, $reference, $date, $by, $customer, $settles): MoneyEntry {
+            $company = $this->books->lock((int) $company->getKey());
+            $this->books->assertOpen($company, $date);
+
+            $chosen = $this->pending($company)->where('allocations.matter_id', $matter->getKey())->whereKey($allocationIds)->with('fee')->get();
+            $fees = $this->uncollected((int) $matter->getKey())->whereIn('id', $feeIds)->values();
+
+            if ($chosen->count() !== count(array_unique($allocationIds)) || $fees->count() !== count(array_unique($feeIds))) {
+                throw new RuntimeException(__('One of them is already collected or recorded. Refresh the page.'));
+            }
+            if ($chosen->isEmpty() && $fees->isEmpty()) {
+                throw new RuntimeException(__('Tick the fees it was received for.'));
+            }
+
+            $parts = $this->share($matter, $fees, round($amount - (float) $chosen->sum('amount'), 2), $amount, (float) $chosen->sum('amount'));
+
+            if ($settles === null) {
+                $this->invoice($company, $fees->concat($chosen->pluck('fee'))->unique('id'), $customer, $date);
+            }
+
+            foreach ($fees as $fee) {
+                $chosen->push(Allocation::create(['fee_id' => $fee->getKey(), 'matter_id' => $matter->getKey(), 'amount' => $parts[$fee->getKey()], 'date' => $date->toDateString(), 'description' => $reference]));
+            }
+
+            return $this->record($company, $chosen, $account, $method, $reference, $date, $by, $settles);
+        });
+    }
+
+    /** A draft invoice, to the customer, of the fees that can have one and have none yet. @param Collection<int, Fee> $fees */
+    public function invoice(Company $company, Collection $fees, ?Party $customer, CarbonInterface $date): void
+    {
+        $without = $customer === null ? $fees->take(0) : $this->documents->feesToInvoice($company)->whereKey($fees->pluck('id')->all())->orderBy('fees.date')->orderBy('fees.id')->get();
+
+        if ($without->isNotEmpty()) {
+            $this->documents->draftFromFees($company, $without, $customer, $date);
+        }
+    }
+
+    /**
+     * How the money falls on the fees: each its own balance in turn, the last what remains. What a client pays for the
+     * matter's office share too is on the fee, as it is when collected there.
+     *
+     * @param  Collection<int, Fee>  $fees
+     * @return array<int, float> fee id => amount
+     */
+    private function share(Matter $matter, Collection $fees, float $money, float $received, float $before): array
+    {
+        $parts = [];
+        $left = $money;
+
+        foreach ($fees as $fee) {
+            $parts[$fee->getKey()] = round(min(max(0.0, $left), self::left($fee)), 2);
+            $left = round($left - $parts[$fee->getKey()], 2);
+
+            if ($parts[$fee->getKey()] <= 0) {
+                throw new RuntimeException(__('The :amount received does not reach every fee ticked. Tick fewer.', ['amount' => number_format($received, 2)]));
+            }
+        }
+
+        $first = $fees->first(fn (Fee $fee): bool => $fee->type->carriesVat());
+
+        if ($left > 0 && $first !== null && $left <= $this->shareOwed($matter)) {
+            $parts[$first->getKey()] = round($parts[$first->getKey()] + $left, 2);
+            $left = 0.0;
+        }
+        if ($left !== 0.0) {
+            throw new RuntimeException(__(':amount was received, and what is ticked comes to :ticked: they are to be equal, or the fees more.', ['amount' => number_format($received, 2), 'ticked' => number_format($before + $money - $left, 2)]));
+        }
+
+        return $parts;
+    }
+
+    /** What the matter's office shares still leave room for above its fees: what a client pays over them. */
+    private function shareOwed(Matter $matter): float
+    {
+        $fees = Fee::query()->where('matter_id', $matter->getKey())->withSum('allocations as collected', 'amount')->get();
+
+        return round($fees->filter(fn (Fee $fee): bool => $fee->type === FeeType::OFFICE_SHARE)->sum(fn (Fee $fee): float => abs($fee->total))
+            - $fees->reject(fn (Fee $fee): bool => $fee->type->isNegative())->sum(fn (Fee $fee): float => max(0.0, -self::left($fee))), 2);
+    }
+
+    /**
+     * The fees' invoices still drafts, issued on the day of the money: the supply is taxed then at the latest, and what
+     * is not issued has no earlier date to keep.
+     *
+     * @param  Collection<int, Allocation>  $allocations
+     */
+    private function issueDrafts(Collection $allocations, CarbonInterface $date, User $by): void
+    {
+        foreach ($allocations->loadMissing('fee')->filter(fn (Allocation $allocation): bool => $allocation->fee->type->carriesVat() && (float) $allocation->amount > 0)->pluck('fee')->unique('id') as $fee) {
+            // Asked again each time: one invoice may have several of the fees.
+            $draft = $this->documents->draftOf($fee);
+
+            if ($draft === null) {
+                continue;
+            }
+            if (! $by->can('Post:TradeDocument')) {
+                throw new RuntimeException(__('The fee\'s invoice is still a draft: it is issued first, by whoever may issue invoices.'));
+            }
+
+            $draft->update(['date' => $date->toDateString(), 'due_date' => $draft->due_date?->lt($date) ? null : $draft->due_date]);
+            $this->documents->post($draft, $by);
+        }
     }
 
     /**

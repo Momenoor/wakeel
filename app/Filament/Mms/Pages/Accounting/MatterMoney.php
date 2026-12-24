@@ -12,10 +12,10 @@ use App\Models\Allocation;
 use App\Models\Company;
 use App\Models\Fee;
 use App\Models\LedgerAccount;
-use App\Models\Matter;
 use App\Models\MoneyEntry;
 use App\Models\Party;
 use App\Models\TradeDocument;
+use App\Services\Accounting\FeeInvoices;
 use App\Services\Accounting\MatterCollections;
 use App\Services\Accounting\TradeDocuments;
 use App\Support\MatterSearch;
@@ -108,7 +108,7 @@ class MatterMoney extends Page implements HasTable
         return [
             ...$this->bookHeaderComponents(),
             Text::make(fn (): string => match ($this->view()) {
-                self::FEES => __('Fees on no invoice, and not yet collected into the books. A fee the court pays without an invoice needs none: it is income when its collection is recorded.'),
+                self::FEES => __('Fees on no invoice, a draft or issued, and not yet collected into the books. A fee the court pays without an invoice needs none: it is income when its collection is recorded.'),
                 self::DIFFERENCES => __('Changed or deleted on its matter after it entered the books. A receipt: cancel it and record the collection again. An invoice: issue a credit note.'),
                 default => __('On an invoiced fee, a collection settles the invoice. On any other, it is income and VAT on the day. Office shares go to the partner\'s current account.'),
             }),
@@ -234,7 +234,7 @@ class MatterMoney extends Page implements HasTable
                     ->schema(fn (Collection $records): array => [
                         BookFields::party(__('Customer'), 'customer')
                             // The matter's own parties first.
-                            ->options(fn (): array => $this->partiesOf($records))
+                            ->options(fn (): array => app(FeeInvoices::class)->partiesOf($records->pluck('matter_id')))
                             ->required(),
                         DatePicker::make('date')->label(__('Invoice date'))->default(now())->required(),
                         DatePicker::make('due_date')->label(__('Due date'))->afterOrEqual('date'),
@@ -288,14 +288,5 @@ class MatterMoney extends Page implements HasTable
     private function within(Builder $query, string $column): Builder
     {
         return $query->where($column, '>=', $this->from())->where($column, '<', Carbon::parse($this->until())->addDay()->toDateString());
-    }
-
-    /** @return array<int, string> */
-    private function partiesOf(Collection $fees): array
-    {
-        return Party::query()
-            ->whereIn('id', Matter::query()->withTrashed()->whereKey($fees->pluck('matter_id')->unique()->all())
-                ->join('matter_party', 'matter_party.matter_id', '=', 'matters.id')->select('matter_party.party_id'))
-            ->orderBy('name')->pluck('name', 'id')->all();
     }
 }

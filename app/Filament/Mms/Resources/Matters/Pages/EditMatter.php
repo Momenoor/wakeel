@@ -4,6 +4,8 @@ namespace App\Filament\Mms\Resources\Matters\Pages;
 
 use App\Filament\Mms\Resources\CalendarEvents\Schemas\CalendarEventForm;
 use App\Filament\Mms\Resources\Matters\MatterResource;
+use App\Filament\Support\FeeInvoiceFields;
+use App\Models\Fee;
 use App\Models\Matter;
 use App\Services\MMS\MarketingCommissions;
 use Filament\Actions\DeleteAction;
@@ -18,6 +20,14 @@ class EditMatter extends EditRecord
 
     protected static string $resource = MatterResource::class;
 
+    /** The fees there are before saving: those after are new. */
+    private int $lastFee = 0;
+
+    protected function beforeValidate(): void
+    {
+        $this->lastFee = (int) Fee::query()->max('id');
+    }
+
     /**
      * A new session date was saved: offer to put it on the calendar — unless
      * the matter already has an event at that moment, or the user can't make one.
@@ -26,6 +36,9 @@ class EditMatter extends EditRecord
     {
         // Its marketers or their share changed: what they have earned, again, once (MarketingCommissions).
         app(MarketingCommissions::class)->afterChange($this->record);
+
+        // The fees added on the form invoiced: a draft.
+        FeeInvoiceFields::invoice($this->record, $this->record->fees()->where('id', '>', $this->lastFee)->get());
 
         $date = $this->record->next_session_date;
 
