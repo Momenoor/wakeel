@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Services\Accounting;
+
+use App\Enums\JournalVoucherKind;
+use App\Enums\JournalVoucherStatus;
+use App\Models\BookMonth;
+use App\Models\Company;
+use App\Models\JournalVoucher;
+use App\Models\User;
+use App\Support\Dates;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+
+/**
+ * When a company's books start, and which of their months are closed. Months close in order and open again from the
+ * last, so nothing behind a closed month can move. A company's row is locked while its books change, so a voucher
+ * is never posted into a month as it closes.
+ */
+class Books
+{
+    /** The company, its books held by this transaction until it ends. */
+    public function lock(int $companyId): Company
+    {
+        return Company::withTrashed()->lockForUpdate()->findOrFail($companyId);
+    }
+
+    /** The first day of its books: a month's first, and never changed once something is posted. */
+    public function start(Company $company, CarbonInterface $on): void
+    {
+        DB::transaction(function () use ($company, $on): void {
+            $this->lock((int) $company->getKey());
+
+            if ($on->day !== 1) {
+                throw new RuntimeException(__('Books start on the first day of a month.'));
+            }
+            if (JournalVoucher::query()->where('company_id', $company->getKey())->exists()) {
+                throw new RuntimeException(__('This company already has vouchers: the start of its books cannot be changed.'));
+            }
+
+            $company->update(['books_start_on' => $on->toDateString()]);
+        });
+    }
+
+    /** The day its opening balances are dated: the one before its books start. */
+    public function openingDate(Company $company): Carbon
+    {
+        return Carbon::parse($this->startOf($company))->subDay();
+    }
+
+    /** Refuses a date nothing can be posted on. */
+    public function assertOpen(Company $company, CarbonInterface $date): void
+    {
+        if ($date->toDateString() < $this->startOf($company)) {
+            throw new RuntimeException(__('The books of this company start on :date.', ['date' => Dates::date($company->books_start_on)]));
+        }
+        if ($this->isClosed($company, $date->format('Y-m'))) {
+            throw new RuntimeException(__('The month :month is closed.', ['month' => $date->format('Y-m')]));
+        }
+    }
+
+    public function isClosed(Company $company, string $month): bool
+    {
+        return $this->closed($company)->where('month', $month)->exists();
+    }
+
+    /** The last month closed, YYYY-MM; null when none is. */
+    public function lastClosed(Company $company): ?string
+    {
+        return $this->closed($company)->max('month');
+    }
+
+    /** The month to close next: the one after the last closed, or the first of the books. */
+    public function nextToClose(Company $company): string
+    {
+        $last = $this->lastClosed($company);
+
+        return $last === null
+            ? substr($this->startOf($company), 0, 7)
+            : Carbon::parse($last.'-01')->addMonth()->format('Y-m');
+    }
+
+    public function closeNext(Company $company, User $by): BookMonth
+    {
+        return DB::transaction(function () use ($company, $by): BookMonth {
+            $company = $this->lock((int) $company->getKey());
+            $month = $this->nextToClose($company);
+            $after = Carbon::parse($month.'-01')->addMonth();
+
+            if ($after->isFuture()) {
+                throw new RuntimeException(__('The month :month has not ended yet.', ['month' => $month]));
+            }
+
+            $waiting = JournalVoucher::query()
+                ->where('company_id', $company->getKey())
+                ->where('status', '!=', JournalVoucherStatus::POSTED->value)
+                ->where('date', '<', $after->toDateString())
+                ->count();
+
+            if ($waiting > 0) {
+                throw new RuntimeException(__(':count vouchers dated up to :month are not posted yet. Post or delete them first.', ['count' => $waiting, 'month' => $month]));
+            }
+
+            return BookMonth::query()->updateOrCreate(
+                ['company_id' => $company->getKey(), 'month' => $month],
+                ['closed_at' => now(), 'closed_by' => $by->getKey(), 'reopened_at' => null, 'reopened_by' => null, 'reopen_reason' => null],
+            );
+        });
+    }
+
+    public function reopenLast(Company $company, User $by, string $reason): BookMonth
+    {
+        return DB::transaction(function () use ($company, $by, $reason): BookMonth {
+            $company = $this->lock((int) $company->getKey());
+            $month = $this->closed($company)->orderByDesc('month')->first()
+                ?? throw new RuntimeException(__('No month is closed.'));
+
+            $month->update(['closed_at' => null, 'reopened_at' => now(), 'reopened_by' => $by->getKey(), 'reopen_reason' => $reason]);
+
+            return $month;
+        });
+    }
+
+    /** Whether its opening balances are posted, and not taken back. */
+    public function hasOpening(Company $company): bool
+    {
+        return JournalVoucher::query()->posted()
+            ->where('company_id', $company->getKey())
+            ->where('kind', JournalVoucherKind::OPENING->value)
+            ->whereDoesntHave('reversal')
+            ->exists();
+    }
+
+    private function closed(Company $company)
+    {
+        return BookMonth::query()->where('company_id', $company->getKey())->whereNotNull('closed_at');
+    }
+
+    private function startOf(Company $company): string
+    {
+        return $company->books_start_on?->toDateString()
+            ?? throw new RuntimeException(__('The books of this company are not open yet.'));
+    }
+}

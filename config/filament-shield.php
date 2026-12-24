@@ -13,6 +13,7 @@ use App\Filament\Mms\Resources\EmployeeLoans\EmployeeLoanResource;
 use App\Filament\Mms\Resources\EmployeeRequests\EmployeeRequestResource;
 use App\Filament\Mms\Resources\Incentive\IncentiveCalculations\IncentiveCalculationResource;
 use App\Filament\Mms\Resources\Incentive\IncentiveMetaAdjustments\IncentiveMetaAdjustmentResource;
+use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Filament\Mms\Resources\LeaveRequests\LeaveRequestResource;
 use App\Filament\Mms\Resources\LetterItems\LetterItemResource;
 use App\Filament\Mms\Resources\LetterTemplates\LetterTemplateResource;
@@ -241,6 +242,11 @@ return [
                 'financeApprove',
                 'disburse',
                 'viewJournalVoucher',
+            ],
+            JournalVoucherResource::class => [
+                'approve',
+                'post',
+                'reverse',
             ],
             RoleResource::class => [
                 'viewAny',

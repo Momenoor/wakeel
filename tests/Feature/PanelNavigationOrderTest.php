@@ -28,6 +28,7 @@ class PanelNavigationOrderTest extends TestCase
             'Communication',
             'PDF tools',
             'Financial',
+            'Accounting',
             'Human Resources',
             'Administration',
         ], $groups);
@@ -48,6 +49,7 @@ class PanelNavigationOrderTest extends TestCase
             __('Communication'),
             __('PDF tools'),
             __('Financial'),
+            __('Accounting'),
             __('Human Resources'),
             __('filament-shield::filament-shield.nav.group'),
         ], $groups);

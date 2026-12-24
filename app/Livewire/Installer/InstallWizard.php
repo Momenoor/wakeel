@@ -118,6 +118,8 @@ class InstallWizard extends Component
 
     public bool $module_mms_payroll = true;
 
+    public bool $module_mms_accounting = true;
+
     public bool $module_mms_communications = true;
 
     public bool $module_mms_calendar = true;
@@ -478,6 +480,7 @@ class InstallWizard extends Component
         // while MMS itself is unticked — never enable them without it.
         if (! $this->module_mms) {
             $this->module_mms_payroll = false;
+            $this->module_mms_accounting = false;
             $this->module_mms_communications = false;
             $this->module_mms_calendar = false;
             $this->module_mms_mailbox_folders = false;
@@ -487,6 +490,7 @@ class InstallWizard extends Component
             'MODULE_PMS_ENABLED' => $this->module_pms ? 'true' : 'false',
             'MODULE_MMS_ENABLED' => $this->module_mms ? 'true' : 'false',
             'MODULE_MMS_PAYROLL_ENABLED' => $this->module_mms_payroll ? 'true' : 'false',
+            'MODULE_MMS_ACCOUNTING_ENABLED' => $this->module_mms_accounting ? 'true' : 'false',
             'MODULE_MMS_COMMUNICATIONS_ENABLED' => $this->module_mms_communications ? 'true' : 'false',
             'MODULE_MMS_CALENDAR_ENABLED' => $this->module_mms_calendar ? 'true' : 'false',
             'MODULE_MMS_MAILBOX_FOLDERS_ENABLED' => $this->module_mms_mailbox_folders ? 'true' : 'false',
@@ -496,6 +500,7 @@ class InstallWizard extends Component
             'modules.pms' => $this->module_pms,
             'modules.mms' => $this->module_mms,
             'modules.mms_payroll' => $this->module_mms_payroll,
+            'modules.mms_accounting' => $this->module_mms_accounting,
             'modules.mms_communications' => $this->module_mms_communications,
             'modules.mms_calendar' => $this->module_mms_calendar,
             'modules.mms_mailbox_folders' => $this->module_mms_mailbox_folders,

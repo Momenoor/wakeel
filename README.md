@@ -230,7 +230,7 @@ Most configuration lives in **Settings** (General, Communication, Integrations, 
 | `APP_TIMEZONE` | Office timezone | `Asia/Dubai` |
 | `DB_*` | Database connection | `mysql` |
 | `CACHE_STORE`, `SESSION_DRIVER`, `QUEUE_CONNECTION` | Drivers | `file`, `database`, `database` |
-| `MODULE_MMS_ENABLED`, `MODULE_PMS_ENABLED` (and `MODULE_MMS_PAYROLL_ENABLED`, `…_COMMUNICATIONS_ENABLED`, `…_CALENDAR_ENABLED`) | Which panels and modules this installation has | `true` |
+| `MODULE_MMS_ENABLED`, `MODULE_PMS_ENABLED` (and `MODULE_MMS_PAYROLL_ENABLED`, `…_ACCOUNTING_ENABLED`, `…_COMMUNICATIONS_ENABLED`, `…_CALENDAR_ENABLED`) | Which panels and modules this installation has | `true` |
 | `LICENSE_SERVER_URL` | Licence server (the key is entered in the installer) | — |
 
 Optional fallbacks (prefer **Settings → Integrations**): `PUSHER_*`, `MICROSOFT_*` / `MICROSOFT_GRAPH_*`, `WHATSAPP_*`, `CRON_TOKEN`.

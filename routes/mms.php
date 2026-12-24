@@ -8,6 +8,7 @@ use App\Http\Controllers\EmployeeRequestEmailActionController;
 use App\Http\Controllers\EndOfServiceGratuityClosingVoucherPrintController;
 use App\Http\Controllers\IncentiveCalculationAssistantPrintController;
 use App\Http\Controllers\IncentiveCalculationPrintController;
+use App\Http\Controllers\JournalVoucherPrintController;
 use App\Http\Controllers\LeaveRequestEmailActionController;
 use App\Http\Controllers\LegacyAttachmentPathController;
 use App\Http\Controllers\MatterReceivedNotificationController;
@@ -210,6 +211,10 @@ Route::middleware('auth')->group(function () {
 
     Route::get('payroll/runs/{run}/journal-voucher/print', PayrollJournalVoucherPrintController::class)
         ->name('payroll.run.journal-voucher.print')
+        ->middleware(['auth']);
+
+    Route::get('accounting/journal-vouchers/{voucher}/print', JournalVoucherPrintController::class)
+        ->name('accounting.journal-voucher.print')
         ->middleware(['auth']);
 
     Route::get('payroll/runs/{run}/salary-authorization-form/print', SalaryAuthorizationFormPrintController::class)

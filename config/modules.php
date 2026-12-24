@@ -24,6 +24,8 @@ return [
 
     'mms_payroll' => env('MODULE_MMS_PAYROLL_ENABLED', true),
 
+    'mms_accounting' => env('MODULE_MMS_ACCOUNTING_ENABLED', true),
+
     'mms_communications' => env('MODULE_MMS_COMMUNICATIONS_ENABLED', true),
 
     'mms_calendar' => env('MODULE_MMS_CALENDAR_ENABLED', true),

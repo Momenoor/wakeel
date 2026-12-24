@@ -278,6 +278,12 @@
                     </div>
                     <div class="field">
                         <label>
+                            <input type="checkbox" wire:model="module_mms_accounting">
+                            {{ __('Accounting') }}
+                        </label>
+                    </div>
+                    <div class="field">
+                        <label>
                             <input type="checkbox" wire:model="module_mms_calendar">
                             {{ __('Calendar & Leave Requests') }}
                         </label>

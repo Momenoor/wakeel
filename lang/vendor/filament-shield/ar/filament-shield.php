@@ -52,6 +52,13 @@ return [
         'view_journal_voucher' => 'عرض قيد اليومية',
         'run_calculation' => 'تشغيل الاحتساب',
         'finalize' => 'اعتماد نهائي',
+        'post' => 'ترحيل',
+        'reverse' => 'عكس القيد',
+        'close_book_month' => 'فتح الدفاتر وإقفال الأشهر',
+        'reopen_book_month' => 'إعادة فتح شهر مقفل',
+        'view_trial_balance' => 'ميزان المراجعة',
+        'view_general_ledger' => 'دفتر الأستاذ العام',
+        'view_book_months' => 'الأشهر والإقفال',
 
         // Panel access.
         'access_multiple_systems' => 'الوصول إلى عدة أنظمة',

@@ -79,6 +79,7 @@ class MmsPanelProvider extends PanelProvider
                 // Signing, stamping and splitting PDFs.
                 NavigationGroup::make(fn () => __('PDF tools')),
                 NavigationGroup::make(fn () => __('Financial')),
+                NavigationGroup::make(fn () => __('Accounting')),
                 NavigationGroup::make(fn () => __('Human Resources')),
                 // Administration: the Settings cluster, Users and Roles.
                 NavigationGroup::make(fn () => __('filament-shield::filament-shield.nav.group')),

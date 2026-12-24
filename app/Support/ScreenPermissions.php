@@ -146,6 +146,12 @@ final class ScreenPermissions
     /** Making a PDF smaller (the Compress PDF page): its pictures and scans saved again at a lower resolution. */
     public const COMPRESS_PDF = 'Use:CompressPdf';
 
+    /** Accounting → Months and closing: opening a company's books and closing a month. */
+    public const CLOSE_BOOK_MONTH = 'Close:BookMonth';
+
+    /** … and opening a closed month again. */
+    public const REOPEN_BOOK_MONTH = 'Reopen:BookMonth';
+
     /** The PDF tools that work in the browser on a file from the computer or OneDrive. */
     public const PDF_TOOLS = [self::SPLIT_PDF, self::MERGE_PDF, self::COMPRESS_PDF];
 
@@ -231,6 +237,10 @@ final class ScreenPermissions
             // Merging and compressing: whoever splits PDFs — the same work on the way to a portal.
             self::MERGE_PDF => [self::SPLIT_PDF],
             self::COMPRESS_PDF => [self::SPLIT_PDF],
+
+            // Whoever prepares the payroll closes the months; whoever approves it for Finance opens them again.
+            self::CLOSE_BOOK_MONTH => ['Generate:PayrollRun'],
+            self::REOPEN_BOOK_MONTH => ['FinanceApprove:PayrollRun'],
         ];
     }
 

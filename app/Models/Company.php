@@ -57,6 +57,7 @@ class Company extends Model implements AttachmentOwner
         'wps_gl_number',
         'wps_exchange_house',
         'payroll_bank_fee_amount',
+        'books_start_on',
         'notes',
     ];
 
@@ -68,6 +69,8 @@ class Company extends Model implements AttachmentOwner
             'establishment_card_issue' => 'date',
             'establishment_card_expiry' => 'date',
             'payroll_bank_fee_amount' => 'decimal:2',
+            // The first day of its books (App\Services\Accounting\Books); none: nothing is posted to it.
+            'books_start_on' => 'date',
         ];
     }
 
@@ -117,6 +120,18 @@ class Company extends Model implements AttachmentOwner
         return self::query()->orderBy('name')->get(['id', 'name', 'name_ar'])
             ->mapWithKeys(fn (self $company): array => [$company->getKey() => $company->displayName()])
             ->all();
+    }
+
+    /**
+     * The companies whose books are open, by name: id => name.
+     *
+     * @return array<int, string>
+     */
+    public static function withBooks(): array
+    {
+        $open = self::query()->whereNotNull('books_start_on')->pluck('id')->all();
+
+        return array_intersect_key(self::options(), array_flip($open));
     }
 
     /** Its name in the user's language. */
