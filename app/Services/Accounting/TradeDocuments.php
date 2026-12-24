@@ -374,7 +374,7 @@ class TradeDocuments
     private function snapshot(Company $company, Party $party): array
     {
         return [
-            'company' => $company->only(['name', 'name_ar', 'trn', 'invoice_address', 'invoice_payment_details']),
+            'company' => $company->invoiceDetails(),
             'party' => ['name' => $party->legal_name ?: $party->name, 'name_en' => $party->name_en, 'trn' => $party->trn, 'address' => $party->address],
         ];
     }

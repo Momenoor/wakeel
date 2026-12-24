@@ -6,12 +6,16 @@ use App\Enums\AttachmentCategory;
 use App\Models\Concerns\HasAttachments;
 use App\Models\Contracts\AttachmentOwner;
 use App\Support\RequestMemo;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
+use Symfony\Component\Mime\MimeTypes;
 
 /**
  * One of the office's companies (Human Resources → Companies): its trade licence and establishment card, their
@@ -37,6 +41,10 @@ class Company extends Model implements AttachmentOwner
     {
         return RequestMemo::remember(self::ANY, fn (): bool => self::query()->exists());
     }
+
+    public const LOGO_DISK = 'public';
+
+    public const LOGO_DIRECTORY = 'company-logos';
 
     /** The documents whose expiry is watched (ExpiringDocuments): column => label. */
     public const EXPIRING = [
@@ -72,6 +80,10 @@ class Company extends Model implements AttachmentOwner
         'books_start_on',
         'trn',
         'invoice_address',
+        'invoice_logo',
+        'invoice_phone',
+        'invoice_email',
+        'invoice_stamp_id',
         'emirate',
         'invoice_prefix',
         'invoice_payment_details',
@@ -119,6 +131,51 @@ class Company extends Model implements AttachmentOwner
     public function partner(): BelongsTo
     {
         return $this->belongsTo(Party::class, 'partner_id');
+    }
+
+    /**
+     * The stamp on its issued invoices and receipts.
+     *
+     * @return BelongsTo<SignatureStamp, $this>
+     */
+    public function invoiceStamp(): BelongsTo
+    {
+        return $this->belongsTo(SignatureStamp::class, 'invoice_stamp_id');
+    }
+
+    /** What its printed invoices say of it; an issued invoice keeps them (TradeDocuments). @return array<string, ?string> */
+    public function invoiceDetails(): array
+    {
+        return $this->only(['name', 'name_ar', 'trn', 'invoice_address', 'invoice_phone', 'invoice_email', 'invoice_payment_details']);
+    }
+
+    /** Its logo within a page to print, as a data address; null without one. */
+    public function invoiceLogoData(): ?string
+    {
+        return self::imageData(Storage::disk(self::LOGO_DISK), $this->invoice_logo);
+    }
+
+    /** Its stamp the same: only while the office still shares it. */
+    public function invoiceStampData(): ?string
+    {
+        $stamp = $this->invoiceStamp;
+
+        return $stamp?->is_shared ? self::imageData($stamp->storage(), $stamp->path) : null;
+    }
+
+    private static function imageData(Filesystem $disk, ?string $path): ?string
+    {
+        if (blank($path)) {
+            return null;
+        }
+
+        // A new image has a new name: read from where it is stored (Azure: about a second) once a day.
+        return Cache::remember('company-print-image.'.md5($path), now()->addDay(), function () use ($disk, $path): ?string {
+            $contents = rescue(fn () => $disk->get($path), null, report: false);
+            $mime = MimeTypes::getDefault()->getMimeTypes(strtolower(pathinfo($path, PATHINFO_EXTENSION)))[0] ?? 'image/png';
+
+            return $contents === null ? null : 'data:'.$mime.';base64,'.base64_encode($contents);
+        });
     }
 
     /**

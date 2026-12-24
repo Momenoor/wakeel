@@ -2,11 +2,15 @@
 
 namespace App\Filament\Mms\Resources\Companies\Schemas;
 
+use App\Enums\SignatureStampKind;
 use App\Filament\Support\BookFields;
 use App\Models\Company;
 use App\Models\PayrollRun;
+use App\Models\SignatureStamp;
 use App\Support\Currency;
+use App\Support\ScreenPermissions;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -135,6 +139,29 @@ class CompanyForm
                             ->selectablePlaceholder(false)
                             ->visible(fn (Get $get): bool => (int) $get('vat_period_months') !== 1)
                             ->required(),
+                        FileUpload::make('invoice_logo')
+                            ->label(__('Logo on invoices and receipts'))
+                            ->helperText(__('PNG, JPG or WEBP, up to 2 MB.'))
+                            ->disk(Company::LOGO_DISK)
+                            ->directory(Company::LOGO_DIRECTORY)
+                            ->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp'])
+                            ->rule('extensions:png,jpg,jpeg,webp')
+                            ->maxSize(2048),
+                        Select::make('invoice_stamp_id')
+                            ->label(__('Stamp on invoices and receipts'))
+                            ->options(fn (): array => SignatureStamp::query()->where('is_shared', true)->where('kind', SignatureStampKind::STAMP->value)->orderBy('name')->pluck('name', 'id')->all())
+                            ->placeholder(__('None: stamped by hand'))
+                            ->helperText(__('One of the office\'s shared stamps. It is printed once the invoice or receipt is posted.'))
+                            // Set by whoever may use the office's stamps.
+                            ->disabled(fn (): bool => ! auth()->user()->can(ScreenPermissions::SHARED_SIGNATURES)),
+                        TextInput::make('invoice_phone')
+                            ->label(__('Telephone on receipts'))
+                            ->placeholder('T +971 4 000 0000 - F +971 4 000 0000')
+                            ->maxLength(255),
+                        TextInput::make('invoice_email')
+                            ->label(__('Email on invoices and receipts'))
+                            ->email()
+                            ->maxLength(255),
                         Textarea::make('invoice_address')
                             ->label(__('Address on invoices'))
                             ->rows(3)

@@ -76,8 +76,11 @@ abstract class ViewMoneyEntry extends ViewRecord
                 ->label(__('Print'))
                 ->icon('heroicon-o-printer')
                 ->color('gray')
-                ->visible(fn (): bool => $this->getRecord()->voucher !== null && auth()->user()->can('view', $this->getRecord()->voucher))
-                ->url(fn (): string => route('accounting.journal-voucher.print', ['voucher' => $this->getRecord()->journal_voucher_id]))
+                // A receipt as it is given to who paid; a payment, its voucher.
+                ->visible(fn (): bool => ! $payment || ($this->getRecord()->voucher !== null && auth()->user()->can('view', $this->getRecord()->voucher)))
+                ->url(fn (): string => $payment
+                    ? route('accounting.journal-voucher.print', ['voucher' => $this->getRecord()->journal_voucher_id])
+                    : route('accounting.receipt.print', $this->getRecord()))
                 ->openUrlInNewTab(),
             EditAction::make()
                 ->visible(fn (): bool => $is(BookEntryStatus::DRAFT)),

@@ -15,6 +15,7 @@ use App\Http\Controllers\MatterReceivedNotificationController;
 use App\Http\Controllers\MinutesLiveFilesController;
 use App\Http\Controllers\PayrollJournalVoucherPrintController;
 use App\Http\Controllers\PdfToolsOneDriveController;
+use App\Http\Controllers\ReceiptPrintController;
 use App\Http\Controllers\SalaryAuthorizationFormPrintController;
 use App\Http\Controllers\SignatureStampImageController;
 use App\Http\Controllers\SignedAttachmentController;
@@ -220,6 +221,10 @@ Route::middleware('auth')->group(function () {
 
     Route::get('accounting/tax-invoices/{document}/print', TaxInvoicePrintController::class)
         ->name('accounting.tax-invoice.print')
+        ->middleware(['auth']);
+
+    Route::get('accounting/receipts/{entry}/print', ReceiptPrintController::class)
+        ->name('accounting.receipt.print')
         ->middleware(['auth']);
 
     Route::get('payroll/runs/{run}/salary-authorization-form/print', SalaryAuthorizationFormPrintController::class)

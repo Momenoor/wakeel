@@ -6114,5 +6114,12 @@
     "Entry": "قيد",
     "Entries": "القيود",
     "Receipt vouchers": "سندات القبض",
-    "Total payable": "الإجمالي المستحق"
+    "Total payable": "الإجمالي المستحق",
+    "Logo on invoices and receipts": "الشعار على الفواتير وسندات القبض",
+    "PNG, JPG or WEBP, up to 2 MB.": "PNG أو JPG أو WEBP، حتى 2 ميغابايت.",
+    "Stamp on invoices and receipts": "الختم على الفواتير وسندات القبض",
+    "None: stamped by hand": "بلا ختم: يُختم يدويًا",
+    "One of the office's shared stamps. It is printed once the invoice or receipt is posted.": "أحد أختام المكتب المشتركة. يُطبع بعد ترحيل الفاتورة أو سند القبض.",
+    "Telephone on receipts": "الهاتف على سندات القبض",
+    "Email on invoices and receipts": "البريد الإلكتروني على الفواتير وسندات القبض"
 }

@@ -12,6 +12,7 @@ use App\Filament\Mms\Pages\Accounting\MatterMoney;
 use App\Filament\Mms\Pages\Accounting\Payables;
 use App\Filament\Mms\Pages\Accounting\Receivables;
 use App\Filament\Mms\Pages\Accounting\VatReturns as VatReturnsPage;
+use App\Filament\Mms\Resources\Companies\Pages\EditCompany;
 use App\Filament\Mms\Resources\MoneyEntries\Pages\CreateSupplierPayment;
 use App\Filament\Mms\Resources\MoneyEntries\Pages\EditSupplierPayment;
 use App\Filament\Mms\Resources\MoneyEntries\Pages\ListReceipts;
@@ -33,6 +34,7 @@ use App\Models\LedgerAccount;
 use App\Models\Matter;
 use App\Models\MoneyEntry;
 use App\Models\Party;
+use App\Models\SignatureStamp;
 use App\Models\TradeDocument;
 use App\Models\User;
 use App\Models\VatEntry;
@@ -45,11 +47,13 @@ use App\Services\Accounting\MoneyEntries;
 use App\Services\Accounting\TradeDocuments;
 use App\Services\Accounting\VatReturns;
 use App\Services\MMS\FeeCreditNotes;
+use App\Support\ScreenPermissions;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use RuntimeException;
 use Spatie\Permission\Models\Permission;
@@ -456,16 +460,73 @@ class AccountingDocumentsTest extends TestCase
         Livewire::test(ListSupplierBills::class)->assertCanNotSeeTableRecords([$invoice]);
 
         $this->get(route('accounting.tax-invoice.print', $invoice))->assertOk()
-            ->assertSee('Tax Invoice')->assertSee('فاتورة ضريبية')->assertSee('OO27-001')->assertSee('TRN: 100000000000003')->assertSee('AED 1,050.00')->assertDontSee('DRAFT');
+            ->assertSee('Tax Invoice')->assertSee('OO27-001')->assertSee('100000000000003')->assertSee('2 × 500.00')->assertSee('VAT@5.0%')
+            ->assertSeeInOrder(['Subtotal', 'AED 1,000.00', 'Total', 'AED 1,050.00', 'Payments', 'AED 0.00', 'Balance Due', 'AED 1,050.00'])->assertDontSee('DRAFT');
         $this->actingAs(User::factory()->create())->get(route('accounting.tax-invoice.print', $invoice))->assertForbidden();
 
         $this->actingAs($this->keeper);
         $page->callAction('settle', ['amount' => 1050, 'date' => '2027-03-02', 'ledger_account_id' => $this->key('cash'), 'method' => 'transfer'])->assertHasNoActionErrors();
         $receipt = MoneyEntry::sole();
         $this->assertSame([0.0, true], [$invoice->openAmount(), $receipt->isPosted()]);
+        $this->get(route('accounting.tax-invoice.print', $invoice))->assertSeeInOrder(['Payments', 'AED 1,050.00', 'Balance Due', 'AED 0.00']);
         Livewire::test(ViewReceipt::class, ['record' => $receipt->id])->assertOk()->assertSee('OO27-001')->assertActionHidden('cancel_entry');
         Livewire::test(ListReceipts::class)->assertCanSeeTableRecords([$receipt]);
         Livewire::test(ListSupplierPayments::class)->assertCanNotSeeTableRecords([$receipt]);
+    }
+
+    public function test_a_receipt_is_printed_as_the_offices_voucher(): void
+    {
+        $invoice = $this->document(TradeDocumentKind::INVOICE, 3000, line: ['description' => 'Tax services']);
+        $receipt = $this->money(MoneyEntryKind::RECEIPT, ['trade_document_id' => $invoice->id, 'net' => 3150.5], ['method' => MoneyMethod::CHEQUE, 'reference' => '000922', 'description' => '1st payment']);
+        $print = route('accounting.receipt.print', $receipt);
+
+        $this->get($print)->assertOk()->assertSee('DRAFT')
+            ->assertSeeInOrder(['Receivable Voucher', 'Office One', 'Client One', 'Cheque No. 000922', 'Tax services', 'Invoice OO27-001', '3,150', '50', '1st payment', 'Dirhams: Three thousand one hundred fifty and 50 fils.', 'Prepared By:']);
+        Livewire::test(ViewReceipt::class, ['record' => $receipt->id])->assertActionHasUrl('print', $print);
+
+        $payment = $this->money(MoneyEntryKind::PAYMENT, ['ledger_account_id' => $this->key('bank_charges'), 'net' => 10]);
+        $this->get(route('accounting.receipt.print', $payment))->assertNotFound();
+        $this->actingAs(User::factory()->create())->get($print)->assertForbidden();
+    }
+
+    public function test_the_companys_logo_and_stamp_are_on_what_is_posted(): void
+    {
+        Storage::fake(Company::LOGO_DISK);
+        Storage::fake(SignatureStamp::disk());
+        Storage::disk(Company::LOGO_DISK)->put('company-logos/a.png', 'the-logo');
+        $stamp = SignatureStamp::create(['name' => 'Seal', 'kind' => 'stamp', 'user_id' => $this->manager->id, 'is_shared' => true, 'path' => SignatureStamp::storeImage('the-stamp'), 'width_mm' => 35, 'disk' => SignatureStamp::disk()]);
+        $this->company->update(['invoice_logo' => 'company-logos/a.png', 'invoice_stamp_id' => $stamp->id, 'invoice_email' => 'office@example.com', 'invoice_phone' => 'T 04']);
+        [$logo, $seal] = [base64_encode('the-logo'), base64_encode('the-stamp')];
+
+        $invoice = $this->document(TradeDocumentKind::INVOICE, 100, post: false);
+        $this->get(route('accounting.tax-invoice.print', $invoice))->assertSee($logo)->assertSee('office@example.com')->assertDontSee($seal);
+        app(TradeDocuments::class)->post($invoice, $this->keeper);
+        $this->get(route('accounting.tax-invoice.print', $invoice))->assertSee($seal);
+
+        $receipt = $this->money(MoneyEntryKind::RECEIPT, ['trade_document_id' => $invoice->id, 'net' => 105]);
+        $this->get(route('accounting.receipt.print', $receipt))->assertSee($logo)->assertSee('T 04 - E office@example.com')->assertDontSee($seal);
+        app(MoneyEntries::class)->post($receipt, $this->keeper);
+        $this->get(route('accounting.receipt.print', $receipt))->assertSee($seal);
+
+        // No longer the office's: it is on nothing printed from then on.
+        $stamp->update(['is_shared' => false]);
+        $this->get(route('accounting.receipt.print', $receipt))->assertDontSee($seal);
+    }
+
+    public function test_the_stamp_is_chosen_by_whoever_may_use_the_offices(): void
+    {
+        $stamp = SignatureStamp::create(['name' => 'Seal', 'kind' => 'stamp', 'user_id' => $this->manager->id, 'is_shared' => true, 'path' => 'x.png', 'width_mm' => 35, 'disk' => SignatureStamp::disk()]);
+        $own = SignatureStamp::create(['name' => 'Private seal', 'kind' => 'stamp', 'user_id' => $this->manager->id, 'is_shared' => false, 'path' => 'y.png', 'width_mm' => 35, 'disk' => SignatureStamp::disk()]);
+        $edit = ['ViewAny:Company', 'View:Company', 'Update:Company'];
+
+        $this->actingAs($this->userWith($edit));
+        Livewire::test(EditCompany::class, ['record' => $this->company->id])->assertFormFieldDisabled('invoice_stamp_id');
+
+        $this->actingAs($this->userWith([...$edit, ScreenPermissions::SHARED_SIGNATURES]));
+        Livewire::test(EditCompany::class, ['record' => $this->company->id])
+            ->fillForm(['invoice_stamp_id' => $own->id])->call('save')->assertHasFormErrors(['invoice_stamp_id'])
+            ->fillForm(['invoice_stamp_id' => $stamp->id])->call('save')->assertHasNoFormErrors();
+        $this->assertSame($stamp->id, (int) $this->company->refresh()->invoice_stamp_id);
     }
 
     public function test_a_credit_note_is_made_from_the_invoice_page(): void
