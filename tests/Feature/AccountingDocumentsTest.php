@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\BookEntryStatus;
+use App\Enums\CreditReason;
 use App\Enums\FeeType;
 use App\Enums\MoneyEntryKind;
 use App\Enums\MoneyMethod;
@@ -30,6 +31,7 @@ use App\Filament\Mms\Resources\TradeDocuments\Pages\ViewSupplierBill;
 use App\Filament\Mms\Resources\TradeDocuments\Pages\ViewTaxInvoice;
 use App\Models\Allocation;
 use App\Models\Company;
+use App\Models\Court;
 use App\Models\Fee;
 use App\Models\JournalLine;
 use App\Models\LedgerAccount;
@@ -389,7 +391,7 @@ class AccountingDocumentsTest extends TestCase
         $returns->addFromBefore($this->company, VatEntry::OUTPUT, VatCode::STANDARD, 200, 10, Carbon::parse('2026-12-31'), 'December');
 
         $boxes = $returns->boxes($this->company, $end);
-        $this->assertSame([1200.0, 60.0], array_values($boxes['1']));
+        $this->assertSame([1200.0, 60.0], array_values($boxes['1b']));
         $this->assertSame([5.0, 65.0, 25.0, 40.0], [$boxes['3']['vat'], $boxes['12']['vat'], $boxes['13']['vat'], $boxes['14']['vat']]);
 
         // A draft of the period waits: not yet.
@@ -404,11 +406,54 @@ class AccountingDocumentsTest extends TestCase
         // Posted late: on the next one.
         $this->document(TradeDocumentKind::INVOICE, 100);
         $this->assertSame(40.0, $returns->boxes($this->company, $end)['14']['vat']);
-        $this->assertSame(9100.0, $returns->boxes($this->company, Carbon::parse('2027-05-31'))['1']['net']);
+        $this->assertSame(9100.0, $returns->boxes($this->company, Carbon::parse('2027-05-31'))['1b']['net']);
 
         $returns->withdraw($return, $this->manager, 'Wrong');
         $this->assertSame([0.0, 0], [$this->balance('vat_due'), VatReturn::query()->count()]);
-        $this->assertSame(1300.0, $returns->boxes($this->company, $end)['1']['net']);
+        $this->assertSame(1300.0, $returns->boxes($this->company, $end)['1b']['net']);
+    }
+
+    public function test_a_sale_is_on_the_return_under_its_emirate(): void
+    {
+        $returns = app(VatReturns::class);
+        $end = Carbon::parse('2027-03-31');
+        $boxes = fn (): array => collect($returns->rows($this->company, $end))->filter(fn (array $row): bool => str_starts_with($row['box'], '1') && strlen($row['box']) === 2 && ! is_numeric($row['box']))->pluck('net', 'box')->filter()->all();
+        $court = Court::factory()->create(['emirate' => 'sharjah', 'party_id' => Party::create(['name' => 'Court One'])->id]);
+        $matter = Matter::factory()->create(['court_id' => $court->id]);
+
+        // Nothing known: Dubai. The court invoiced; the matter's court, for a client of no emirate; the client's own; one chosen.
+        $this->document(TradeDocumentKind::INVOICE, 1000);
+        $this->document(TradeDocumentKind::INVOICE, 200, more: ['party_id' => $court->party_id]);
+        $this->document(TradeDocumentKind::INVOICE, 30, more: ['matter_id' => $matter->id]);
+        $this->client->update(['e_invoice' => ['region' => 'AJM']]);
+        $invoice = $this->document(TradeDocumentKind::INVOICE, 4, more: ['matter_id' => $matter->id]);
+        $this->document(TradeDocumentKind::INVOICE, 5, more: ['emirate' => 'fujairah']);
+        $this->assertSame(['1b' => 1000.0, '1c' => 230.0, '1d' => 4.0, '1g' => 5.0], $boxes());
+
+        // A credit note is where its invoice is, whatever the client's is since.
+        $this->client->update(['e_invoice' => ['region' => 'AUH']]);
+        $note = app(TradeDocuments::class)->draftCredit($invoice);
+        $note->update(['credit_reason' => CreditReason::cases()[0], 'description' => 'Agreed']);
+        app(TradeDocuments::class)->post($note, $this->keeper);
+        $this->assertSame(['1b' => 1000.0, '1c' => 230.0, '1g' => 5.0], $boxes());
+
+        // Collected with no invoice: by the matter's court.
+        $this->recordCollections($this->collect($this->fee($matter, FeeType::EXPERT_FEE, 60, 3), 63));
+        $this->assertSame(290.0, $boxes()['1c']);
+
+        // Put under another on the return, until it is filed; and all seven are on it, in order, as it was filed.
+        $entry = VatEntry::query()->where('net', 5)->sole();
+        $page = Livewire::test(VatReturnsPage::class)->callAction(TestAction::make('emirate')->table($entry), ['emirate' => 'abu_dhabi'])->assertHasNoFormErrors();
+        $this->assertSame(['1a' => 5.0, '1b' => 1000.0, '1c' => 290.0], $boxes());
+        Carbon::setTestNow('2027-04-10 10:00:00');
+        $returns->file($this->company, $end, now(), null, $this->keeper);
+        $this->assertSame(['1a', '1b', '1c', '1d', '1e', '1f', '1g', '3', '4', '5', '8', '9', '10', '11', '12', '13', '14'], array_column($returns->rows($this->company, $end), 'box'));
+        $this->assertSame(['1a' => 5.0, '1b' => 1000.0, '1c' => 290.0], $boxes());
+        Livewire::test(VatReturnsPage::class)->set('filters.period', '2027-03-31')->assertActionHidden(TestAction::make('emirate')->table($entry->refresh()));
+
+        // One filed before they were told apart.
+        VatReturn::query()->sole()->update(['boxes' => ['1' => ['net' => 9, 'vat' => 0.45]]]);
+        $this->assertSame(['1b' => 9.0], $boxes());
     }
 
     public function test_a_cancelled_documents_vat_is_taken_back(): void

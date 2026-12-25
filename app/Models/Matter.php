@@ -68,6 +68,7 @@ class Matter extends Model implements AttachmentOwner
         'is_office_work',
         'received_at',
         'custom_fields',
+        'invoice_party_id',
     ];
 
     protected array $dates = [
@@ -268,6 +269,12 @@ class Matter extends Model implements AttachmentOwner
     public function parent(): BelongsTo
     {
         return $this->belongsTo(Matter::class, 'parent_id');
+    }
+
+    /** Whom its fees are invoiced to, when it says so itself (FeeInvoices::customerOf()). @return BelongsTo<Party, $this> */
+    public function invoiceParty(): BelongsTo
+    {
+        return $this->belongsTo(Party::class, 'invoice_party_id');
     }
 
     public function court(): BelongsTo

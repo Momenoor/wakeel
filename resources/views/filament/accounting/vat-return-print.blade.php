@@ -71,6 +71,7 @@
                     <th>{{ __('Date') }}</th>
                     <th>{{ __('Kind') }}</th>
                     <th>{{ __('VAT') }}</th>
+                    <th>{{ __('Emirate') }}</th>
                     <th>{{ __('Description') }}</th>
                     <th>{{ __('Voucher') }}</th>
                     <th class="amount">{{ __('Amount') }}</th>
@@ -83,6 +84,7 @@
                         <td class="nowrap">{{ \App\Support\Dates::date($entry->date) }}</td>
                         <td>{{ $entry->side === \App\Models\VatEntry::OUTPUT ? __('Sales') : __('Expenses') }}</td>
                         <td>{{ $entry->code->getLabel() }}</td>
+                        <td>{{ $entry->byEmirate() ? \App\Services\Accounting\SupplyEmirate::label($entry->emirate) : '—' }}</td>
                         <td>{{ implode(' — ', array_filter([$entry->party?->name, $entry->description])) ?: '—' }}</td>
                         <td class="nowrap">{{ $entry->voucher?->number() ?? __('Before the books') }}</td>
                         <td class="amount">{{ number_format((float) $entry->net, 2) }}</td>

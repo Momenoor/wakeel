@@ -15,10 +15,11 @@ final class LinePosting
 {
     /**
      * @param  int  $direction  1, or -1 on a note that reduces an invoice or a bill
+     * @param  string|null  $emirate  of a sale (SupplyEmirate)
      * @param  string  $currency  what the line is in; the ledger and the VAT are in dirhams, at $rate
      * @return array{ledger: list<array<string, mixed>>, vat: list<array<string, mixed>>} for JournalVouchers::record() and VatEntry
      */
-    public static function of(TradeDocumentLine|MoneyLine $line, bool $sale, int $direction, ?int $partyId, string $currency = Currency::CODE, float $rate = 1.0): array
+    public static function of(TradeDocumentLine|MoneyLine $line, bool $sale, int $direction, ?int $partyId, string $currency = Currency::CODE, float $rate = 1.0, ?string $emirate = null): array
     {
         [$net, $vat] = array_map(fn (float $amount): float => $amount * $direction, self::inDirhams($line, $rate));
         $code = $line->vat_code;
@@ -36,7 +37,7 @@ final class LinePosting
                     [...$about, 'account' => $line->ledger_account_id, 'amount' => -$net, ...$in(-$netIn)],
                     ...($vat !== 0.0 ? [[...$about, 'account' => $account('vat_payable'), 'amount' => -$vat, ...$in(-$vatIn)]] : []),
                 ],
-                'vat' => $code === VatCode::OUT_OF_SCOPE ? [] : [$vatRow(VatEntry::OUTPUT)],
+                'vat' => $code === VatCode::OUT_OF_SCOPE ? [] : [[...$vatRow(VatEntry::OUTPUT), 'emirate' => $emirate]],
             ];
         }
 

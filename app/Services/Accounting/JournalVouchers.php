@@ -165,7 +165,7 @@ class JournalVouchers
 
             foreach ($voucher->vatEntries as $entry) {
                 $reversal->vatEntries()->create([
-                    ...$entry->only(['company_id', 'side', 'code', 'party_id']),
+                    ...$entry->only(['company_id', 'side', 'code', 'emirate', 'party_id']),
                     'date' => $date->toDateString(),
                     'net' => -(float) $entry->net,
                     'vat' => -(float) $entry->vat,

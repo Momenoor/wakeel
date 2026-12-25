@@ -336,7 +336,8 @@ class MoneyEntries
                 continue;
             }
 
-            $posting = LinePosting::of($line, $receipt, 1, $line->party_id ?? $entry->party_id, $entry->currency, $rate);
+            $posting = LinePosting::of($line, $receipt, 1, $line->party_id ?? $entry->party_id, $entry->currency, $rate,
+                $receipt ? SupplyEmirate::of($line->party ?? $entry->party, $line->matter ?? $entry->matter) : null);
             $ledger = [...$ledger, ...$posting['ledger']];
             $vat = [...$vat, ...$posting['vat']];
         }

@@ -37,6 +37,7 @@ class TradeDocument extends Model implements AttachmentOwner
         'rate',
         'credits_id',
         'credit_reason',
+        'emirate',
     ];
 
     protected $attributes = [

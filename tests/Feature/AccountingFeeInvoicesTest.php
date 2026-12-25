@@ -10,10 +10,12 @@ use App\Filament\Mms\Resources\BankStatements\Pages\ViewBankStatement;
 use App\Filament\Mms\Resources\Matters\Pages\EditMatter;
 use App\Filament\Mms\Resources\Matters\Pages\ViewMatter;
 use App\Filament\Mms\Resources\MoneyEntries\Pages\ListReceipts;
+use App\Filament\Mms\Resources\TradeDocuments\Pages\CreateTaxInvoice;
 use App\Filament\Mms\Resources\TradeDocuments\Pages\ListTaxInvoices;
 use App\Models\Allocation;
 use App\Models\BankStatement;
 use App\Models\Company;
+use App\Models\Court;
 use App\Models\Fee;
 use App\Models\LedgerAccount;
 use App\Models\Matter;
@@ -31,6 +33,7 @@ use App\Support\ScreenPermissions;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Tests\Support\KeepsBooks;
@@ -55,7 +58,8 @@ class AccountingFeeInvoicesTest extends TestCase
         $this->bank = $this->bank('1190');
         $this->may('ViewAny:Matter', 'View:Matter', 'Update:Matter', 'CreateFee:Matter', 'UpdateFee:Matter', 'DeleteFee:Matter', 'CollectFee:Matter', ScreenPermissions::MATTER_FEES_TAB);
 
-        $this->matter = Matter::factory()->create(['next_session_date' => '2027-04-01', 'level' => 'first_instance']);
+        // Of a court that is not invoiced: to its plaintiff.
+        $this->matter = Matter::factory()->create(['next_session_date' => '2027-04-01', 'level' => 'first_instance', 'court_id' => Court::factory()->create(['is_invoiced' => false])]);
         $this->party(Party::create(['name' => 'Defendant One']), 'defendant');
         $this->plaintiff = Party::create(['name' => 'Plaintiff One']);
         $this->party($this->plaintiff, 'plaintiff');
@@ -114,6 +118,64 @@ class AccountingFeeInvoicesTest extends TestCase
         // To whoever is chosen, and to them again the next time.
         $this->addFee(['type' => FeeType::EXPERT_FEE->value, 'amount' => 700, 'date' => '2027-03-11', 'party_id' => $this->client->id])->assertHasNoFormErrors();
         $this->assertSame($this->client->id, app(FeeInvoices::class)->customerOf($this->matter)->id);
+    }
+
+    public function test_a_matters_fees_are_invoiced_to_its_court_or_to_its_only_party(): void
+    {
+        $court = $this->matter->court;
+        $court->update(['name' => 'محكمة الاختبار', 'is_invoiced' => true, 'emirate' => 'sharjah']);
+        $invoices = app(FeeInvoices::class);
+
+        $this->addFee(['type' => FeeType::EXPERT_FEE->value, 'amount' => 1000, 'date' => '2027-03-10'])->assertHasNoFormErrors();
+        $invoice = TradeDocument::sole();
+        $this->assertSame(['محكمة الاختبار', ['customer'], $court->refresh()->party_id], [$invoice->party->name, $invoice->party->role['role'], $invoice->party_id]);
+        $this->assertSame('sharjah', app(TradeDocuments::class)->post($invoice, $this->keeper)->emirate);
+
+        // Its customer again on another matter, not made twice; and offered there to choose.
+        $other = Matter::factory()->create(['court_id' => $court->id]);
+        $this->assertSame($invoice->party_id, $invoices->customerOf($other)->id);
+        $this->assertArrayHasKey($invoice->party_id, $invoices->partiesOf([$other->id]));
+
+        // Of one party, with who represents them or without: to them, the court being what it is.
+        MatterParty::create(['matter_id' => $other->id, 'party_id' => $this->client->id, 'role' => 'party', 'type' => 'defendant']);
+        $this->assertSame($this->client->id, $invoices->customerOf($other)->id);
+
+        // And to whom the matter says, before all.
+        Livewire::test(EditMatter::class, ['record' => $this->matter->id])->assertFormFieldVisible('invoice_party_id')
+            ->fillForm(['invoice_party_id' => $this->plaintiff->id])->call('save')->assertHasNoFormErrors();
+        $this->assertSame($this->plaintiff->id, $invoices->customerOf($this->matter->refresh())->id);
+        $this->assertNull($invoices->customerOfAll(collect([$this->matter, $other])));
+    }
+
+    public function test_an_invoice_made_by_hand_takes_the_matters_customer_and_an_emirate_can_be_chosen(): void
+    {
+        $this->may('Create:TradeDocument', 'ViewAny:TradeDocument', 'View:TradeDocument');
+        $this->matter->court->update(['is_invoiced' => true, 'emirate' => 'ajman']);
+
+        $page = Livewire::test(CreateTaxInvoice::class)->fillForm(['matter_id' => $this->matter->id]);
+        $page->assertSee(__('By the customer and the court: :emirate', ['emirate' => __('Ajman')]))
+            ->assertSet('data.party_id', $this->matter->court->refresh()->party_id);
+        // One chosen before stays.
+        $page->fillForm(['party_id' => $this->client->id])->fillForm(['matter_id' => null])->fillForm(['matter_id' => $this->matter->id])->assertSet('data.party_id', $this->client->id);
+        $page->set('data.lines', ['a' => ['description' => 'Work', 'ledger_account_id' => LedgerAccount::system('fee_income')->id, 'quantity' => 1, 'unit_price' => 100, 'vat_code' => 'standard', 'vat' => 5]])
+            ->fillForm(['date' => '2027-03-10', 'emirate' => 'fujairah'])->call('create')->assertHasNoFormErrors();
+        $this->assertSame('fujairah', app(TradeDocuments::class)->post(TradeDocument::sole(), $this->keeper)->emirate);
+    }
+
+    public function test_the_courts_there_get_their_emirate_and_customer_by_name(): void
+    {
+        $migration = require database_path('migrations/2020_01_01_000282_accounting_invoices_to_courts_and_emirates.php');
+        $migration->down();
+        $customer = fn (string $name): int => Party::create(['name' => $name, 'role' => ['role' => ['customer']]])->id;
+        [$dubai, $sharjah, $centre, $rents] = [$customer('Dubai Court'), $customer('Sharjah Court'), $customer('Dubai Arbitration Center.'), $customer('Rental Disputes Center')];
+        $ids = collect(['محاكم دبي', 'محكمة الشارقة', 'محكمة ابوظبي', 'محكمة ام القوين', 'محكمة كلباء', 'مركز دبي للتحكيم الدولي', 'منازعات ايجارية دبي', 'منازعات ايجارية رأس الخيمة', 'محكمة النقض', 'استشاري'])
+            ->mapWithKeys(fn (string $name): array => [$name => DB::table('courts')->insertGetId(['name' => $name])]);
+        $migration->up();
+
+        $this->assertSame([
+            ['dubai', $dubai, true], ['sharjah', $sharjah, true], ['abu_dhabi', null, true], ['umm_al_quwain', null, true], ['sharjah', null, true],
+            ['dubai', $centre, true], ['dubai', $rents, true], ['ras_al_khaimah', null, true], [null, null, true], [null, null, false],
+        ], $ids->map(fn (int $id): array => array_values(Court::find($id)->only(['emirate', 'party_id', 'is_invoiced'])))->values()->all());
     }
 
     public function test_the_fees_added_on_the_matters_form_are_invoiced_together(): void

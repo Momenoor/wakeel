@@ -11,6 +11,7 @@ use App\Filament\Support\EntryTable;
 use App\Models\MoneyLine;
 use App\Models\TradeDocument;
 use App\Models\TradeDocumentLine;
+use App\Services\Accounting\SupplyEmirate;
 use App\Support\Currency;
 use App\Support\MatterSearch;
 use Filament\Infolists\Components\TextEntry;
@@ -49,6 +50,9 @@ class TradeDocumentInfolist
                             ->visible(fn (TradeDocument $record): bool => $record->isPosted() && ! $record->kind->reduces()),
                         TextEntry::make('matter')->label(__('Matter'))->placeholder('—')
                             ->state(fn (TradeDocument $record): ?string => $record->matter ? MatterSearch::label($record->matter, short: true) : null),
+                        TextEntry::make('emirate')->label(__('Emirate on the VAT return'))
+                            ->state(fn (TradeDocument $record): string => SupplyEmirate::label($record->emirate ?? SupplyEmirate::of($record->party, $record->matter)))
+                            ->visible(fn (TradeDocument $record): bool => $record->kind->isSale()),
                         TextEntry::make('credits')->label(__('Reduces'))->color('primary')
                             ->state(fn (TradeDocument $record): ?string => $record->credits?->displayNumber())
                             ->url(fn (TradeDocument $record): ?string => $record->credits ? TradeDocumentResource::urlOf($record->credits) : null)

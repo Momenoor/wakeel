@@ -76,7 +76,7 @@ Two panels, each a module that can be switched on per installation:
 ### Accounting
 - Five menu items, their screens as tabs inside: Sales, Purchases, Bank and cash, Books, Reports and VAT; each row leads to its next step (issue, receive, pay, credit, print).
 - One chart of accounts with a separate set of books for each company: journal vouchers with approval, closed months, general ledger, trial balance.
-- Tax invoices, credit notes, receipts, supplier bills and payments linked to matters and their collections; what is owed by age; the VAT return.
+- Tax invoices, credit notes, receipts, supplier bills and payments linked to matters and their collections; what is owed by age; the VAT return, its sales by emirate. A matter's fees are invoiced to its court, or to its party when it has only one, unless another is chosen.
 - Any currency, always with its value in dirhams, and exchange differences counted at a month's end.
 - Invoice, credit note and receipt designs edited like the letters, for every company or one.
 - Chart of accounts, customers, suppliers and opening balances from QuickBooks: on the page "From QuickBooks" (each file, or all at once on books emptied first), or from its exports in `storage/app/private/quickbooks` with `php artisan db:seed --class=AccountingBooksSeeder` (books still empty when Wakeel is updated are filled from them by the update). `php artisan accounting:reset` empties the books and keeps the chart of accounts, after a backup; `--seed` fills them again.

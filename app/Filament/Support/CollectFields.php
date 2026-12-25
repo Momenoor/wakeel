@@ -99,7 +99,7 @@ final class CollectFields
     }
 
     /**
-     * Who the invoice is made to: a party of the matter, or any other.
+     * Who the invoice is made to: its court, a party of the matter, or any other.
      *
      * @param  Closure(Get): bool  $visible
      * @param  Closure(Get): list<int>  $matters
@@ -108,7 +108,7 @@ final class CollectFields
     {
         return BookFields::party(__('Invoice to'), 'customer')
             ->options(fn (Get $get): array => app(FeeInvoices::class)->partiesOf($matters($get)))
-            ->helperText(__('A fee ticked has no invoice: it is made to them, issued, and marked paid. Issued, it can only be credited. Empty: no invoice, as for what a court pays.'))
+            ->helperText(__('A fee ticked has no invoice: it is made to them, issued, and marked paid. Issued, it can only be credited. Empty: no invoice.'))
             ->visible(fn (Get $get): bool => auth()->user()->can('Create:TradeDocument') && auth()->user()->can('Post:TradeDocument') && $visible($get));
     }
 

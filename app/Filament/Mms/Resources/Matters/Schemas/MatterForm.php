@@ -6,6 +6,7 @@ use App\Enums\FeeType;
 use App\Enums\MatterDifficulty;
 use App\Enums\MatterLevel;
 use App\Filament\Mms\Resources\Parties\Schemas\PartyForm;
+use App\Filament\Support\BookFields;
 use App\Filament\Support\CustomFieldInput;
 use App\Filament\Support\FeeVatFields;
 use App\Models\Fee;
@@ -14,6 +15,7 @@ use App\Models\Matter;
 use App\Models\MatterParty;
 use App\Models\Party;
 use App\Models\Type;
+use App\Services\Accounting\FeeInvoices;
 use App\Services\MMS\IncentiveReversals;
 use App\Services\MMS\MarketingCommissions;
 use Closure;
@@ -461,6 +463,11 @@ class MatterForm
                                 Section::make(__('Fees'))
                                     ->visible(fn () => auth()->user()->can('CreateFee:Matter') || auth()->user()->can('UpdateFee:Matter'))
                                     ->schema([
+                                        BookFields::party(__('Invoice to'), 'customer', 'invoice_party_id')
+                                            ->options(fn (?Matter $record): array => $record ? app(FeeInvoices::class)->partiesOf([(int) $record->getKey()]) : [])
+                                            ->placeholder(__('Its court, or its party when it has only one'))
+                                            ->helperText(__('For the invoices made from now on. One already made as a draft is changed on the invoice.'))
+                                            ->visible(fn (): bool => FeeInvoices::inUse()),
                                         Repeater::make('fees')
                                             ->label(__('Fees'))
                                             ->relationship('fees')

@@ -6,9 +6,12 @@ use App\Enums\CreditReason;
 use App\Enums\TradeDocumentKind;
 use App\Enums\VatCode;
 use App\Filament\Support\BookFields;
+use App\Filament\Support\CollectFields;
 use App\Models\LedgerAccount;
+use App\Models\Matter;
 use App\Models\Party;
 use App\Models\TradeDocument;
+use App\Services\Accounting\SupplyEmirate;
 use App\Support\Currency;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
@@ -39,6 +42,7 @@ class TradeDocumentForm
                             // From a customer's or supplier's row (BookActions::new()).
                             ->default(fn (): ?int => Party::query()->whereKey(request()->integer('party'))->value('id'))
                             ->required()
+                            ->live()
                             ->disabled($isNote),
                         ...($sale ? [] : [
                             TextInput::make('number')
@@ -61,7 +65,17 @@ class TradeDocumentForm
                             ->label(__('Due date'))
                             ->afterOrEqual('date')
                             ->hidden($isNote),
-                        BookFields::matter(),
+                        // Its court, or its party, comes with it.
+                        BookFields::matter()
+                            ->live()
+                            ->afterStateUpdated(fn (Get $get, Set $set, $state) => $sale && blank($get('party_id')) ? $set('party_id', CollectFields::customer($state)) : null),
+                        ...($sale ? [
+                            Select::make('emirate')
+                                ->label(__('Emirate on the VAT return'))
+                                ->options(SupplyEmirate::options())
+                                ->placeholder(fn (Get $get): string => __('By the customer and the court: :emirate', ['emirate' => SupplyEmirate::label(SupplyEmirate::of(Party::remembered($get('party_id')), filled($get('matter_id')) ? Matter::query()->withTrashed()->find($get('matter_id')) : null))]))
+                                ->disabled($isNote),
+                        ] : []),
                         // A note is in what it reduces is in, at its rate.
                         BookFields::currency()->disabled($isNote),
                         BookFields::rate()->disabled($isNote),

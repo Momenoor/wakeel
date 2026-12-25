@@ -24,6 +24,7 @@ class VatEntry extends Model
         'code',
         'net',
         'vat',
+        'emirate',
         'party_id',
         'description',
     ];
@@ -36,6 +37,12 @@ class VatEntry extends Model
             'net' => 'decimal:2',
             'vat' => 'decimal:2',
         ];
+    }
+
+    /** Whether the return tells its emirate: a standard rated sale. */
+    public function byEmirate(): bool
+    {
+        return $this->side === self::OUTPUT && $this->code === VatCode::STANDARD;
     }
 
     /** @return BelongsTo<JournalVoucher, $this> */

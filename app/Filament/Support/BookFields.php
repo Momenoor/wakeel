@@ -36,9 +36,9 @@ final class BookFields
     }
 
     /** A customer or a supplier: any party, or one added here. */
-    public static function party(string $label, string $role): Select
+    public static function party(string $label, string $role, string $name = 'party_id'): Select
     {
-        return Select::make('party_id')
+        return Select::make($name)
             ->label($label)
             ->searchable()
             ->getSearchResultsUsing(fn (string $search): array => Party::query()->where('name', 'like', '%'.$search.'%')->orderBy('name')->limit(50)->pluck('name', 'id')->all())

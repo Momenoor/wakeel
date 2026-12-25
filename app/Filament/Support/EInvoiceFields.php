@@ -19,12 +19,12 @@ class EInvoiceFields
         $business = fn (Get $get): bool => ! $get('not_in_business');
 
         return self::section()
-            ->description(__('For the electronic invoices to this customer. A supplier\'s bills need none of it.'))
+            ->description(__('For the electronic invoices to this customer; its emirate is also where its sales are on the VAT return. A supplier\'s bills need none of it.'))
             ->collapsed()
             ->schema([
                 Toggle::make('not_in_business')->label(__('A private individual, not in business'))->helperText(__('No electronic invoice is needed for one.'))->live()->columnSpanFull(),
                 Select::make('country')->label(__('Country'))->options(fn (): array => EInvoiceParty::countries())->placeholder(EInvoiceParty::countries()['AE'])->searchable()->live()->visible($business),
-                Select::make('region')->label(__('Emirate'))->options(fn (): array => self::emirates())->visible(fn (Get $get): bool => $business($get) && ! $foreign($get)),
+                Select::make('region')->label(__('Emirate'))->options(fn (): array => self::emirates())->visible(fn (Get $get): bool => ! $business($get) || ! $foreign($get)),
                 TextInput::make('region')->label(__('State or province'))->maxLength(100)->visible(fn (Get $get): bool => $business($get) && $foreign($get)),
                 self::street()->visible($business),
                 self::city()->visible($business),

@@ -236,8 +236,9 @@ class MatterMoney extends Page implements HasTable
                     ->modalDescription(__('One draft invoice of the fees chosen, a line each. Check it, then issue it.'))
                     ->schema(fn (Collection $records): array => [
                         BookFields::party(__('Customer'), 'customer')
-                            // The matter's own parties first.
+                            // The matter's own parties and court first.
                             ->options(fn (): array => app(FeeInvoices::class)->partiesOf($records->pluck('matter_id')))
+                            ->default(fn (): ?int => app(FeeInvoices::class)->customerOfAll($records->pluck('matter')))
                             ->required(),
                         DatePicker::make('date')->label(__('Invoice date'))->default(now())->required(),
                         DatePicker::make('due_date')->label(__('Due date'))->afterOrEqual('date'),

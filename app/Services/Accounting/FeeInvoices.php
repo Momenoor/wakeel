@@ -42,23 +42,39 @@ class FeeInvoices
         };
     }
 
-    /** Who a matter's fees are invoiced to unless told otherwise: as last time, else its first plaintiff, else its first party. */
+    /**
+     * Who a matter's fees are invoiced to unless told otherwise: whom the matter says, else as last time, else its court —
+     * or, on a matter of one party, or of no court that is invoiced, that party: the first plaintiff, or the first there is.
+     */
     public function customerOf(Matter $matter): ?Party
     {
-        if ($last = $this->lastInvoice($matter)?->party) {
-            return $last;
+        if ($told = $matter->invoiceParty ?? $this->lastInvoice($matter)?->party) {
+            return $told;
         }
 
         $parties = $matter->mainPartiesOnly()->with('party')->orderBy('id')->get()->filter(fn ($row): bool => $row->party !== null);
 
-        return ($parties->firstWhere('type', 'plaintiff') ?? $parties->first())?->party;
+        return ($parties->unique('party_id')->count() === 1 ? null : $matter->court?->customer())
+            ?? ($parties->firstWhere('type', 'plaintiff') ?? $parties->first())?->party;
     }
 
-    /** The parties of matters, to choose the customer from. @param iterable<int> $matterIds @return array<int, string> */
+    /** The one customer several matters have; null when they differ. @param Collection<int, Matter|null> $matters */
+    public function customerOfAll(Collection $matters): ?int
+    {
+        $customers = $matters->filter()->unique('id')->map(fn (Matter $matter): ?int => $this->customerOf($matter)?->getKey())->unique();
+
+        return $customers->count() === 1 ? $customers->first() : null;
+    }
+
+    /** The parties of matters and their courts, to choose the customer from. @param iterable<int> $matterIds @return array<int, string> */
     public function partiesOf(iterable $matterIds): array
     {
+        $ids = collect($matterIds)->unique()->all();
+
         return Party::query()
-            ->whereIn('id', DB::table('matter_party')->whereIn('matter_id', collect($matterIds)->unique()->all())->select('party_id'))
+            ->where(fn (Builder $query) => $query
+                ->whereIn('id', DB::table('matter_party')->whereIn('matter_id', $ids)->select('party_id'))
+                ->orWhereIn('id', DB::table('courts')->whereIn('id', DB::table('matters')->whereIn('id', $ids)->select('court_id'))->whereNotNull('party_id')->select('party_id')))
             ->orderBy('name')->pluck('name', 'id')->all();
     }
 

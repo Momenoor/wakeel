@@ -13,6 +13,7 @@ use App\Filament\Support\EntryTable;
 use App\Models\Company;
 use App\Models\VatEntry;
 use App\Models\VatReturn;
+use App\Services\Accounting\SupplyEmirate;
 use App\Services\Accounting\VatReturns as Returns;
 use App\Support\Dates;
 use App\Support\ReportExcelAction;
@@ -181,8 +182,10 @@ class VatReturns extends Page implements HasTable
                     ->color('gray')
                     ->modalDescription(__('Figures of this period from the program used before, dated before the books start. They are on the return only: the opening balances already have them.'))
                     ->schema([
-                        Select::make('side')->label(__('Kind'))->options([VatEntry::OUTPUT => __('Sales'), VatEntry::INPUT => __('Expenses')])->default(VatEntry::OUTPUT)->selectablePlaceholder(false)->required(),
+                        Select::make('side')->label(__('Kind'))->options([VatEntry::OUTPUT => __('Sales'), VatEntry::INPUT => __('Expenses')])->default(VatEntry::OUTPUT)->selectablePlaceholder(false)->required()->live(),
                         Select::make('code')->label(__('VAT'))->options(collect(VatCode::optionsFor(false))->except(VatCode::OUT_OF_SCOPE->value)->all())->default(VatCode::STANDARD->value)->selectablePlaceholder(false)->required()->live(),
+                        Select::make('emirate')->label(__('Emirate'))->options(SupplyEmirate::options())->default(SupplyEmirate::DEFAULT)->selectablePlaceholder(false)->required()
+                            ->visible(fn (Get $get): bool => $get('side') === VatEntry::OUTPUT && BookFields::code($get('code')) === VatCode::STANDARD),
                         BookFields::amount('net', __('Before VAT'))->required(),
                         BookFields::amount('vat', __('VAT amount'))->default(0)->visible(fn (Get $get): bool => BookFields::code($get('code'))->hasVat()),
                         DatePicker::make('date')->label(__('Date'))->default(fn (): ?string => $this->company()?->books_start_on->copy()->subDay()->toDateString())->required(),
@@ -190,7 +193,7 @@ class VatReturns extends Page implements HasTable
                     ])
                     ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::FILE_VAT_RETURN))
                     ->visible(fn (): bool => ($company = $this->company()) !== null && $this->filed() === null && app(Returns::class)->periodOf($company, $this->periodEnd())[0]->lt($company->books_start_on))
-                    ->action(fn (array $data) => BookFields::attempt(fn () => app(Returns::class)->addFromBefore($this->company(), $data['side'], BookFields::code($data['code']), (float) $data['net'], (float) ($data['vat'] ?? 0), Carbon::parse($data['date']), $data['description']), __('Added.'))),
+                    ->action(fn (array $data) => BookFields::attempt(fn () => app(Returns::class)->addFromBefore($this->company(), $data['side'], BookFields::code($data['code']), (float) $data['net'], (float) ($data['vat'] ?? 0), Carbon::parse($data['date']), $data['description'], $data['emirate'] ?? null), __('Added.'))),
                 Action::make('periods')
                     ->label(__('Change the periods'))
                     ->icon('heroicon-o-calendar-days')
@@ -231,6 +234,8 @@ class VatReturns extends Page implements HasTable
                 TextColumn::make('date')->label(__('Date'))->date()->sortable(),
                 TextColumn::make('side')->label(__('Kind'))->formatStateUsing(fn (string $state): string => $state === VatEntry::OUTPUT ? __('Sales') : __('Expenses')),
                 TextColumn::make('code')->toggledHiddenOnPhone()->label(__('VAT')),
+                TextColumn::make('emirate')->toggledHiddenOnPhone()->label(__('Emirate'))->placeholder('—')
+                    ->state(fn (VatEntry $record): ?string => $record->byEmirate() ? SupplyEmirate::label($record->emirate) : null),
                 TextColumn::make('party.name')->toggledHiddenOnPhone()->label(__('Party'))->placeholder('—'),
                 TextColumn::make('description')->toggledHiddenOnPhone()->label(__('Description'))->placeholder('—')->limit(60)->wrap(),
                 TextColumn::make('voucher')->label(__('Voucher'))->color('primary')
@@ -241,6 +246,17 @@ class VatReturns extends Page implements HasTable
                 TextColumn::make('vat')->label(__('VAT amount'))->aed()->alignEnd(),
             ])
             ->recordActions([
+                Action::make('emirate')
+                    ->label(__('Change the emirate'))
+                    ->iconButton()
+                    ->icon('heroicon-o-map-pin')
+                    ->color('gray')
+                    ->fillForm(fn (VatEntry $record): array => ['emirate' => $record->emirate ?? SupplyEmirate::DEFAULT])
+                    ->schema([Select::make('emirate')->label(__('Emirate'))->options(SupplyEmirate::options())->selectablePlaceholder(false)->required()])
+                    ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::FILE_VAT_RETURN))
+                    // Which line of the return it is on, and nothing of the books: until it is filed.
+                    ->visible(fn (VatEntry $record): bool => $record->byEmirate() && $record->vat_return_id === null)
+                    ->action(fn (VatEntry $record, array $data) => $record->update(['emirate' => $data['emirate']])),
                 Action::make('delete')
                     ->label(__('Delete'))
                     ->iconButton()

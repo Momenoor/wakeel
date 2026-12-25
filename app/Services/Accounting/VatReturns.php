@@ -93,8 +93,20 @@ class VatReturns
         $box = fn (string $key): array => ['net' => round((float) ($sums[$key]->net ?? 0), 2), 'vat' => round((float) ($sums[$key]->vat ?? 0), 2)];
         $sum = fn (array ...$boxes): array => ['net' => round(array_sum(array_column($boxes, 'net')), 2), 'vat' => round(array_sum(array_column($boxes, 'vat')), 2)];
 
+        $standard = $this->entries($company, $until)
+            ->where('side', VatEntry::OUTPUT)->where('code', VatCode::STANDARD->value)
+            ->toBase()
+            ->selectRaw('emirate, SUM(net) as net, SUM(vat) as vat')
+            ->groupBy('emirate')
+            ->get()
+            ->groupBy(fn (object $row): string => self::boxOf($row->emirate));
+        $byEmirate = collect(array_keys(Company::EMIRATES))->mapWithKeys(fn (string $emirate): array => [self::boxOf($emirate) => [
+            'net' => round((float) ($standard->get(self::boxOf($emirate))?->sum('net') ?? 0), 2),
+            'vat' => round((float) ($standard->get(self::boxOf($emirate))?->sum('vat') ?? 0), 2),
+        ]])->all();
+
         $boxes = [
-            '1' => $box(VatEntry::OUTPUT.'.'.VatCode::STANDARD->value),
+            ...$byEmirate,
             '3' => $box(VatEntry::OUTPUT.'.'.VatCode::REVERSE_CHARGE->value),
             '4' => $box(VatEntry::OUTPUT.'.'.VatCode::ZERO->value),
             '5' => $box(VatEntry::OUTPUT.'.'.VatCode::EXEMPT->value),
@@ -110,11 +122,19 @@ class VatReturns
         return $boxes;
     }
 
-    /** @return array<string, string> what each box is, as the form names it */
-    public static function labels(Company $company): array
+    /** An emirate's line of box 1, by the form's order: 1a Abu Dhabi, 1b Dubai … */
+    private static function boxOf(?string $emirate): string
+    {
+        $emirates = array_keys(Company::EMIRATES);
+
+        return '1'.chr(ord('a') + (int) array_search(in_array($emirate, $emirates, true) ? $emirate : SupplyEmirate::DEFAULT, $emirates, true));
+    }
+
+    /** @return array<string, string> what each box is, as the form names it and in its order */
+    public static function labels(): array
     {
         return [
-            '1' => __('Standard rated supplies in :emirate', ['emirate' => __(Company::EMIRATES[$company->emirate ?? 'dubai'] ?? 'Dubai')]),
+            ...collect(array_keys(Company::EMIRATES))->mapWithKeys(fn (string $emirate): array => [self::boxOf($emirate) => __('Standard rated supplies in :emirate', ['emirate' => SupplyEmirate::label($emirate)])])->all(),
             '3' => __('Supplies subject to the reverse charge provisions'),
             '4' => __('Zero rated supplies'),
             '5' => __('Exempt supplies'),
@@ -145,15 +165,19 @@ class VatReturns
     public function rows(Company $company, CarbonInterface $until): array
     {
         $boxes = $this->filed($company, $until)?->boxes ?? $this->boxes($company, $until);
-        $labels = self::labels($company);
-        $emirate = array_search($company->emirate ?? 'dubai', array_keys(Company::EMIRATES), true);
 
-        return collect($boxes)->map(fn (array $box, int|string $number): array => [
-            'box' => (string) $number === '1' ? '1'.chr(ord('a') + (int) $emirate) : (string) $number,
-            'name' => $labels[$number],
+        // One filed before the emirates were told apart: all under the company's own.
+        if (isset($boxes['1'])) {
+            $boxes[self::boxOf($company->emirate)] = $boxes['1'];
+        }
+
+        // In the form's order: the database keeps a filed one's in its own.
+        return collect(self::labels())->intersectByKeys($boxes)->map(fn (string $name, int|string $number): array => [
+            'box' => (string) $number,
+            'name' => $name,
             // The last three are of the tax alone.
-            'net' => (int) $number >= 12 ? null : (float) $box['net'],
-            'vat' => (float) $box['vat'],
+            'net' => (int) $number >= 12 ? null : (float) $boxes[$number]['net'],
+            'vat' => (float) $boxes[$number]['vat'],
             'total' => in_array((string) $number, ['8', '11', '14'], true),
         ])->values()->all();
     }
@@ -178,7 +202,7 @@ class VatReturns
      * A figure of a period that began before the books did: on the return, and in the opening balances — so on no
      * voucher of its own.
      */
-    public function addFromBefore(Company $company, string $side, VatCode $code, float $net, float $vat, CarbonInterface $date, string $description): VatEntry
+    public function addFromBefore(Company $company, string $side, VatCode $code, float $net, float $vat, CarbonInterface $date, string $description, ?string $emirate = null): VatEntry
     {
         if ($company->books_start_on === null || $date->gte($company->books_start_on)) {
             throw new RuntimeException(__('Only figures dated before the books start are added by hand.'));
@@ -194,6 +218,7 @@ class VatReturns
             'company_id' => $company->getKey(),
             'side' => $side,
             'code' => $code,
+            'emirate' => $side === VatEntry::OUTPUT ? ($emirate ?? SupplyEmirate::DEFAULT) : null,
             'net' => $net,
             'vat' => $code->hasVat() ? $vat : 0,
             'date' => $date->toDateString(),

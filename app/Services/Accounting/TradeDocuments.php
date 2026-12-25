@@ -76,9 +76,13 @@ class TradeDocuments
                 $fresh->number = $this->number($company, $fresh);
             }
 
+            if ($sale) {
+                $fresh->emirate ??= SupplyEmirate::of($fresh->party, $fresh->matter);
+            }
+
             $fresh->snapshot = $this->snapshot($company, $fresh->party);
             $direction = $fresh->kind->reduces() ? -1 : 1;
-            $postings = $fresh->lines()->get()->map(fn (TradeDocumentLine $line): array => LinePosting::of($line, $sale, $direction, (int) $fresh->party_id, $fresh->currency, (float) $fresh->rate));
+            $postings = $fresh->lines()->get()->map(fn (TradeDocumentLine $line): array => LinePosting::of($line, $sale, $direction, (int) $fresh->party_id, $fresh->currency, (float) $fresh->rate, $fresh->emirate));
             // A note that takes the last of an invoice takes the last of its dirhams: what rounding left goes with it.
             $rounding = $fresh->credits !== null && JournalVoucher::fils($fresh->total) === JournalVoucher::fils($fresh->credits->openAmount())
                 ? round($fresh->credits->openInDirhams() - (float) $fresh->base_total, 2) : 0.0;
@@ -161,7 +165,7 @@ class TradeDocuments
         return DB::transaction(function () use ($document): TradeDocument {
             $note = TradeDocument::create([
                 // At the invoice's own rate: it takes back what was entered.
-                ...$document->only(['company_id', 'party_id', 'matter_id', 'currency', 'rate']),
+                ...$document->only(['company_id', 'party_id', 'matter_id', 'currency', 'rate', 'emirate']),
                 'kind' => $document->kind->reducedBy(),
                 'date' => now()->toDateString(),
                 'credits_id' => $document->getKey(),
@@ -261,7 +265,7 @@ class TradeDocuments
 
         return DB::transaction(function () use ($note, $invoice, $line): TradeDocument {
             $document = new TradeDocument([
-                ...$invoice->only(['company_id', 'party_id', 'currency', 'rate']),
+                ...$invoice->only(['company_id', 'party_id', 'currency', 'rate', 'emirate']),
                 'kind' => TradeDocumentKind::CREDIT_NOTE,
                 'matter_id' => $note->matter_id,
                 'date' => $note->date->toDateString(),
