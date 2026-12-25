@@ -6,12 +6,16 @@ use App\Filament\Mms\Clusters\Accounting\Ledger;
 use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Filament\Support\BookFields;
 use App\Models\Company;
+use App\Services\Accounting\BooksReset;
+use App\Services\Accounting\QuickBooksFolder;
 use App\Services\Accounting\QuickBooksImport as Import;
+use App\Services\Backup\BackupStore;
 use App\Support\Currency;
 use App\Support\PartyNames;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
@@ -67,6 +71,10 @@ class QuickBooksImport extends Page
     public function content(Schema $schema): Schema
     {
         return $schema->components([
+            Section::make(__('All at once'))
+                ->description(__('The account list, both contact lists and the trial balance together: the chart, the parties and a draft of the opening balances, all of it or nothing. Where there are balances in another currency, their list too (other-currencies.csv: name, currency, dirhams).'))
+                ->visible(fn (): bool => BackupStore::mayUse())
+                ->schema([Actions::make([$this->fillBooksAction])]),
             Section::make('1. '.__('Chart of accounts'))
                 ->description(__('QuickBooks: Lists → Chart of Accounts → Account Listing, exported to Excel. The chart takes its numbers and names. Only before anything is entered in the books.'))
                 ->schema([Actions::make([$this->importChartAction])]),
@@ -77,6 +85,43 @@ class QuickBooksImport extends Page
                 ->description(__('The Trial Balance as of the day before the books start, with both contact lists of the same day. A draft voucher is made, to be checked, approved and posted; brought in again, it replaces that draft.'))
                 ->schema([Actions::make([$this->importOpeningAction])]),
         ]);
+    }
+
+    /** Everything from the files at once, on books emptied first where they are in use. A super admin's, as a backup is. */
+    public function fillBooksAction(): Action
+    {
+        $entries = fn (): int => array_sum(app(BooksReset::class)->rows());
+
+        return Action::make('fillBooks')
+            ->label(__('Fill the books'))
+            ->icon('heroicon-o-arrow-down-on-square-stack')
+            ->authorize(fn (): bool => BackupStore::mayUse())
+            ->schema([
+                self::file('files', __('QuickBooks files'), 'xlsx,xlsm,csv')
+                    ->multiple()
+                    ->maxFiles(5),
+                Checkbox::make('reset')
+                    ->label(__('Empty the books first'))
+                    ->helperText(fn (): string => __('Deletes everything entered in the accounting of every company (:count rows): vouchers, invoices, bills, receipts, payments, bank statements, assets, VAT. The chart of accounts, matters with their fees and collections, payroll, customers and suppliers stay. Only a backup made in the last hour brings it back: Settings → System updates.', ['count' => $entries()]))
+                    ->visible(fn (): bool => $entries() > 0),
+            ])
+            ->action(function (array $data): void {
+                $done = BookFields::attempt(function () use ($data): void {
+                    $reset = app(BooksReset::class);
+                    $empty = (bool) ($data['reset'] ?? false);
+
+                    if ($empty && (app(BackupStore::class)->all()->first()['at'] ?? 0) < now()->subHour()->getTimestamp()) {
+                        throw new RuntimeException(__('Back the database up first (Settings → System updates): there is no backup of the last hour.'));
+                    }
+
+                    QuickBooksFolder::put(array_values($data['files']));
+                    $empty ? $reset->run($reset->fill(...)) : $reset->fill();
+                }, __('The books are filled. Check the draft of the opening balances, then approve and post it.'));
+
+                if ($done) {
+                    $this->redirect(JournalVoucherResource::getUrl());
+                }
+            });
     }
 
     public function importChartAction(): Action
@@ -192,13 +237,13 @@ class QuickBooksImport extends Page
             });
     }
 
-    private static function file(string $name, string $label): FileUpload
+    private static function file(string $name, string $label, string $extensions = 'xlsx,xlsm'): FileUpload
     {
         return FileUpload::make($name)
             ->label($label)
             // Read, and not kept.
             ->storeFiles(false)
-            ->rules(['extensions:xlsx,xlsm'])
+            ->rules(['extensions:'.$extensions])
             ->required();
     }
 

@@ -1,7 +1,7 @@
 <?php
 
+use App\Services\Accounting\BooksReset;
 use App\Services\Accounting\QuickBooksFolder;
-use Database\Seeders\AccountingBooksSeeder;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -21,7 +21,7 @@ return new class extends Migration
         }
 
         try {
-            app(AccountingBooksSeeder::class)->setContainer(app())->__invoke();
+            app(BooksReset::class)->fill();
         } catch (Throwable $e) {
             // A wrong or missing file does not stop the update: nothing was brought in, and the error report says why.
             report($e);

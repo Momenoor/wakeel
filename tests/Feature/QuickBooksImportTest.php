@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Console\Commands\ResetAccounting;
 use App\Enums\JournalVoucherKind;
 use App\Enums\LedgerAccountType;
 use App\Filament\Mms\Pages\Accounting\QuickBooksImport as ImportPage;
@@ -14,6 +13,7 @@ use App\Models\Party;
 use App\Models\TradeDocument;
 use App\Models\User;
 use App\Services\Accounting\Books;
+use App\Services\Accounting\BooksReset;
 use App\Services\Accounting\JournalVouchers;
 use App\Services\Accounting\QuickBooksFolder;
 use App\Services\Accounting\QuickBooksImport;
@@ -28,9 +28,9 @@ use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer;
-use ReflectionClassConstant;
 use RuntimeException;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /** QuickBooks' own exports — names and figures here made up — into the chart, the parties and the opening balances. */
@@ -362,7 +362,7 @@ class QuickBooksImportTest extends TestCase
 
     public function test_the_reset_deletes_each_table_of_the_books(): void
     {
-        $tables = (new ReflectionClassConstant(ResetAccounting::class, 'TABLES'))->getValue();
+        $tables = BooksReset::TABLES;
         // Each table that refers to the books goes with them, or lets go of them by itself.
         foreach (Schema::getTableListing(schemaQualified: false) as $table) {
             foreach (Schema::getForeignKeys($table) as $key) {
@@ -389,6 +389,43 @@ class QuickBooksImportTest extends TestCase
         $this->assertSame(73.45, $others['B']['dirhams']);
 
         $this->assertRefused(fn () => app(QuickBooksFolder::class)->inOthers(['rows' => collect()], $list), 'other-currencies.csv');
+    }
+
+    public function test_the_page_fills_the_books_from_all_files_at_once(): void
+    {
+        Carbon::setTestNow();
+        Storage::fake('local');
+        $this->keeper->givePermissionTo(Permission::findOrCreate('View:QuickBooksImport', 'web'), Permission::findOrCreate('ViewAny:JournalVoucher', 'web'));
+        Livewire::test(ImportPage::class)->assertActionHidden('fillBooks');
+        $this->keeper->assignRole(Role::findOrCreate('super-admin', 'web'));
+
+        $upload = fn (string $path, string $name): UploadedFile => UploadedFile::fake()->createWithContent($name, (string) file_get_contents($path));
+        $files = fn (): array => [
+            $upload($this->accountsFile(), 'Account Listing.xlsx'), $upload($this->customersFile(), 'Customer Contact List.xlsx'),
+            $upload($this->suppliersFile(), 'Supplier Contact List.xlsx'), $upload($this->trialFile(), 'Trial Balance.xlsx'),
+            UploadedFile::fake()->createWithContent('others.csv', "Client Two,USD,7\n"),
+        ];
+        // In use, on the starting chart: a payment entered to try it.
+        $voucher = JournalVoucher::create(['company_id' => $this->company->id, 'date' => '2027-01-02', 'description' => 'Trial']);
+        $voucher->lines()->create(['ledger_account_id' => LedgerAccount::system('cash')->id, 'debit' => 1, 'credit' => 0]);
+
+        // Not emptied, or with no backup of the last hour: nothing is changed.
+        Livewire::test(ImportPage::class)->callAction('fillBooks', ['files' => $files()])->assertNotified(__('Could not continue'));
+        Livewire::test(ImportPage::class)->callAction('fillBooks', ['files' => $files(), 'reset' => true])->assertNotified(__('Could not continue'));
+        $this->assertSame('Trial', JournalVoucher::query()->sole()->description);
+        Livewire::test(ImportPage::class)->callAction('fillBooks', ['files' => [UploadedFile::fake()->create('x.pdf')], 'reset' => true])->assertHasFormErrors(['files']);
+
+        Storage::disk('local')->put('backups/wakeel-20270105-100000.sql.gz', 'x');
+        // A file missing after the books are emptied: all of it is undone.
+        Storage::disk('local')->deleteDirectory('quickbooks');
+        Livewire::test(ImportPage::class)->callAction('fillBooks', ['files' => array_slice($files(), 0, 2), 'reset' => true])->assertNotified(__('Could not continue'));
+        $this->assertSame('Trial', JournalVoucher::query()->sole()->description);
+
+        Livewire::test(ImportPage::class)->callAction('fillBooks', ['files' => $files(), 'reset' => true])->assertHasNoFormErrors()->assertRedirect();
+        $opening = JournalVoucher::query()->sole();
+        $this->assertSame([JournalVoucherKind::OPENING, true], [$opening->kind, $opening->isDraft()]);
+        $this->assertSame(1, $opening->lines()->where('currency', 'USD')->count());
+        $this->assertSame('1200', LedgerAccount::system('receivables')->code);
     }
 
     public function test_the_page_brings_in_each_file(): void

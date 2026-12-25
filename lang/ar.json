@@ -6508,5 +6508,13 @@
     "Purchases": "المشتريات",
     "New tax invoice": "فاتورة ضريبية جديدة",
     "New supplier bill": "فاتورة مورد جديدة",
-    "More": "المزيد"
+    "More": "المزيد",
+    "All at once": "دفعة واحدة",
+    "The account list, both contact lists and the trial balance together: the chart, the parties and a draft of the opening balances, all of it or nothing. Where there are balances in another currency, their list too (other-currencies.csv: name, currency, dirhams).": "دليل الحسابات وقائمتا العملاء والموردين وميزان المراجعة معًا: الدليل والأطراف ومسودة الأرصدة الافتتاحية، كلها أو لا شيء. وإن وُجدت أرصدة بعملة أخرى فقائمتها أيضًا (other-currencies.csv: الاسم، العملة، الدراهم).",
+    "Fill the books": "تعبئة الدفاتر",
+    "QuickBooks files": "ملفات كويك بوكس",
+    "Empty the books first": "تفريغ الدفاتر أولًا",
+    "Deletes everything entered in the accounting of every company (:count rows): vouchers, invoices, bills, receipts, payments, bank statements, assets, VAT. The chart of accounts, matters with their fees and collections, payroll, customers and suppliers stay. Only a backup made in the last hour brings it back: Settings → System updates.": "يحذف كل ما أُدخل في محاسبة جميع الشركات (:count سجل): القيود والفواتير وفواتير الموردين وسندات القبض والمدفوعات وكشوف البنك والأصول والضريبة. ويبقى دليل الحسابات والقضايا وأتعابها وتحصيلاتها والرواتب والعملاء والموردون. لا يعيده إلا نسخة احتياطية أُنشئت خلال الساعة الأخيرة: الإعدادات ← تحديثات النظام.",
+    "Back the database up first (Settings → System updates): there is no backup of the last hour.": "أنشئ نسخة احتياطية لقاعدة البيانات أولًا (الإعدادات ← تحديثات النظام): لا توجد نسخة من الساعة الأخيرة.",
+    "The books are filled. Check the draft of the opening balances, then approve and post it.": "عُبئت الدفاتر. راجع مسودة الأرصدة الافتتاحية ثم اعتمدها ورحّلها."
 }

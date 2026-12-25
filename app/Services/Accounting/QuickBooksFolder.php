@@ -3,6 +3,7 @@
 namespace App\Services\Accounting;
 
 use App\Support\PartyNames;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -26,6 +27,25 @@ class QuickBooksFolder
     public static function path(string $file = ''): string
     {
         return Storage::disk('local')->path(self::NAME.($file === '' ? '' : '/'.$file));
+    }
+
+    /**
+     * Files put there: the one of other currencies (.csv) under its own name, each workbook under a number.
+     *
+     * @param  iterable<SplFileInfo>  $files
+     */
+    public static function put(iterable $files): void
+    {
+        File::ensureDirectoryExists(self::path());
+
+        foreach ($files as $number => $file) {
+            $extension = strtolower($file instanceof UploadedFile ? $file->getClientOriginalExtension() : $file->getExtension());
+            $to = self::path($extension === 'csv' ? self::OTHERS : 'export-'.((int) $number + 1).'.'.($extension === 'xlsm' ? 'xlsm' : 'xlsx'));
+
+            File::copy($file->getRealPath(), $to);
+            // The newest of its kind, whatever was there.
+            touch($to);
+        }
     }
 
     /** Whether any was put there. */
