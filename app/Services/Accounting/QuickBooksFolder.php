@@ -7,6 +7,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use SplFileInfo;
 
 /**
  * The QuickBooks exports the seeders read, in storage/app/private/quickbooks: the office's own clients and figures, so
@@ -25,6 +26,12 @@ class QuickBooksFolder
     public static function path(string $file = ''): string
     {
         return Storage::disk('local')->path(self::NAME.($file === '' ? '' : '/'.$file));
+    }
+
+    /** Whether any was put there. */
+    public static function hasExports(): bool
+    {
+        return self::workbooks() !== [];
     }
 
     /** @return Collection<string, array<string, mixed>> */
@@ -64,7 +71,7 @@ class QuickBooksFolder
         }
 
         $given = collect(File::lines(self::path(self::OTHERS)))
-            ->map(fn (string $line): array => array_map(trim(...), str_getcsv(preg_replace('/^\xEF\xBB\xBF/', '', $line), escape: '')))
+            ->map(fn (string $line): array => array_map(fn (?string $cell): string => trim((string) $cell), str_getcsv(preg_replace('/^\xEF\xBB\xBF/', '', $line), escape: '')))
             ->filter(fn (array $row): bool => count($row) > 1 && preg_match('/^[A-Z]{3}$/', $row[1]) === 1)
             ->mapWithKeys(fn (array $row): array => [PartyNames::tidy($row[0]) => ['currency' => $row[1], 'dirhams' => $row[2] ?? '']]);
         $others = [];
@@ -100,6 +107,19 @@ class QuickBooksFolder
         return $others;
     }
 
+    /** @return list<SplFileInfo> the Excel files there, the one saved last first */
+    private static function workbooks(): array
+    {
+        $files = array_filter(
+            is_dir(self::path()) ? File::files(self::path()) : [],
+            // "~$": one open in Excel, its lock file.
+            fn (SplFileInfo $file): bool => in_array(strtolower($file->getExtension()), ['xlsx', 'xlsm'], true) && ! str_starts_with($file->getFilename(), '~$'),
+        );
+        usort($files, fn (SplFileInfo $a, SplFileInfo $b): int => $b->getMTime() <=> $a->getMTime());
+
+        return $files;
+    }
+
     /**
      * @template T
      *
@@ -108,15 +128,7 @@ class QuickBooksFolder
      */
     private function newest(string $report, callable $read): mixed
     {
-        $files = is_dir(self::path()) ? File::files(self::path()) : [];
-        usort($files, fn ($a, $b): int => $b->getMTime() <=> $a->getMTime());
-
-        foreach ($files as $file) {
-            // Open in Excel: its lock file.
-            if (! in_array(strtolower($file->getExtension()), ['xlsx', 'xlsm'], true) || str_starts_with($file->getFilename(), '~$')) {
-                continue;
-            }
-
+        foreach (self::workbooks() as $file) {
             try {
                 $found = $read($file->getPathname());
             } catch (RuntimeException) {

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Console\Commands\ResetAccounting;
 use App\Enums\JournalVoucherKind;
 use App\Enums\LedgerAccountType;
 use App\Filament\Mms\Pages\Accounting\QuickBooksImport as ImportPage;
@@ -21,10 +22,13 @@ use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer;
+use ReflectionClassConstant;
 use RuntimeException;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
@@ -284,6 +288,92 @@ class QuickBooksImportTest extends TestCase
         $vouchers->post(JournalVoucher::query()->sole(), $this->keeper);
         $seed();
         $this->assertTrue(JournalVoucher::query()->sole()->isPosted());
+    }
+
+    private function putExports(): void
+    {
+        Storage::fake('local');
+
+        foreach ([$this->accountsFile(), $this->customersFile(), $this->suppliersFile(), $this->trialFile()] as $number => $path) {
+            Storage::disk('local')->put("quickbooks/{$number}.xlsx", (string) file_get_contents($path));
+        }
+    }
+
+    public function test_the_update_fills_empty_books_from_the_folder(): void
+    {
+        $update = fn () => (require database_path('migrations/2020_01_01_000281_accounting_books_from_quickbooks.php'))->up();
+        Exceptions::fake();
+
+        Storage::fake('local');
+        $update();
+        $this->assertSame(0, JournalVoucher::query()->count());
+
+        // A file missing: the update goes on, nothing is brought in, and it is reported.
+        $this->putExports();
+        Storage::disk('local')->delete('quickbooks/3.xlsx');
+        $update();
+        $this->assertSame([0, 0], [JournalVoucher::query()->count(), LedgerAccount::query()->where('code', '1101')->count()]);
+        Exceptions::assertReported(fn (RuntimeException $e): bool => str_contains($e->getMessage(), 'Trial Balance'));
+
+        $this->putExports();
+        $update();
+        $voucher = JournalVoucher::query()->sole();
+        $this->assertTrue($voucher->isDraft());
+        $this->assertSame([1, 2], [LedgerAccount::query()->where('code', '1101')->count(), TradeDocument::query()->count()]);
+
+        // In use: left as they are, the draft not made again.
+        $update();
+        $this->assertSame($voucher->id, JournalVoucher::query()->sole()->id);
+        Exceptions::assertReportedCount(1);
+    }
+
+    public function test_the_reset_empties_the_books_and_keeps_the_chart(): void
+    {
+        $this->putExports();
+        $this->seed(AccountingBooksSeeder::class);
+        $vouchers = app(JournalVouchers::class);
+        $vouchers->submit(JournalVoucher::query()->sole());
+        $vouchers->approve(JournalVoucher::query()->sole(), User::factory()->create());
+        $opening = $vouchers->post(JournalVoucher::query()->sole(), $this->keeper);
+        $vouchers->reverse($opening, $this->keeper, Carbon::parse('2026-12-31'), 'Wrong');
+        $invoice = TradeDocument::query()->orderBy('id')->first();
+        $invoice->replicate()->forceFill(['credits_id' => $invoice->id, 'number' => 'CN-1'])->save();
+        $chart = LedgerAccount::query()->orderBy('id')->pluck('code', 'id')->all();
+        $parties = Party::query()->count();
+
+        $this->artisan('accounting:reset')->expectsConfirmation('Delete all of this, for every company?', 'no')->assertFailed();
+        $this->assertSame([2, []], [JournalVoucher::query()->count(), Storage::disk('local')->files('backups')]);
+
+        $this->artisan('accounting:reset')->expectsConfirmation('Delete all of this, for every company?', 'yes')->assertSuccessful();
+        $this->assertSame([0, 0, 0], [JournalVoucher::query()->count(), JournalLine::query()->count(), TradeDocument::query()->count()]);
+        $this->assertSame([$chart, $parties, null], [LedgerAccount::query()->orderBy('id')->pluck('code', 'id')->all(), Party::query()->count(), $this->company->refresh()->books_start_on]);
+        $this->assertCount(1, array_filter(Storage::disk('local')->files('backups'), fn (string $file): bool => str_ends_with($file, '.sql.gz')));
+
+        // And filled again at once: the same chart, nobody twice.
+        $this->artisan('accounting:reset --seed --force --no-backup')->assertSuccessful();
+        $this->assertTrue(JournalVoucher::query()->sole()->isDraft());
+        $this->assertSame([$chart, $parties], [LedgerAccount::query()->orderBy('id')->pluck('code', 'id')->all(), Party::query()->count()]);
+
+        // Filling them fails: nothing was deleted.
+        Storage::disk('local')->delete('quickbooks/3.xlsx');
+        $this->artisan('accounting:reset --seed --force --no-backup')->assertFailed();
+        $this->assertSame(1, JournalVoucher::query()->count());
+    }
+
+    public function test_the_reset_deletes_each_table_of_the_books(): void
+    {
+        $tables = (new ReflectionClassConstant(ResetAccounting::class, 'TABLES'))->getValue();
+        // Each table that refers to the books goes with them, or lets go of them by itself.
+        foreach (Schema::getTableListing(schemaQualified: false) as $table) {
+            foreach (Schema::getForeignKeys($table) as $key) {
+                if (in_array($key['foreign_table'], $tables, true) && ! in_array($table, $tables, true)) {
+                    $this->assertSame('set null', $key['on_delete'], $table);
+                }
+                if (in_array($table, $tables, true) && in_array($key['foreign_table'], $tables, true) && $key['foreign_table'] !== $table && $key['on_delete'] === 'restrict') {
+                    $this->assertLessThan(array_search($key['foreign_table'], $tables, true), array_search($table, $tables, true), "{$table} before {$key['foreign_table']}");
+                }
+            }
+        }
     }
 
     public function test_balances_in_another_currency_share_the_dirhams_of_its_account(): void
