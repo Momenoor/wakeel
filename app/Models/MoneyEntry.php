@@ -32,6 +32,7 @@ class MoneyEntry extends Model implements AttachmentOwner
         'description',
         'currency',
         'rate',
+        'vat_return_id',
     ];
 
     protected $attributes = [

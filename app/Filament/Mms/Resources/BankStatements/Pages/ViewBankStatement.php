@@ -18,8 +18,10 @@ use App\Models\JournalLine;
 use App\Models\LedgerAccount;
 use App\Models\Matter;
 use App\Models\TradeDocument;
+use App\Models\VatReturn;
 use App\Services\Accounting\BankReconciliation;
 use App\Services\Accounting\ExchangeRates;
+use App\Services\Accounting\VatReturns;
 use App\Support\Dates;
 use App\Support\MatterSearch;
 use App\Support\ReportPrintAction;
@@ -400,6 +402,9 @@ class ViewBankStatement extends ViewRecord implements HasTable
         // VAT within what moved: of 105, 5.
         $within = fn (VatCode $code, float $amount): float => $code === VatCode::REVERSE_CHARGE ? $code->vatOn($amount) : ($code->hasVat() ? round($amount - $amount / (1 + Vat::fraction()), 2) : 0.0);
 
+        // Neither a bill nor a VAT return: an account of its own.
+        $plain = fn (Get $get): bool => blank($get('trade_document_id')) && blank($get('vat_return_id'));
+
         return Action::make('enter')
             ->label(__('Enter it in the books'))
             ->icon('heroicon-o-plus-circle')
@@ -413,20 +418,27 @@ class ViewBankStatement extends ViewRecord implements HasTable
                         ->withOpen()->with('party')->get()
                         ->mapWithKeys(fn (TradeDocument $document): array => [$document->getKey() => $document->optionLabel((float) $document->getAttribute('open'))])->all())
                     ->searchable()
-                    ->live(),
+                    ->live()
+                    ->visible(fn (Get $get): bool => blank($get('vat_return_id'))),
+                Select::make('vat_return_id')
+                    ->label(__('VAT return it pays'))
+                    ->helperText(__('What was paid above what is due is entered as bank charges.'))
+                    ->options(fn (): array => $this->vatReturns($record))
+                    ->live()
+                    ->visible(fn (Get $get): bool => blank($get('trade_document_id')) && $this->vatReturns($record) !== []),
                 BookFields::account(__('Account'))
                     ->default(fn (): ?int => (float) $record->amount < 0 && preg_match('/charge|fee|commission|عمولة|رسوم/iu', (string) $record->description) === 1 ? (int) LedgerAccount::system('bank_charges')->getKey() : null)
-                    ->visible(fn (Get $get): bool => blank($get('trade_document_id')))
+                    ->visible(fn (Get $get): bool => $plain($get))
                     ->required(),
-                BookFields::party(__('Party'), (float) $record->amount > 0 ? 'customer' : 'supplier')->visible(fn (Get $get): bool => blank($get('trade_document_id'))),
-                BookFields::matter()->default($record->matter_id)->visible(fn (Get $get): bool => blank($get('trade_document_id'))),
+                BookFields::party(__('Party'), (float) $record->amount > 0 ? 'customer' : 'supplier')->visible(fn (Get $get): bool => $plain($get)),
+                BookFields::matter()->default($record->matter_id)->visible(fn (Get $get): bool => $plain($get)),
                 BookFields::vatCode((float) $record->amount > 0, fn (): float => $gross($record))
                     ->default(VatCode::OUT_OF_SCOPE->value)
                     ->afterStateUpdated(fn (Get $get, Set $set) => $set('vat', $within(BookFields::code($get('vat_code')), $gross($record))))
-                    ->visible(fn (Get $get): bool => blank($get('trade_document_id'))),
+                    ->visible(fn (Get $get): bool => $plain($get)),
                 BookFields::in(BookFields::amount('vat', __('VAT within it')), fn (): string => $this->statement()->account->currencyCode())
                     ->default(0)->minValue(0)
-                    ->visible(fn (Get $get): bool => blank($get('trade_document_id')) && BookFields::code($get('vat_code'))->hasVat()),
+                    ->visible(fn (Get $get): bool => $plain($get) && BookFields::code($get('vat_code'))->hasVat()),
                 BookFields::rate(fn (): string => $this->statement()->account->currencyCode())
                     ->default(fn (): ?float => app(ExchangeRates::class)->on($this->statement()->account->currencyCode(), $record->date)),
                 TextInput::make('description')->label(__('Description'))->default(mb_substr((string) $record->description, 0, 255))->maxLength(255),
@@ -435,14 +447,29 @@ class ViewBankStatement extends ViewRecord implements HasTable
             ->visible(fn (BankStatementLine $record): bool => $record->isOpen())
             ->action(function (BankStatementLine $record, array $data): void {
                 $this->step(function (BankReconciliation $bank) use ($record, $data): void {
-                    $entry = $bank->enter($this->statement(), $record, [...$data, 'vat_code' => BookFields::code($data['vat_code'] ?? null)], auth()->user());
+                    $entry = filled($data['vat_return_id'] ?? null)
+                        ? $bank->payVatReturn($this->statement(), $record, VatReturn::query()->findOrFail($data['vat_return_id']), auth()->user())
+                        : $bank->enter($this->statement(), $record, [...$data, 'vat_code' => BookFields::code($data['vat_code'] ?? null)], auth()->user());
 
                     $entry->isPosted()
                         ? Notification::make()->success()->title(__('Posted and matched.'))->send()
-                        : Notification::make()->warning()->title(__('A payment draft was made. Send it for approval: once posted, it is matched here.'))
+                        : Notification::make()->warning()->title($entry->isDraft() ? __('A payment draft was made. Send it for approval: once posted, it is matched here.') : __('The payment is sent for approval: once posted, it is matched here.'))
                             ->actions([Action::make('open')->label(__('Open it'))->url(MoneyEntryResource::urlOf($entry))])->persistent()->send();
                 });
             });
+    }
+
+    /** The VAT returns money out of a dirham account may pay. @return array<int, string> */
+    private function vatReturns(BankStatementLine $line): array
+    {
+        if ((float) $line->amount >= 0 || $this->statement()->account->currency !== null) {
+            return [];
+        }
+
+        $returns = app(VatReturns::class);
+
+        return $returns->unpaid((int) $this->statement()->company_id)
+            ->mapWithKeys(fn (VatReturn $return): array => [$return->getKey() => Dates::date($return->starts_on).' – '.Dates::date($return->ends_on).' — '.number_format($returns->owed($return), 2)])->all();
     }
 
     private function booksTable(Table $table): Table

@@ -18,6 +18,7 @@ use App\Models\MoneyEntry;
 use App\Models\Party;
 use App\Models\TradeDocument;
 use App\Models\User;
+use App\Models\VatReturn;
 use App\Support\Dates;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -38,7 +39,7 @@ class BankReconciliation
 
     private const AFTER = 5;
 
-    public function __construct(private readonly Books $books, private readonly MoneyEntries $money, private readonly LedgerReports $reports, private readonly MatterCollections $collections) {}
+    public function __construct(private readonly Books $books, private readonly MoneyEntries $money, private readonly LedgerReports $reports, private readonly MatterCollections $collections, private readonly VatReturns $vat) {}
 
     /**
      * A statement, to be matched.
@@ -391,6 +392,20 @@ class BankReconciliation
             $this->match($statement, [(int) $line->getKey()], $booked, $by);
 
             return $entry;
+        });
+    }
+
+    /** Money out that pays a VAT return: a payment sent for approval, matched here once it is posted. */
+    public function payVatReturn(BankStatement $statement, BankStatementLine $line, VatReturn $return, User $by): MoneyEntry
+    {
+        return $this->change($statement, function (BankStatement $statement) use ($line, $return, $by): MoneyEntry {
+            $line = $statement->lines()->open()->find($line->getKey()) ?? throw new RuntimeException(__('One of them is matched already, or no longer there. Refresh the page.'));
+
+            if ((int) $return->company_id !== (int) $statement->company_id || (float) $line->amount >= 0) {
+                throw new RuntimeException(__('This return cannot be paid here.'));
+            }
+
+            return $this->vat->pay($return, $statement->account, abs((float) $line->amount), $line->date, $line->reference, $by);
         });
     }
 

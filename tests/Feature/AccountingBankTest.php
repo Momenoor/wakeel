@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Enums\BookEntryStatus;
 use App\Enums\FeeType;
 use App\Enums\MoneyEntryKind;
 use App\Enums\TradeDocumentKind;
 use App\Enums\VatCode;
+use App\Filament\Mms\Pages\Accounting\VatReturns as VatReturnsPage;
 use App\Filament\Mms\Resources\BankStatements\Pages\ListBankStatements;
 use App\Filament\Mms\Resources\BankStatements\Pages\ViewBankStatement;
 use App\Models\Allocation;
@@ -21,6 +23,7 @@ use App\Services\Accounting\BankStatementFile;
 use App\Services\Accounting\JournalVouchers;
 use App\Services\Accounting\MoneyEntries;
 use App\Services\Accounting\Revaluation;
+use App\Services\Accounting\VatReturns;
 use App\Support\Dates;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -393,5 +396,42 @@ class AccountingBankTest extends TestCase
         // Matching is not the manager's.
         Livewire::test(ViewBankStatement::class, ['record' => $statement->id])->assertActionHidden('close_statement')->assertActionHidden('add_line');
         $this->actingAs($this->userWith())->get(ListBankStatements::getUrl())->assertForbidden();
+    }
+
+    public function test_a_vat_return_is_paid_and_what_is_above_it_is_bank_charges(): void
+    {
+        $this->company->update(['vat_period_months' => 1]);
+        $this->document(TradeDocumentKind::INVOICE, 20000);
+        $returns = app(VatReturns::class);
+        foreach (['2027-01-31', '2027-02-28'] as $end) {
+            $return = $returns->file($this->company, Carbon::parse($end), Carbon::parse('2027-03-01'), null, $this->keeper);
+        }
+        $this->assertSame([1000.0, -1000.0], [$returns->owed($return), $this->balance('vat_due')]);
+        $this->keeper->givePermissionTo(collect(['View:VatReturns', 'File:VatReturn'])->map(fn (string $name) => Permission::findOrCreate($name, 'web')));
+        $bank = $this->bank('1191');
+
+        // A part of it: the rest is still due, and no charge.
+        $page = Livewire::test(VatReturnsPage::class)->set('filters.period', '2027-02-28')
+            ->callAction('pay', ['ledger_account_id' => $bank->id, 'date' => '2027-03-05', 'amount' => 400])->assertHasNoFormErrors()->assertNotified(__('Sent for approval.'));
+        $part = MoneyEntry::sole();
+        $this->assertSame([BookEntryStatus::AWAITING_APPROVAL, 600.0, 1], [$part->status, $returns->owed($return), $part->lines()->count()]);
+        $this->assertRefused(fn () => $returns->withdraw($return, $this->manager, 'x'));
+
+        // The rest as the bank's statement has it, with the bank's charge in it.
+        $line = ['date' => Carbon::parse('2027-03-08'), 'description' => 'FTA', 'reference' => 'GIBAN-1', 'amount' => -603.15];
+        $statement = $this->reconciliation->bringIn($this->company, $bank, collect([$line]), Carbon::parse('2027-03-01'), Carbon::parse('2027-03-10'), 1000, 396.85, $this->keeper);
+        Livewire::test(ViewBankStatement::class, ['record' => $statement->id])
+            ->callAction(TestAction::make('enter')->table($statement->lines()->sole()), ['vat_return_id' => $return->id])->assertHasNoFormErrors();
+        $rest = MoneyEntry::query()->latest('id')->first();
+        $this->assertSame([603.15, [600.0, 3.15], 0.0], [(float) $rest->amount, $rest->lines->map(fn ($line): float => (float) $line->net)->all(), $returns->owed($return)]);
+
+        foreach ([$part, $rest] as $entry) {
+            $money = app(MoneyEntries::class);
+            $money->post($money->approve($entry->refresh(), $this->manager), $this->keeper);
+        }
+        $this->assertSame([0.0, 3.15, -1003.15], [$this->balance('vat_due'), $this->balance('bank_charges'), $this->balance($bank->id)]);
+        $this->assertCount(1, $this->reconciliation->suggestions($statement));
+        $this->assertRefused(fn () => $returns->pay($return, $bank, 5, now(), null, $this->keeper));
+        $page->set('filters.period', '2027-02-28')->assertActionHidden('pay')->assertSee(__('Paid, or its payment is prepared.'));
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\BookEntryStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -50,6 +51,12 @@ class VatReturn extends Model
     public function entries(): HasMany
     {
         return $this->hasMany(VatEntry::class);
+    }
+
+    /** What was paid of it, a draft too. @return HasMany<MoneyEntry, $this> */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(MoneyEntry::class)->where('status', '!=', BookEntryStatus::CANCELLED->value);
     }
 
     /** @return BelongsTo<JournalVoucher, $this> */

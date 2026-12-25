@@ -11,6 +11,7 @@ use App\Filament\Support\BookActions;
 use App\Filament\Support\BookFields;
 use App\Filament\Support\EntryTable;
 use App\Models\Company;
+use App\Models\LedgerAccount;
 use App\Models\VatEntry;
 use App\Models\VatReturn;
 use App\Services\Accounting\SupplyEmirate;
@@ -167,7 +168,7 @@ class VatReturns extends Page implements HasTable
                 ->label(__('Record as filed'))
                 ->icon('heroicon-o-check-badge')
                 ->color('success')
-                ->modalDescription(__('File it on the tax authority\'s portal first. Here its entries are kept on it, and what is to be paid moves to "VAT due to the tax authority"; pay it from Payments and expenses.'))
+                ->modalDescription(__('File it on the tax authority\'s portal first. Here its entries are kept on it, and what is to be paid moves to "VAT due to the tax authority"; pay it by "Record its payment".'))
                 ->schema([
                     DatePicker::make('filed_on')->label(__('Filed on'))->default(now())->maxDate(now())->required(),
                     TextInput::make('reference')->label(__('Reference'))->maxLength(255),
@@ -175,6 +176,33 @@ class VatReturns extends Page implements HasTable
                 ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::FILE_VAT_RETURN))
                 ->visible(fn (): bool => $this->company() !== null && $this->filed() === null && $this->periodEnd()->isPast())
                 ->action(fn (array $data) => BookFields::attempt(fn () => app(Returns::class)->file($this->company(), $this->periodEnd(), Carbon::parse($data['filed_on']), $data['reference'] ?? null, auth()->user()), __('Recorded as filed.'))),
+            Action::make('pay')
+                ->label(__('Record its payment'))
+                ->icon('heroicon-o-banknotes')
+                ->color('warning')
+                ->modalDescription(__('A payment to the tax authority, sent for approval like any other.'))
+                ->fillForm(fn (): array => ['date' => now()->toDateString(), 'amount' => number_format(app(Returns::class)->owed($this->filed()), 2, '.', '')])
+                ->schema([
+                    BookFields::account(__('Paid from'), fn () => LedgerAccount::query()->holdingMoney()->whereNull('currency'))->required(),
+                    DatePicker::make('date')->label(__('Date'))->required(),
+                    BookFields::amount('amount', __('Amount paid'))
+                        ->helperText(function (Get $get): string {
+                            $owed = app(Returns::class)->owed($this->filed());
+                            $paid = (float) $get('amount');
+                            $charges = Returns::charges($paid, $owed);
+
+                            return __('Due: :amount.', ['amount' => number_format($owed, 2)]).' '.match (true) {
+                                $charges > 0 => __('Bank charges: :amount.', ['amount' => number_format($charges, 2)]),
+                                $paid < $owed => __('Still to pay after it: :amount.', ['amount' => number_format($owed - $paid, 2)]),
+                                default => __('What is paid above it is entered as bank charges. A fine is not one: enter it on its own.'),
+                            };
+                        })
+                        ->minValue(0.01)->live(onBlur: true)->required(),
+                    TextInput::make('reference')->label(__('Reference'))->maxLength(255),
+                ])
+                ->authorize(fn (): bool => auth()->user()->can('Create:MoneyEntry'))
+                ->visible(fn (): bool => ($filed = $this->filed()) !== null && app(Returns::class)->owed($filed) > 0)
+                ->action(fn (array $data) => BookFields::attempt(fn () => app(Returns::class)->pay($this->filed(), LedgerAccount::query()->findOrFail($data['ledger_account_id']), (float) $data['amount'], Carbon::parse($data['date']), $data['reference'] ?? null, auth()->user()), __('Sent for approval.'))),
             BookActions::more([
                 Action::make('add_from_before')
                     ->label(__('Add from before the books'))

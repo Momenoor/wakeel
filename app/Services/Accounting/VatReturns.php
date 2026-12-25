@@ -3,9 +3,13 @@
 namespace App\Services\Accounting;
 
 use App\Enums\JournalVoucherKind;
+use App\Enums\MoneyEntryKind;
+use App\Enums\MoneyMethod;
 use App\Enums\VatCode;
 use App\Models\Company;
+use App\Models\JournalLine;
 use App\Models\LedgerAccount;
+use App\Models\MoneyEntry;
 use App\Models\User;
 use App\Models\VatEntry;
 use App\Models\VatReturn;
@@ -13,6 +17,7 @@ use App\Support\Dates;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -25,7 +30,7 @@ class VatReturns
     /** Days after a period's end by which its return is filed and paid. */
     public const DUE_DAYS = 28;
 
-    public function __construct(private readonly Books $books, private readonly JournalVouchers $vouchers) {}
+    public function __construct(private readonly Books $books, private readonly JournalVouchers $vouchers, private readonly MoneyEntries $money) {}
 
     /** The period a day is in. @return array{Carbon, Carbon} its first day and its last */
     public function periodOf(Company $company, CarbonInterface $day): array
@@ -152,7 +157,10 @@ class VatReturns
     public function standing(Company $company, CarbonInterface $until): string
     {
         if ($filed = $this->filed($company, $until)) {
-            return __('Filed on :date', ['date' => Dates::date($filed->filed_on)]).($filed->reference ? ' — '.$filed->reference : '');
+            $owed = $this->owed($filed);
+
+            return __('Filed on :date', ['date' => Dates::date($filed->filed_on)]).($filed->reference ? ' — '.$filed->reference : '')
+                .((float) $filed->payable <= 0 ? '' : '. '.($owed > 0 ? __('Still to pay: :amount.', ['amount' => number_format($owed, 2)]) : __('Paid, or its payment is prepared.')));
         }
 
         [$from, $until] = $this->periodOf($company, $until);
@@ -289,6 +297,78 @@ class VatReturns
         });
     }
 
+    /**
+     * What is still to be paid of a return: less its payments, those waiting for approval too — and never more than
+     * the books owe the tax authority, for one entered straight on the account.
+     */
+    public function owed(VatReturn $return): float
+    {
+        $due = (int) LedgerAccount::system('vat_due')->getKey();
+        $payments = $return->payments()->with('lines')->get();
+        $paid = fn (Collection $entries): float => (float) $entries->flatMap(fn (MoneyEntry $entry) => $entry->lines)->where('ledger_account_id', $due)->sum('net');
+        $inBooks = (float) JournalLine::query()->where('ledger_account_id', $due)
+            ->whereHas('voucher', fn (Builder $query) => $query->posted()->where('company_id', $return->company_id))
+            ->sum(DB::raw('credit - debit'));
+
+        return max(0.0, round(min((float) $return->payable - $paid($payments), $inBooks - $paid($payments->reject(fn (MoneyEntry $entry): bool => $entry->isPosted()))), 2));
+    }
+
+    /** The returns of a company with something still to pay, the latest first. @return Collection<int, VatReturn> */
+    public function unpaid(int $companyId): Collection
+    {
+        return VatReturn::query()->where('company_id', $companyId)->where('payable', '>', 0)->orderByDesc('ends_on')->get()
+            ->filter(fn (VatReturn $return): bool => $this->owed($return) > 0)->values();
+    }
+
+    /**
+     * A return paid from a bank account, sent for approval. What was paid above what is due is the bank's charges; below
+     * it, the rest is still due.
+     */
+    public function pay(VatReturn $return, LedgerAccount $account, float $paid, CarbonInterface $date, ?string $reference, User $by): MoneyEntry
+    {
+        return DB::transaction(function () use ($return, $account, $paid, $date, $reference, $by): MoneyEntry {
+            $this->books->lock((int) $return->company_id);
+            $owed = $this->owed($return);
+
+            if ($owed <= 0) {
+                throw new RuntimeException(__('Nothing is left to pay on this return.'));
+            }
+            if ($paid <= 0) {
+                throw new RuntimeException(__('Enter the amount.'));
+            }
+            if ($account->currency !== null) {
+                throw new RuntimeException(__('The VAT is paid in dirhams: choose a dirham account.'));
+            }
+
+            $name = __('VAT return :from – :until', ['from' => $return->starts_on->toDateString(), 'until' => $return->ends_on->toDateString()]);
+            $entry = new MoneyEntry([
+                'company_id' => $return->company_id,
+                'kind' => MoneyEntryKind::PAYMENT,
+                'ledger_account_id' => $account->getKey(),
+                'method' => MoneyMethod::TRANSFER,
+                'date' => $date->toDateString(),
+                'reference' => $reference,
+                'description' => $name,
+                'vat_return_id' => $return->getKey(),
+            ]);
+            $entry->created_by = $by->getKey();
+            $entry->save();
+            $entry->lines()->create(['ledger_account_id' => LedgerAccount::system('vat_due')->getKey(), 'description' => $name, 'net' => min($paid, $owed)]);
+
+            if (($charges = self::charges($paid, $owed)) > 0) {
+                $entry->lines()->create(['ledger_account_id' => LedgerAccount::system('bank_charges')->getKey(), 'description' => __('Bank charges').' — '.$name, 'net' => $charges, 'position' => 1]);
+            }
+
+            return $this->money->submit($this->money->total($entry));
+        });
+    }
+
+    /** What of a payment is above what is due. */
+    public static function charges(float $paid, float $owed): float
+    {
+        return max(0.0, round($paid - $owed, 2));
+    }
+
     /** The last return filed, taken back: its entries are free again, its voucher reversed. */
     public function withdraw(VatReturn $return, User $by, string $reason): void
     {
@@ -297,6 +377,9 @@ class VatReturns
 
             if (VatReturn::query()->where('company_id', $company->getKey())->where('ends_on', '>', $return->ends_on->copy()->addDay()->toDateString())->exists()) {
                 throw new RuntimeException(__('Take back the later returns first.'));
+            }
+            if ($return->payments()->exists()) {
+                throw new RuntimeException(__('It is paid, or its payment is prepared. Cancel or delete the payment first.'));
             }
             if ($return->voucher !== null) {
                 $date = $this->books->isClosed($company, $return->voucher->date->format('Y-m')) ? now() : $return->voucher->date;
