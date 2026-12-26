@@ -8,7 +8,7 @@ use App\Models\MatterRequest;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Schema;
-use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * A request's file replaced by the super admin: another file in its place — at the same step of the request (it
@@ -38,6 +38,9 @@ class ReplaceRequestFileAction extends Action
             ->modalHeading(fn (Attachment $record): string => __('Replace :name', ['name' => $record->name]))
             ->modalDescription(__('The file chosen takes its place, at the same step of the request. The one replaced is deleted, and nobody is notified.'))
             ->modalSubmitActionLabel(__('Replace'))
+            // Outside the panel's transaction: the file goes to storage (Azure), and a connection idle in a transaction
+            // meanwhile is dropped by MySQL ("server has gone away").
+            ->databaseTransaction(false)
             ->action(function (Attachment $record, array $data): void {
                 abort_unless(self::allowed(), 403);
 
@@ -68,19 +71,24 @@ class ReplaceRequestFileAction extends Action
             return null;
         }
 
-        return DB::transaction(function () use ($old, $request, $path): ?Attachment {
-            $new = AttachmentFields::attach($request, [$path], $old->category, 'user', $old->description)->first();
+        $new = AttachmentFields::attach($request, [$path], $old->category, 'user', $old->description)->first();
 
-            if ($new === null) {
-                return null;
-            }
+        if ($new === null) {
+            return null;
+        }
 
+        try {
             // At the step of the one it replaces: that step is told by the file's date.
             $new->forceFill(['created_at' => $old->created_at])->saveQuietly();
             $old->delete();
+        } catch (Throwable $e) {
+            // The old one still there: it stays, and the new one goes. Never both gone.
+            rescue(fn () => Attachment::query()->whereKey($old->getKey())->exists() ? $new->forceDelete() : null);
 
-            return $new;
-        });
+            throw $e;
+        }
+
+        return $new;
     }
 
     private static function allowed(): bool

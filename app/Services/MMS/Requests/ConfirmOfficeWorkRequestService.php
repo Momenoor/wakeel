@@ -16,8 +16,7 @@ class ConfirmOfficeWorkRequestService extends BaseRequestService
 
     public function approve(array $data = [], $component = null): void
     {
-        $this->markApproved($data);
-        $this->request->matter->update(['is_office_work' => true]);
+        $this->markApproved($data, fn () => $this->request->matter->update(['is_office_work' => true]));
         $this->onApproveNotify();
         $this->refresh($component);
     }

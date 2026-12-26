@@ -31,6 +31,9 @@ class RequestChangesAction extends Action
                 && RequestServiceFactory::make($record)->canBeRejected(auth()->user()))
             ->modalHeading(__('Request changes to the report'))
             ->successNotificationTitle(__('Changes requested.'))
+            // Outside the panel's transaction: its files go to storage (Azure) first, then the decision is saved in a
+            // short one of its own (BaseRequestService::saveWithFiles()).
+            ->databaseTransaction(false)
             ->action(fn ($record, array $data, $component) => RequestServiceFactory::make($record)->requestChanges(data: $data, component: $component));
     }
 

@@ -195,7 +195,7 @@ class RequestHistory
 
     /**
      * The step a file of the request was added at: the last one taken by the time it was saved — each step's
-     * status is set first, then its files are (BaseRequestService) — so a file sent with the request reads
+     * files are dated with it as it is saved (BaseRequestService::saveWithFiles()) — so a file sent with the request reads
      * "Request submitted", one sent back with the changes asked "Changes requested", one of the corrected
      * report "Resubmitted", one with the decision "Approved" or "Rejected". Its history read once a request.
      *

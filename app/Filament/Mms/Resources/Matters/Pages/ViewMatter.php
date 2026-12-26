@@ -130,6 +130,8 @@ class ViewMatter extends ViewRecord
                         ->visible(auth()->user()->can('UpdateInitialReportDate:Matter')),
                 ])
                 ->requiresConfirmation()
+                // Outside the panel's transaction: its file goes to storage (Azure) — see initialReportSubmit().
+                ->databaseTransaction(false)
                 ->action(fn ($record, array $data) => $this->initialReportSubmit($record, $data)),
 
             Action::make('final_report')
@@ -301,10 +303,11 @@ class ViewMatter extends ViewRecord
 
     private function initialReportSubmit($record, array $data): void
     {
+        // The file first, the date after: a file that cannot be kept leaves the report as not submitted.
+        AttachmentFields::attach($record, [$data['screen_shot']], AttachmentCategory::REPORT, description: __('Initial Report'));
+
         $record->initial_report_at = $data['date'] ?? now();
         $record->save();
-
-        AttachmentFields::attach($record, [$data['screen_shot']], AttachmentCategory::REPORT, description: __('Initial Report'));
 
         Notification::make('Initial Report Submitted')
             ->title(__('Initial Report Submitted'))

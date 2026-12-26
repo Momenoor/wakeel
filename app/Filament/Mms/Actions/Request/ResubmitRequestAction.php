@@ -32,6 +32,9 @@ class ResubmitRequestAction extends Action
             ->visible(fn ($record): bool => $record->status === RequestStatus::NEEDS_CHANGES && auth()->id() === $record->request_by)
             ->modalHeading(__('Send the corrected report for review'))
             ->successNotificationTitle(__('Report sent for review again.'))
+            // Outside the panel's transaction: its files go to storage (Azure) first, then the request is saved in a
+            // short one of its own (BaseRequestService::saveWithFiles()).
+            ->databaseTransaction(false)
             ->action(function (Action $action, $record, array $data, $component): void {
                 // The corrected report as a Word file among its files, as on asking.
                 if (RequestServiceFactory::classFor($record->type)::requiresWordFile()) {

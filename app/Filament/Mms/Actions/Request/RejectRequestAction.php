@@ -26,6 +26,9 @@ class RejectRequestAction extends Action
             ->visible(fn ($record) => RequestServiceFactory::make($record)->canBeRejected(auth()->user()))
             ->modalHeading(__('Reject Request'))
             ->successNotificationTitle(__('Request rejected successfully.'))
+            // Outside the panel's transaction: its files go to storage (Azure) first, then the decision is saved in a
+            // short one of its own (BaseRequestService::saveWithFiles()).
+            ->databaseTransaction(false)
             ->action(fn ($record, array $data, $component) => RequestServiceFactory::make($record)->reject(data: $data, component: $component));
     }
 

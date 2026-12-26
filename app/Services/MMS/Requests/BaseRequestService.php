@@ -11,6 +11,7 @@ use App\Filament\Support\AttachmentFields;
 use App\Jobs\SendRequestNotifications;
 use App\Mail\NewRequestNotificationMail;
 use App\Mail\RequestActionNotificationMail;
+use App\Models\Attachment;
 use App\Models\Matter;
 use App\Models\MatterRequest;
 use App\Models\User;
@@ -25,7 +26,9 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Component;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 abstract class BaseRequestService
 {
@@ -132,16 +135,20 @@ abstract class BaseRequestService
      */
     public function requestChanges(array $data = [], $component = null): void
     {
-        $this->request->update([
-            'status' => RequestStatus::NEEDS_CHANGES,
-            'approved_by' => auth()->id(),
-            'approved_at' => now(),
-            'approved_comment' => $data['approved_comment'] ?? null,
-        ]);
-        $this->storeDecisionFiles($data['attachments'] ?? []);
-
-        $this->request->matter->increment('review_count');
-        $this->request->update(['extra' => [...(array) $this->request->extra, 'modifications' => (int) ($this->request->extra['modifications'] ?? 0) + 1]]);
+        $this->saveWithFiles($data['attachments'] ?? [], function (int $filesFrom) use ($data): void {
+            $this->request->update([
+                'status' => RequestStatus::NEEDS_CHANGES,
+                'approved_by' => auth()->id(),
+                'approved_at' => now(),
+                'approved_comment' => $data['approved_comment'] ?? null,
+                'extra' => [
+                    ...(array) $this->request->extra,
+                    MatterRequest::DECISION_FILES_FROM => $filesFrom,
+                    'modifications' => (int) ($this->request->extra['modifications'] ?? 0) + 1,
+                ],
+            ]);
+            $this->request->matter->increment('review_count');
+        });
 
         $this->onActionNotify(
             NotificationType::REQUEST_CHANGES,
@@ -159,63 +166,98 @@ abstract class BaseRequestService
      */
     public function resubmit(array $data = [], $component = null): void
     {
-        $extra = (array) $this->request->extra;
-        // The files of the decision asked for changes are of that round now, not of a decision.
-        unset($extra[MatterRequest::DECISION_FILES_FROM]);
-        $extra['rounds'] = [...($extra['rounds'] ?? []), [
-            'asked_at' => $this->request->approved_at?->toDateTimeString(),
-            'asked_by' => $this->request->approved_by,
-            'reason' => $this->request->approved_comment,
-            // The files of the new round are those added after this one.
-            'attachments_from' => (int) $this->request->attachments()->max('id'),
-        ]];
+        $this->saveWithFiles($data['attachments'] ?? [], function (int $filesFrom) use ($data): void {
+            $extra = (array) $this->request->extra;
+            // The files of the decision asked for changes are of that round now, not of a decision.
+            unset($extra[MatterRequest::DECISION_FILES_FROM]);
+            $extra['rounds'] = [...($extra['rounds'] ?? []), [
+                'asked_at' => $this->request->approved_at?->toDateTimeString(),
+                'asked_by' => $this->request->approved_by,
+                'reason' => $this->request->approved_comment,
+                // The files of the new round are those added after this one.
+                'attachments_from' => $filesFrom,
+            ]];
 
-        $this->request->update([
-            'status' => RequestStatus::PENDING,
-            'approved_by' => null,
-            'approved_at' => null,
-            'approved_comment' => null,
-            'comment' => filled($data['comment'] ?? null) ? $data['comment'] : $this->request->comment,
-            'extra' => $extra,
-        ]);
-        $this->storeFile($data['attachments'] ?? []);
+            $this->request->update([
+                'status' => RequestStatus::PENDING,
+                'approved_by' => null,
+                'approved_at' => null,
+                'approved_comment' => null,
+                'comment' => filled($data['comment'] ?? null) ? $data['comment'] : $this->request->comment,
+                'extra' => $extra,
+            ]);
+        });
 
         $this->onCreateNotify(again: true);
         $this->refresh($component);
     }
 
-    protected function markApproved(array $data): void
+    /**
+     * @param  (Closure(): void)|null  $apply  what approving changes on the matter: saved with the decision, or neither is
+     */
+    protected function markApproved(array $data, ?Closure $apply = null): void
     {
-        $this->request->update([
-            'status' => 'approved',
-            'approved_by' => auth()->id(),
-            'approved_at' => now(),
-            'approved_comment' => $data['approved_comment'] ?? null,
-        ]);
-
-        $this->storeDecisionFiles($data['attachments']);
+        $this->markDecided(RequestStatus::APPROVED, $data, $apply);
     }
 
     protected function markRejected(array $data): void
     {
-
-        $this->request->update([
-            'status' => 'rejected',
-            'approved_by' => auth()->id(),
-            'approved_at' => now(),
-            'approved_comment' => $data['approved_comment'],
-        ]);
-        $this->storeDecisionFiles($data['attachments']);
+        $this->markDecided(RequestStatus::REJECTED, $data);
     }
 
     /**
-     * The decision's files — attached when deciding here, or sent by the reviewer on WhatsApp — stored as the
-     * request's, and told apart from those it had (MatterRequest::decisionAttachments()).
+     * The decision, with its files — attached when deciding here, or sent by the reviewer on WhatsApp — stored as
+     * the request's, and told apart from those it had (MatterRequest::decisionAttachments()).
      */
-    private function storeDecisionFiles($attachments): void
+    private function markDecided(RequestStatus $status, array $data, ?Closure $apply = null): void
     {
-        $this->request->update(['extra' => [...(array) $this->request->extra, MatterRequest::DECISION_FILES_FROM => (int) $this->request->attachments()->max('id')]]);
-        $this->storeFile($attachments);
+        $this->saveWithFiles($data['attachments'] ?? [], function (int $filesFrom) use ($status, $data, $apply): void {
+            $this->request->update([
+                'status' => $status,
+                'approved_by' => auth()->id(),
+                'approved_at' => now(),
+                'approved_comment' => $data['approved_comment'] ?? null,
+                'extra' => [...(array) $this->request->extra, MatterRequest::DECISION_FILES_FROM => $filesFrom],
+            ]);
+
+            if ($apply !== null) {
+                $apply();
+            }
+        });
+    }
+
+    /**
+     * A step of the request and its files. The files first, outside any transaction of ours: they may go to Azure,
+     * seconds each, and a connection idle in a transaction meanwhile is dropped by MySQL ("server has gone away").
+     * Then the step, all of it or nothing, in a short transaction. A step that fails takes its files with it.
+     *
+     * @param  Closure(int): void  $save  given the id of the last file the request had before these
+     */
+    private function saveWithFiles($attachments, Closure $save): void
+    {
+        $filesFrom = (int) $this->request->attachments()->max('id');
+        $files = [];
+
+        try {
+            foreach ((array) $attachments as $item) {
+                array_push($files, ...$this->storeFile([$item])->all());
+            }
+
+            DB::transaction(function () use ($save, $filesFrom, $files): void {
+                $save($filesFrom);
+
+                // Of this step, not the one before: a file's step is told by its date (RequestHistory::stageOf()).
+                if ($files !== []) {
+                    Attachment::query()->whereKey(array_map(fn (Attachment $file): int => $file->getKey(), $files))->update(['created_at' => now()]);
+                }
+            });
+        } catch (Throwable $e) {
+            foreach ($files as $file) {
+                rescue(fn () => $file->forceDelete());
+            }
+
+            throw $e;
+        }
     }
 
     public function refresh($component): void
@@ -272,7 +314,7 @@ abstract class BaseRequestService
         foreach ($wanting as $user) {
             try {
                 Mail::to($user->email)->send($mail());
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 \Log::warning('Request email not sent: '.$e->getMessage(), ['user' => $user->getKey(), 'request' => $this->request->getKey()]);
             }
         }
@@ -337,7 +379,7 @@ abstract class BaseRequestService
             $reached = [];
             try {
                 $reached = app(ReportReviewWhatsApp::class)->send($this->request)['reached'];
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 \Log::warning('Report not sent to its reviewers on WhatsApp: '.$e->getMessage(), ['request' => $this->request->getKey()]);
             }
             $users = $users->reject(fn (User $user): bool => in_array($user->getKey(), $reached, true))->values();
@@ -362,7 +404,7 @@ abstract class BaseRequestService
             foreach (NotificationPreferences::wanting($type, $users, NotificationChannel::WHATSAPP) as $user) {
                 try {
                     WhatsAppService::notifyNewRequest($user, $this->request);
-                } catch (\Throwable $e) {
+                } catch (Throwable $e) {
                     \Log::warning('New request not sent on WhatsApp: '.$e->getMessage(), ['user' => $user->getKey(), 'request' => $this->request->getKey()]);
                 }
             }
@@ -399,9 +441,11 @@ abstract class BaseRequestService
     /**
      * The request's files, kept on it: each is a path from the upload field (AttachmentFields::upload), or
      * ['path' => …, 'source' => 'whatsapp'] for a file already stored (WhatsApp's) — AttachmentFields::attach.
+     *
+     * @return Collection<int, Attachment>
      */
-    protected function storeFile($attachments): void
+    protected function storeFile($attachments): Collection
     {
-        AttachmentFields::attach($this->request, (array) $attachments, AttachmentCategory::REQUEST);
+        return AttachmentFields::attach($this->request, (array) $attachments, AttachmentCategory::REQUEST);
     }
 }

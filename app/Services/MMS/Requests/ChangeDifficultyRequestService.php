@@ -35,11 +35,9 @@ class ChangeDifficultyRequestService extends BaseRequestService
 
     public function approve(array $data = [], $component = null): void
     {
-        $this->markApproved($data);
-
-        $this->request->matter->update([
+        $this->markApproved($data, fn () => $this->request->matter->update([
             'difficulty' => $this->request->extra['new_difficulty'],
-        ]);
+        ]));
 
         $this->onApproveNotify();
         $this->refresh($component);

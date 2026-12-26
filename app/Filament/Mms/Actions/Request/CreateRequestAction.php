@@ -19,6 +19,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Throwable;
 
 class CreateRequestAction extends Action
 {
@@ -36,6 +37,10 @@ class CreateRequestAction extends Action
             ->visible(fn ($record) => auth()->user()->can('Create:MatterRequest') || auth()->user()->can('CreateRequest:Matter'))
             ->modalHeading(__('Submit New Request'))
             ->successNotificationTitle(__('Request submitted successfully.'))
+            // Outside the panel's transaction: files are read from OneDrive (already as the form is checked) and put in
+            // storage (Azure), seconds each — a connection idle in a transaction meanwhile is dropped by MySQL
+            // ("server has gone away").
+            ->databaseTransaction(false)
             ->action(function (Action $action, array $data, $record, $component) {
                 $type = $data['type'];
                 $service = RequestServiceFactory::classFor($type);
@@ -59,14 +64,36 @@ class CreateRequestAction extends Action
                     'extra' => $prepared['extra'],
                 ]);
 
-                // The uploads, and — kept with the request as they are now — the files from OneDrive.
-                AttachmentFields::attach($request, [...array_values((array) ($data['attachments'] ?? [])), ...$fromOneDrive], AttachmentCategory::REQUEST);
-
                 $requestService = RequestServiceFactory::make($request);
-                $requestService->afterCreated();
+
+                try {
+                    // The uploads, and — kept with the request as they are now — the files from OneDrive.
+                    AttachmentFields::attach($request, [...array_values((array) ($data['attachments'] ?? [])), ...$fromOneDrive], AttachmentCategory::REQUEST);
+                    $requestService->afterCreated();
+                } catch (Throwable $e) {
+                    // Not made: nothing of it is left, so it can be asked for again.
+                    rescue(fn () => self::discard($request));
+
+                    throw $e;
+                }
+
                 $requestService->onCreateNotify();
                 $requestService->refresh($component);
             });
+    }
+
+    /**
+     * A request that could not be made whole, taken back with the files it got. Quietly: deleting it the usual way
+     * also takes a review off the matter, which was not counted yet.
+     */
+    private static function discard(MatterRequest $request): void
+    {
+        foreach ($request->attachments()->get() as $file) {
+            $file->forceDelete();
+        }
+
+        $request->deleteQuietly();
+        RequestMemo::forget('matter-request-types.');
     }
 
     public function getSchema(Schema $schema): Schema
