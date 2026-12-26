@@ -75,6 +75,7 @@ class BankStatementFile
     {
         $columns = null;
         $rows = collect();
+        $summed = false;
 
         foreach ($table as $cells) {
             if ($columns === null) {
@@ -94,6 +95,9 @@ class BankStatementFile
                 $date = $rows->last()['date'] ?? null;
             }
 
+            // What follows a summary is more of the summary, not of the movement above it.
+            $summed = $summary || ($summed && $amount === null);
+
             if ($date !== null && $amount !== null && JournalVoucher::fils($amount) !== 0) {
                 $rows[] = [
                     'date' => $date,
@@ -102,7 +106,7 @@ class BankStatementFile
                     'amount' => $amount,
                     'balance' => self::number($of('balance')),
                 ];
-            } elseif ($date === null && $amount === null && $rows->isNotEmpty() && self::text($of('date')) === '' && $about !== '' && ! $summary) {
+            } elseif ($date === null && $amount === null && $rows->isNotEmpty() && self::text($of('date')) === '' && $about !== '' && ! $summed) {
                 // The rest of a long description, on a row of its own.
                 $last = $rows->pop();
                 $rows[] = [...$last, 'description' => trim($last['description'].' '.$about)];

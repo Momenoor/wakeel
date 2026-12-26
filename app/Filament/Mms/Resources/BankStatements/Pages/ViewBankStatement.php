@@ -427,7 +427,7 @@ class ViewBankStatement extends ViewRecord implements HasTable
                     ->live()
                     ->visible(fn (Get $get): bool => blank($get('trade_document_id')) && $this->vatReturns($record) !== []),
                 BookFields::account(__('Account'))
-                    ->default(fn (): ?int => (float) $record->amount < 0 && preg_match('/charge|fee|commission|عمولة|رسوم/iu', (string) $record->description) === 1 ? (int) LedgerAccount::system('bank_charges')->getKey() : null)
+                    ->default(fn (): ?int => BankReconciliation::isBankCharge($record) ? (int) LedgerAccount::system('bank_charges')->getKey() : null)
                     ->visible(fn (Get $get): bool => $plain($get))
                     ->required(),
                 BookFields::party(__('Party'), (float) $record->amount > 0 ? 'customer' : 'supplier')->visible(fn (Get $get): bool => $plain($get)),

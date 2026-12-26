@@ -395,6 +395,13 @@ class BankReconciliation
         });
     }
 
+    /** Whether the bank took it for itself: its charges, and not the fees or the commission of someone it paid. */
+    public static function isBankCharge(BankStatementLine $line): bool
+    {
+        return (float) $line->amount < 0
+            && preg_match('/\bcharges?\b|\b(bank|service|transfer|swift|account|maintenance) (fees?|commission)\b|(رسوم|عمولة) (ال)?(بنك|خدم|تحويل|حوال|كشف|دفتر)/iu', (string) $line->description) === 1;
+    }
+
     /** Money out that pays a VAT return: a payment sent for approval, matched here once it is posted. */
     public function payVatReturn(BankStatement $statement, BankStatementLine $line, VatReturn $return, User $by): MoneyEntry
     {

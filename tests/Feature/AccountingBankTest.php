@@ -12,6 +12,7 @@ use App\Filament\Mms\Resources\BankStatements\Pages\ListBankStatements;
 use App\Filament\Mms\Resources\BankStatements\Pages\ViewBankStatement;
 use App\Models\Allocation;
 use App\Models\BankStatement;
+use App\Models\BankStatementLine;
 use App\Models\ExchangeRate;
 use App\Models\Fee;
 use App\Models\JournalVoucher;
@@ -144,7 +145,7 @@ class AccountingBankTest extends TestCase
                 ...$heading(80),
                 // Its description stands on both sides of its row.
                 [80, 150, 90, 'Cash'], [80, 150, 101, 'deposit'], [20, 65, 95, '20/01/2027'], [405, 435, 95, '55.25'], [483, 520, 95, '1,800.00'],
-                [80, 150, 125, 'Closing balance'], [483, 520, 125, '1,800.00'],
+                [80, 150, 125, 'Available balance as of'], [483, 520, 125, '1,800.00'], [80, 150, 136, 'Statement date'],
             ]),
         ];
 
@@ -396,6 +397,19 @@ class AccountingBankTest extends TestCase
         // Matching is not the manager's.
         Livewire::test(ViewBankStatement::class, ['record' => $statement->id])->assertActionHidden('close_statement')->assertActionHidden('add_line');
         $this->actingAs($this->userWith())->get(ListBankStatements::getUrl())->assertForbidden();
+    }
+
+    public function test_the_banks_charges_are_told_from_fees_and_commission_paid(): void
+    {
+        $is = fn (string $description, float $amount = -10): bool => BankReconciliation::isBankCharge(new BankStatementLine(['description' => $description, 'amount' => $amount]));
+
+        foreach (['SALARY ADVANCE CB CHARGES', 'CHEQUE BOOK ISSUANCE CHARGES', 'Bank charge', 'Transfer fee', 'رسوم بنكية', 'عمولة التحويل'] as $charge) {
+            $this->assertTrue($is($charge), $charge);
+        }
+        foreach (['COMMISSION DIBIPP COMMISSION LAWYER ONE', 'OUTGOING DOMESTIC FUND TRANS CASE 1 2027 FEES', 'رسوم المحكمة'] as $paid) {
+            $this->assertFalse($is($paid), $paid);
+        }
+        $this->assertFalse($is('CHARGES RETURNED', 10));
     }
 
     public function test_a_vat_return_is_paid_and_what_is_above_it_is_bank_charges(): void
