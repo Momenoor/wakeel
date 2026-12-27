@@ -4,6 +4,7 @@ namespace App\Services\Backup;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 /**
  * Where the database's backups are kept: a private folder (storage/app/private/backups), never served by a link —
@@ -59,6 +60,14 @@ class BackupStore
             ->map(fn (string $file): array => ['name' => basename($file), 'size' => (int) filesize($file), 'at' => (int) filemtime($file)])
             ->sortByDesc('at')
             ->values();
+    }
+
+    /** Before what only a backup brings back: one made in the last hour. */
+    public function assertRecent(): void
+    {
+        if (($this->all()->first()['at'] ?? 0) < now()->subHour()->getTimestamp()) {
+            throw new RuntimeException(__('Back the database up first (Settings → System updates): there is no backup of the last hour.'));
+        }
     }
 
     /** The made backups beyond the last few deleted (uploaded ones are left to whoever put them there). */

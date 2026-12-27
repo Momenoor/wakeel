@@ -248,6 +248,8 @@ class VatReturns
                 throw new RuntimeException(__('The return of this period is already filed.'));
             }
 
+            $this->books->assertNoTrial($company);
+
             $before = $from->copy()->subDay();
             if ($before->gte($company->books_start_on) && ! $this->filed($company, $before)) {
                 throw new RuntimeException(__('File the return of the period before it first.'));

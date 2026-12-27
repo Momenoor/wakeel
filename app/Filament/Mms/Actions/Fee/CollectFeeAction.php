@@ -176,7 +176,7 @@ class CollectFeeAction extends Action
             return [];
         }
 
-        $inBooks = fn (Get $get): bool => BookFields::day($get('date'))->gte($company->books_start_on);
+        $inBooks = fn (Get $get): bool => BookFields::day($get('date'))->gte($company->booksOpenFrom());
 
         return [
             BookFields::account(__('Received in'), fn () => LedgerAccount::query()->holdingMoney()->whereNull('currency'))

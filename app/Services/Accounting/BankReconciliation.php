@@ -67,8 +67,12 @@ class BankReconciliation
         return DB::transaction(function () use ($company, $account, $lines, $from, $until, $opening, $closing, $by): BankStatement {
             $company = $this->books->lock((int) $company->getKey());
 
-            if ($company->books_start_on === null || $from->toDateString() < $company->books_start_on->toDateString()) {
-                throw new RuntimeException(__('The books of :company start on :date: a statement is from that day on.', ['company' => $company->displayName(), 'date' => $company->books_start_on ? Dates::date($company->books_start_on) : '—']));
+            if ($company->books_start_on === null || $from->toDateString() < $company->booksOpenFrom()->toDateString()) {
+                throw new RuntimeException(__('The books of :company start on :date: a statement is from that day on.', ['company' => $company->displayName(), 'date' => $company->books_start_on ? Dates::date($company->booksOpenFrom()) : '—']));
+            }
+            // Of the test period, or of the books: it is cleared whole.
+            if ($from->toDateString() < $company->books_start_on->toDateString() && $until->toDateString() >= $company->books_start_on->toDateString()) {
+                throw new RuntimeException(__('A statement of the test period ends before :date, when the books start.', ['date' => Dates::date($company->books_start_on)]));
             }
 
             $last = $this->of($company, $account)->first();

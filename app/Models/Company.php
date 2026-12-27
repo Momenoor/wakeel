@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -78,6 +79,7 @@ class Company extends Model implements AttachmentOwner
         'wps_exchange_house',
         'payroll_bank_fee_amount',
         'books_start_on',
+        'books_trial_from',
         'trn',
         'invoice_address',
         'invoice_logo',
@@ -104,6 +106,8 @@ class Company extends Model implements AttachmentOwner
             'payroll_bank_fee_amount' => 'decimal:2',
             // The first day of its books (App\Services\Accounting\Books); none: nothing is posted to it.
             'books_start_on' => 'date',
+            // Its test period (App\Services\Accounting\BooksTrial); none: nothing dated before its books start is taken.
+            'books_trial_from' => 'date',
             'e_invoice' => 'array',
             'vat_period_months' => 'integer',
             'vat_first_month' => 'integer',
@@ -223,6 +227,12 @@ class Company extends Model implements AttachmentOwner
         $open = self::query()->whereNotNull('books_start_on')->pluck('id')->all();
 
         return array_intersect_key(self::options(), array_flip($open));
+    }
+
+    /** The first day something can be dated in its books: of the test period, until they start. */
+    public function booksOpenFrom(): ?Carbon
+    {
+        return $this->books_trial_from !== null && now()->toDateString() < $this->books_start_on?->toDateString() ? $this->books_trial_from : $this->books_start_on;
     }
 
     /** Its name in the user's language. */

@@ -35,7 +35,7 @@ final class FeeInvoiceFields
 
         $companies = Company::withBooks();
         $company = app(FeeInvoices::class)->companyOf($matter)?->getKey();
-        $starts = Company::query()->whereKey(array_keys($companies))->pluck('books_start_on', 'id');
+        $starts = Company::query()->findMany(array_keys($companies))->mapWithKeys(fn (Company $company): array => [$company->getKey() => $company->booksOpenFrom()]);
         $of = fn (Get $get): ?int => (int) ($get('invoice_company_id') ?: $company ?: array_key_first($companies));
         $billed = fn (Get $get): bool => (FeeType::of($get('type'))?->carriesVat() ?? false) && BookFields::day($get('date'))->gte($starts[$of($get)]);
 

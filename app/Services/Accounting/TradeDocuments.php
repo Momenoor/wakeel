@@ -189,7 +189,7 @@ class TradeDocuments
         return Fee::query()
             ->whereIn('fees.type', array_map(fn (FeeType $type): string => $type->value, array_filter(FeeType::cases(), fn (FeeType $type): bool => $type->carriesVat())))
             ->where('fees.amount', '>', 0)
-            ->where('fees.date', '>=', $company->books_start_on?->toDateString() ?? '9999-12-31')
+            ->where('fees.date', '>=', $company->booksOpenFrom()?->toDateString() ?? '9999-12-31')
             ->whereNotIn('fees.id', $this->invoicedFees())
             ->whereNotIn('fees.id', MoneyEntries::recordedLines()->whereNotNull('money_lines.fee_id')->select('money_lines.fee_id'));
     }
@@ -406,7 +406,8 @@ class TradeDocuments
     /** "JP27-001"; a credit note, "JP27-CN001". */
     private function number(Company $company, TradeDocument $document): string
     {
-        return sprintf('%s%02d-%s%03d', $company->invoice_prefix ?: 'INV', $document->year % 100, $document->kind === TradeDocumentKind::CREDIT_NOTE ? 'CN' : '', $document->sequence);
+        // One of the test period is no tax invoice, and says so wherever it goes.
+        return ($document->date->lt($company->books_start_on) ? 'TEST-' : '').sprintf('%s%02d-%s%03d', $company->invoice_prefix ?: 'INV', $document->year % 100, $document->kind === TradeDocumentKind::CREDIT_NOTE ? 'CN' : '', $document->sequence);
     }
 
     /** Both sides as they are today: an issued invoice reads the same after either moves or is renamed. */

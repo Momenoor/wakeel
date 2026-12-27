@@ -57,11 +57,21 @@ class Books
     /** Refuses a date nothing can be posted on. */
     public function assertOpen(Company $company, CarbonInterface $date): void
     {
-        if ($date->toDateString() < $this->startOf($company)) {
-            throw new RuntimeException(__('The books of this company start on :date.', ['date' => Dates::date($company->books_start_on)]));
+        $this->startOf($company);
+
+        if ($date->toDateString() < $company->booksOpenFrom()->toDateString()) {
+            throw new RuntimeException(__('The books of this company start on :date.', ['date' => Dates::date($company->booksOpenFrom())]));
         }
         if ($this->isClosed($company, $date->format('Y-m'))) {
             throw new RuntimeException(__('The month :month is closed.', ['month' => $date->format('Y-m')]));
+        }
+    }
+
+    /** What was entered to try the books is in their balances: cleared before these are relied on. */
+    public function assertNoTrial(Company $company): void
+    {
+        if ($company->books_trial_from !== null) {
+            throw new RuntimeException(__('Clear the test period first (Books → Months and closing): its entries are still in the balances.'));
         }
     }
 
@@ -97,6 +107,7 @@ class Books
                 throw new RuntimeException(__('The month :month has not ended yet.', ['month' => $month]));
             }
 
+            $this->assertNoTrial($company);
             $waiting = $this->waiting($company, $after->copy()->subDay());
 
             if ($waiting > 0) {

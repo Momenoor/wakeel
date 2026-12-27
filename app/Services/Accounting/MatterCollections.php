@@ -43,7 +43,7 @@ class MatterCollections
     {
         return Allocation::query()
             ->whereHas('fee')
-            ->where('allocations.date', '>=', $company->books_start_on?->toDateString() ?? '9999-12-31')
+            ->where('allocations.date', '>=', $company->booksOpenFrom()?->toDateString() ?? '9999-12-31')
             ->whereNotIn('allocations.id', MoneyEntries::recordedLines()->whereNotNull('money_lines.allocation_id')->select('money_lines.allocation_id'));
     }
 

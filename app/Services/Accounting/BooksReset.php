@@ -42,7 +42,7 @@ class BooksReset
             }
 
             // Not started: the opening balances may be of another day this time.
-            DB::table('companies')->update(['books_start_on' => null]);
+            DB::table('companies')->update(['books_start_on' => null, 'books_trial_from' => null]);
 
             if ($then !== null) {
                 $then();

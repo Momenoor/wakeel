@@ -3,6 +3,7 @@
 namespace App\Services\Accounting;
 
 use App\Enums\CashFlowClass;
+use App\Enums\JournalVoucherKind;
 use App\Enums\LedgerAccountType;
 use App\Models\Company;
 use App\Models\FixedAsset;
@@ -55,7 +56,7 @@ class FinancialStatements
     {
         $closing = array_map(function (array $period) use ($company): ?array {
             // The day before the books start has the opening balances.
-            return $company->books_start_on === null || $period[1] < $company->books_start_on->copy()->subDay()->toDateString() ? null : $this->closing($company, $period[1]);
+            return $company->books_start_on === null || $period[1] < ($company->books_trial_from ?? $company->books_start_on->copy()->subDay())->toDateString() ? null : $this->closing($company, $period[1]);
         }, $periods);
         $profit = $this->map($closing, $this->profit(...));
         $sum = fn (LedgerAccountType ...$types): array => $this->map($closing, fn (array $balances): int => $this->sumOf($balances, $types));
@@ -324,7 +325,7 @@ class FinancialStatements
     /** The part of a period since the books started; null for one before them. @param Period $period @return Period|null */
     private function within(Company $company, array $period): ?array
     {
-        $start = $company->books_start_on?->toDateString();
+        $start = ($company->books_trial_from ?? $company->books_start_on)?->toDateString();
 
         return $start === null || $period[1] < $start ? null : [max($period[0], $start), $period[1]];
     }
@@ -375,7 +376,9 @@ class FinancialStatements
     {
         return DB::table('journal_lines')
             ->join('journal_vouchers', 'journal_vouchers.id', '=', 'journal_lines.journal_voucher_id')
-            ->tap(fn (QueryBuilder $query) => LedgerReports::constrain($query, (int) $company->getKey(), $from, $until));
+            ->tap(fn (QueryBuilder $query) => LedgerReports::constrain($query, (int) $company->getKey(), $from, $until))
+            // The opening balances did not move: they are dated within a test period.
+            ->when($from !== null, fn (QueryBuilder $query) => $query->where('journal_vouchers.kind', '!=', JournalVoucherKind::OPENING->value));
     }
 
     /** @return Collection<int, LedgerAccount> */

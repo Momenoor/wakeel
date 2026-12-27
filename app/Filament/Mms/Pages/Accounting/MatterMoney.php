@@ -91,7 +91,7 @@ class MatterMoney extends Page implements HasTable
         return [
             'view' => self::COLLECTIONS,
             // Whatever is left since the books started, not this year's alone.
-            'from' => Company::query()->whereNotNull('books_start_on')->min('books_start_on') ?? now()->startOfYear()->toDateString(),
+            'from' => Company::query()->whereNotNull('books_start_on')->get()->min(fn (Company $company): string => $company->booksOpenFrom()->toDateString()) ?? now()->startOfYear()->toDateString(),
         ];
     }
 

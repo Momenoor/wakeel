@@ -126,7 +126,7 @@ class FeeInvoices
             $line->save();
 
             // Dated as its one fee was: dated with it still.
-            if ($document->date->isSameDay($before->date) && $document->lines()->count() === 1 && $fee->date->gte($document->company->books_start_on)) {
+            if ($document->date->isSameDay($before->date) && $document->lines()->count() === 1 && $fee->date->gte($document->company->booksOpenFrom())) {
                 $document->date = $fee->date;
             }
             $this->documents->total($document);

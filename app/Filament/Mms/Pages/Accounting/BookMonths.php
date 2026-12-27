@@ -5,6 +5,9 @@ namespace App\Filament\Mms\Pages\Accounting;
 use App\Filament\Mms\Clusters\Accounting\Ledger;
 use App\Models\Company;
 use App\Services\Accounting\Books;
+use App\Services\Accounting\BooksTrial;
+use App\Services\Backup\BackupStore;
+use App\Support\Dates;
 use App\Support\ScreenPermissions;
 use BackedEnum;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
@@ -77,6 +80,12 @@ class BookMonths extends Page implements HasTable
                     ->label(__('Books start on'))
                     ->date()
                     ->placeholder(__('Not open')),
+                TextColumn::make('books_trial_from')
+                    ->label(__('Test period'))
+                    ->state(fn (Company $record): ?string => $record->books_trial_from === null ? null : __(':from until :until', ['from' => Dates::date($record->books_trial_from), 'until' => Dates::date($record->books_start_on->copy()->subDay())]))
+                    ->description(fn (Company $record): ?string => $record->books_trial_from !== null && $record->booksOpenFrom()->eq($record->books_start_on) ? __('Over: clear it, its entries are still in the balances.') : null)
+                    ->color('warning')
+                    ->placeholder('—'),
                 IconColumn::make('opening')->toggledHiddenOnPhone()
                     ->label(__('Opening balances'))
                     ->state(fn (Company $record): bool => $books->hasOpening($record))
@@ -100,6 +109,39 @@ class BookMonths extends Page implements HasTable
                     ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::CLOSE_BOOK_MONTH))
                     ->visible(fn (Company $record): bool => $record->books_start_on === null)
                     ->action(fn (Company $record, array $data) => $this->runStep(fn () => $books->start($record, Carbon::parse($data['on'])), __('The books are open.'))),
+                Action::make('open_trial')
+                    ->label(__('Open a test period'))
+                    ->icon('heroicon-o-beaker')
+                    ->color('gray')
+                    ->modalDescription(fn (Company $record): string => __('Until :until, entries dated from this day on are taken, to try the accounting. Invoices are numbered TEST. Give none of it to anyone: it is cleared before the books are relied on.', ['until' => Dates::date($record->books_start_on->copy()->subDay())]))
+                    ->schema([
+                        DatePicker::make('from')
+                            ->label(__('From'))
+                            ->helperText(__('An earlier day lets a bank statement you already have be tried.'))
+                            ->default(fn (): string => now()->toDateString())
+                            ->maxDate(fn (): string => now()->toDateString())
+                            ->required(),
+                    ])
+                    ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::CLOSE_BOOK_MONTH))
+                    ->visible(fn (Company $record): bool => $record->books_trial_from === null && $record->books_start_on?->isFuture() === true)
+                    ->action(fn (Company $record, array $data) => $this->runStep(fn () => app(BooksTrial::class)->open($record, Carbon::parse($data['from'])), __('The test period is open.'))),
+                Action::make('clear_trial')
+                    ->label(__('Clear the test period'))
+                    ->icon('heroicon-o-trash')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalDescription(fn (Company $record): string => __('Deletes the :count entries dated before :date: vouchers, invoices, bills, receipts, payments and bank statements, and closes the test period. The opening balances, the chart, the matters with their fees and collections, and what is dated from :date on stay. Only a backup made in the last hour brings it back: Settings → System updates.', ['count' => app(BooksTrial::class)->count($record), 'date' => Dates::date($record->books_start_on)]))
+                    // A super admin's, as a backup is.
+                    ->authorize(fn (): bool => BackupStore::mayUse())
+                    ->visible(fn (Company $record): bool => $record->books_trial_from !== null)
+                    ->action(fn (Company $record) => $this->runStep(function () use ($record): void {
+                        $trial = app(BooksTrial::class);
+
+                        if ($trial->count($record) > 0) {
+                            app(BackupStore::class)->assertRecent();
+                        }
+                        $trial->clear($record);
+                    }, __('The test period is cleared.'))),
                 Action::make('close_month')
                     ->label(fn (Company $record): string => __('Close :month', ['month' => $books->nextToClose($record)]))
                     ->icon('heroicon-o-lock-closed')

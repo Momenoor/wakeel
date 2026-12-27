@@ -93,7 +93,7 @@ final class CollectFields
                 ->options(fn (Get $get): array => $shown($get) ? self::fromBefore($company($get)) : [])
                 ->searchable()
                 ->visible(fn (Get $get): bool => $shown($get)
-                    && $ticked($get)->concat($chosen($get)->pluck('fee'))->contains(fn (Fee $fee): bool => $fee->date->lt($company($get)->books_start_on))
+                    && $ticked($get)->concat($chosen($get)->pluck('fee'))->contains(fn (Fee $fee): bool => $fee->date->lt($company($get)->booksOpenFrom()))
                     && self::fromBefore($company($get)) !== []),
         ];
     }

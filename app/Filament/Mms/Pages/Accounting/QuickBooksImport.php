@@ -110,8 +110,8 @@ class QuickBooksImport extends Page
                     $reset = app(BooksReset::class);
                     $empty = (bool) ($data['reset'] ?? false);
 
-                    if ($empty && (app(BackupStore::class)->all()->first()['at'] ?? 0) < now()->subHour()->getTimestamp()) {
-                        throw new RuntimeException(__('Back the database up first (Settings → System updates): there is no backup of the last hour.'));
+                    if ($empty) {
+                        app(BackupStore::class)->assertRecent();
                     }
 
                     QuickBooksFolder::put(array_values($data['files']));
