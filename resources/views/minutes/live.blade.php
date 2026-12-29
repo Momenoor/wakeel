@@ -229,6 +229,19 @@
             return low > 0 && low < total ? at(low) : null;
         }
 
+        // A paragraph's part that goes on over the page: its last line here is not the paragraph's last, so it
+        // is spread like the others — only that one, not each line that ends where Enter was pressed.
+        function spreadLast(part) {
+            const last = Array.from(part.querySelectorAll('br')).pop();
+            if (! last) { part.style.textAlignLast = 'justify'; return; }
+            if (last.parentNode !== part || ! last.nextSibling) { return; }
+            const line = document.createElement('span');
+            line.style.display = 'block';
+            line.style.textAlignLast = 'justify';
+            while (last.nextSibling) { line.appendChild(last.nextSibling); }
+            part.appendChild(line);
+        }
+
         // The text laid out on pages as the PDF lays it: a new page where the template breaks it, a paragraph
         // that does not fit going on from its next line, a table row by row, and a box (the template may be
         // written in one) opened again on the next page for what is left of it.
@@ -350,8 +363,7 @@
                     range.setEnd(point.node, point.offset);
                     const start = node.cloneNode(false);
                     start.appendChild(range.extractContents());
-                    // Its last line here is not the paragraph's last: spread like the others.
-                    if (getComputedStyle(node).textAlign === 'justify') { start.style.textAlignLast = 'justify'; }
+                    if (getComputedStyle(node).textAlign === 'justify') { spreadLast(start); }
                     start.style.marginBottom = '0';
                     node.replaceWith(start);
                     node.style.marginTop = '0';

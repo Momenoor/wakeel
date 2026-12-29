@@ -90,6 +90,9 @@ class MinutesLiveLetterheadTest extends TestCase
         $this->get(route('minutes.live', $minutes))->assertOk()
             ->assertSee('let layout =', false)
             ->assertSee('function paginate', false)
+            // A long answer goes on over the page, line by line, rather than leaving the page half empty.
+            ->assertSee('function pastFoot', false)
+            ->assertSee('function spreadLast', false)
             // The layout, as the page's script reads it (JSON, quotes escaped): the background's picture is in it.
             ->assertSee('let layout = JSON.parse(', false)
             ->assertSee('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', false);
