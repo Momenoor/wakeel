@@ -270,6 +270,23 @@ class SignatureLayouts
     }
 
     /**
+     * A block from split() on a page a browser draws (the live view of
+     * minutes): its room and its lines where the PDF puts them
+     * (LetterPdf::signatureBlock), without its picture.
+     *
+     * @param  array{box: array<string, mixed>, lines: list<array<string, mixed>>}  $block
+     */
+    public static function browserHtml(array $block, bool $rtl): string
+    {
+        $width = (float) ($block['box']['width'] ?? 80);
+        $offset = (float) ($block['box']['offset'] ?? 0);
+
+        return '<div class="sign-box" style="position: relative; height: '.(float) ($block['box']['height'] ?? 40).'mm; margin: 2mm 0;">'
+            .collect($block['lines'])->map(fn (array $line): string => '<div dir="'.($rtl ? 'rtl' : 'ltr').'" style="position: absolute; left: '.($offset + (float) ($line['x'] ?? 0)).'mm; top: '.(float) ($line['y'] ?? 0).'mm; width: '.(float) ($line['width'] ?? $width).'mm; font-size: '.(float) ($line['size'] ?? 12).'pt; line-height: 1.35; text-align: '.e($line['align'] ?? 'center').'; color: '.e($line['color'] ?? '#111827').';">'.$line['html'].'</div>')->implode('')
+            .'</div>';
+    }
+
+    /**
      * Each saved signature block in the HTML, replaced.
      *
      * @param  \Closure(array<string, mixed>, string): string  $replace

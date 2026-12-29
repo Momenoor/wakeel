@@ -195,23 +195,23 @@ class MinutesService
 
     /**
      * The minutes as they read now, for the live view shown to the
-     * attendees: the same text as the PDF, without the signature and stamp
-     * (files on the server, not for the screen). Pictures that are in the text
-     * itself (data:) stay — a form's check boxes and radio buttons, its icons.
+     * attendees: the same text as the PDF — its sizes, fonts and pictures —
+     * without the signature and stamp (files on the server, not for the
+     * screen): a saved signature block keeps its room and its lines.
      */
     public static function liveHtml(MatterMinutes $minutes): string
     {
-        $html = preg_replace('/<img\b(?![^>]*\bsrc="data:)[^>]*>/i', '', self::composer($minutes, true)->bodyHtml()) ?? '';
-        // Each line in the font it was set in; one the screen lacks in the letter's, as the PDF.
-        $html = EditorFonts::withLetterFallback($html);
+        $composer = self::composer($minutes, true);
+        $rtl = $composer->isArabic();
+        $html = collect(SignatureLayouts::split($composer->bodyHtml()))
+            ->map(fn (string|array $part): string => is_string($part) ? $part : SignatureLayouts::browserHtml($part, $rtl))
+            ->implode('');
 
-        // Sizes as written (pt) relative to the text's 12 pt — so they keep
-        // their proportions on the screen and grow with its A+ / A−.
-        return preg_replace_callback(
-            '/font-size:\s*([\d.]+)pt/i',
-            fn (array $m) => 'font-size: '.round((float) $m[1] / 12, 4).'em',
-            $html,
-        ) ?? $html;
+        // Pictures in the text itself (data:) and those added to the template in the editor; no other file of the server's.
+        $html = preg_replace('~<img\b(?![^>]*\ssrc="(?:data:|(?:https?://[^/"]+)?/storage/editor-images/))[^>]*>~i', '', $html) ?? '';
+
+        // Each line in the font the PDF writes it in.
+        return EditorFonts::withLetterFallback($html);
     }
 
     /**
@@ -223,6 +223,16 @@ class MinutesService
     public static function liveLayout(MatterMinutes $minutes): array
     {
         return (new LetterPdf(self::composer($minutes)))->liveLayout();
+    }
+
+    /**
+     * The layout's own fingerprint: the live view is sent it again only when it changed.
+     *
+     * @param  array<string, mixed>  $layout
+     */
+    public static function layoutVersion(array $layout): string
+    {
+        return md5(serialize($layout));
     }
 
     /**

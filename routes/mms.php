@@ -141,7 +141,8 @@ Route::middleware('auth')->group(function () {
             // Seconds between its own asks: a safety net with Pusher, the only way without.
             'poll' => ['live' => MinutesLiveUpdated::POLL_LIVE, 'fallback' => MinutesLiveUpdated::POLL],
             'channel' => 'minutes.'.$minutes->getKey(),
-            'layout' => MinutesService::liveLayout($minutes),
+            'layout' => $layout = MinutesService::liveLayout($minutes),
+            'layoutVersion' => MinutesService::layoutVersion($layout),
             'rtl' => (($minutes->template?->locale) ?: 'ar') !== 'en',
             // Into the meeting from the live view too.
             'join' => $minutes->joinUrl(),
@@ -165,10 +166,15 @@ Route::middleware('auth')->group(function () {
 
         // What's being typed, before the autosave writes it.
         $html = MinutesService::liveFeedHtml($minutes);
+        // The letterhead's part, only when it is not the one the page has: it carries the pictures.
+        $layout = MinutesService::liveLayout($minutes);
+        $layoutVersion = MinutesService::layoutVersion($layout);
 
         return response()->json([
             'version' => md5($html),
             'html' => $html,
+            'layoutVersion' => $layoutVersion,
+            'layout' => request()->query('layout') === $layoutVersion ? null : $layout,
             'final' => $minutes->isFinal(),
             'file' => MinutesLiveFiles::shown($minutes),
         ])->header('Cache-Control', 'no-store');

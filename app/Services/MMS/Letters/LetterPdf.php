@@ -209,7 +209,7 @@ class LetterPdf
      * the text. Pictures are inlined (the browser cannot read the server's
      * files), and the page number is left for the page to fill in.
      *
-     * @return array{rtl: bool, width: float, height: float, margins: array{first: array<string, float>, rest: array<string, float>}, background: array{first: ?string, rest: ?string}, first: string, rest: string, after: string}
+     * @return array{rtl: bool, width: float, height: float, margins: array{first: array<string, float>, rest: array<string, float>}, background: array{first: ?string, rest: ?string}, watermark: ?array{text: ?string, image: ?string, opacity: float}, outline: bool, first: string, rest: string, after: string}
      */
     public function liveLayout(): array
     {
@@ -235,6 +235,9 @@ class LetterPdf
                 'rest' => $letterhead->otherPagesMargins(),
             ],
             'background' => ['first' => $this->dataUri($first), 'rest' => $this->dataUri($rest)],
+            'watermark' => $this->liveWatermark($letterhead),
+            // Bold drawn with an outline, where the letter's font has one weight (html()).
+            'outline' => ! $this->realBold(),
             'first' => $placed(['first', 'all']),
             'rest' => $placed(['rest', 'all']),
             'after' => $this->forBrowser($elements
@@ -242,6 +245,19 @@ class LetterPdf
                 ->map(fn ($element) => $this->flowing($element, $rtl))
                 ->implode('')),
         ];
+    }
+
+    /**
+     * The letterhead's watermark as render() sets it: its text, or its picture as data.
+     *
+     * @return array{text: ?string, image: ?string, opacity: float}|null
+     */
+    private function liveWatermark(Letterhead $letterhead): ?array
+    {
+        $text = $letterhead->watermark_type === 'text' && filled($letterhead->watermark_text) ? (string) $letterhead->watermark_text : null;
+        $image = $letterhead->watermark_type === 'image' ? $this->dataUri($letterhead->file($letterhead->watermark_image)) : null;
+
+        return $text === null && $image === null ? null : ['text' => $text, 'image' => $image, 'opacity' => (float) ($letterhead->watermark_opacity ?: 0.08)];
     }
 
     /**

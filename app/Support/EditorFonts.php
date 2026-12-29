@@ -118,15 +118,22 @@ class EditorFonts
     }
 
     /**
-     * Text in the font it was set in, where the screen has it (or it was uploaded); where not — Calibri on
-     * a phone — in the letter's font, as the PDF falls back, not in whatever the browser picks.
+     * Text in the font the PDF writes it in (LetterPdf::fontNames): one uploaded, as itself; Word's own
+     * fonts in the letter's, also where the screen has them; one the screen lacks in the letter's too.
      */
     public static function withLetterFallback(string $html): string
     {
         $generic = ['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui'];
 
-        return preg_replace_callback('/font-family:\s*([^;"]+)/i', function (array $m) use ($generic): string {
-            $families = array_filter(array_map('trim', explode(',', $m[1])), fn (string $family): bool => $family !== '' && ! in_array(strtolower($family), $generic, true));
+        if (! str_contains(strtolower($html), 'font-family')) {
+            return $html;
+        }
+
+        $uploaded = self::make()->uploaded->map(fn (LetterFont $font): string => strtolower(self::name($font)))->all();
+        $left = [...$generic, ...array_diff(array_map('strtolower', self::IN_LETTER_FONT), $uploaded)];
+
+        return preg_replace_callback('/font-family:\s*([^;"]+)/i', function (array $m) use ($left): string {
+            $families = array_filter(array_map('trim', explode(',', $m[1])), fn (string $family): bool => $family !== '' && ! in_array(strtolower(trim(html_entity_decode($family, ENT_QUOTES | ENT_HTML5), " '\"")), $left, true));
 
             return 'font-family: '.implode(', ', [...$families, self::LETTER_STACK]);
         }, $html) ?? $html;

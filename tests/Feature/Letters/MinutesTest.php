@@ -232,15 +232,15 @@ class MinutesTest extends TestCase
         $this->assertStringNotContainsString('<img', $feed->json('html'));
         $this->assertFalse($feed->json('final'));
 
-        // Sizes as written, relative to the text's 12 pt: 18 pt is 1.5 times.
+        // Sizes as written, in points as the PDF: relative ones multiplied when one was inside another.
         $body = $minutes->template->body;
         $minutes->template->update(['body' => '<p><span data-font-size="18pt" style="font-size: 18pt">كبير</span> عادي</p>']);
-        $this->assertStringContainsString('style="font-size: 1.5em">كبير</span>', MinutesService::liveHtml($minutes->fresh()));
-        $this->assertStringNotContainsString('font-size: 18pt', MinutesService::liveHtml($minutes->fresh()));
-        // Each line in its own font; where the screen lacks it, the letter's.
+        $this->assertStringContainsString('style="font-size: 18pt">كبير</span>', MinutesService::liveHtml($minutes->fresh()));
+        $this->assertStringNotContainsString('em"', MinutesService::liveHtml($minutes->fresh()));
+        // Word's fonts in the letter's, as the PDF; any other as itself, the letter's where the screen lacks it.
         $minutes->template->update(['body' => '<p style="font-family: \'times new roman\', times, serif;">نص</p><p style="font-family: Outfit;">Text</p>']);
         $live = MinutesService::liveHtml($minutes->fresh());
-        $this->assertStringContainsString("font-family: 'times new roman', times, 'Wakeel Letter', 'Boutros MBC Dinkum', Tahoma, sans-serif", $live);
+        $this->assertStringContainsString("font-family: times, 'Wakeel Letter', 'Boutros MBC Dinkum', Tahoma, sans-serif", $live);
         $this->assertStringContainsString("font-family: Outfit, 'Wakeel Letter'", $live);
         $minutes->template->update(['body' => $body]);
 

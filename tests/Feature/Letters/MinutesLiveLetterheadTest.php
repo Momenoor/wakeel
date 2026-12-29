@@ -3,6 +3,8 @@
 namespace Tests\Feature\Letters;
 
 use App\Events\MinutesLiveUpdated;
+use App\Filament\Mms\Resources\Matters\Pages\ViewMatter;
+use App\Filament\Mms\Resources\Matters\RelationManagers\MinutesRelationManager;
 use App\Models\Letterhead;
 use App\Models\LetterTemplate;
 use App\Models\Matter;
@@ -12,6 +14,7 @@ use App\Services\MMS\Letters\MinutesService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -85,10 +88,10 @@ class MinutesLiveLetterheadTest extends TestCase
         $minutes = $this->minutes();
 
         $this->get(route('minutes.live', $minutes))->assertOk()
-            ->assertSee('const layout =', false)
+            ->assertSee('let layout =', false)
             ->assertSee('function paginate', false)
             // The layout, as the page's script reads it (JSON, quotes escaped): the background's picture is in it.
-            ->assertSee('const layout = JSON.parse(', false)
+            ->assertSee('let layout = JSON.parse(', false)
             ->assertSee('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', false);
     }
 
@@ -212,6 +215,89 @@ class MinutesLiveLetterheadTest extends TestCase
         $this->assertSame(6, substr_count($html, 'height: 13mm; padding: 0 2mm 2.5mm 2mm; vertical-align: bottom;'));
         $this->assertSame(4, substr_count($html, 'التوقيع: '.str_repeat('.', 25)));
         $this->assertStringNotContainsString('margin-top', $html);
+    }
+
+    public function test_the_live_view_carries_the_letterheads_watermark_and_how_bold_is_drawn(): void
+    {
+        $layout = MinutesService::liveLayout($this->minutes(['watermark_type' => 'text', 'watermark_text' => 'مسودة', 'watermark_opacity' => 0.2]));
+        $this->assertSame(['text' => 'مسودة', 'image' => null, 'opacity' => 0.2], $layout['watermark']);
+        // The app's font has one weight: bold with an outline, as the PDF.
+        $this->assertTrue($layout['outline']);
+
+        Letterhead::query()->update(['watermark_type' => 'image', 'watermark_image' => 'letterheads/first.png']);
+        $layout = MinutesService::liveLayout(MatterMinutes::query()->sole());
+        $this->assertNull($layout['watermark']['text']);
+        $this->assertStringStartsWith('data:image/png;base64,', (string) $layout['watermark']['image']);
+
+        Letterhead::query()->update(['watermark_type' => 'none']);
+        $this->assertNull(MinutesService::liveLayout(MatterMinutes::query()->sole())['watermark']);
+    }
+
+    public function test_the_live_text_is_the_templates_with_its_page_breaks_sizes_fonts_and_pictures(): void
+    {
+        $minutes = $this->minutes();
+        $minutes->template->update(['body' => '<div><h1 style="font-size: 18pt;"><span style="font-size: 14pt; font-family: Calibri, sans-serif;">عنوان</span></h1>'
+            .'<div><!-- pagebreak --></div><p><img src="https://office.test/storage/editor-images/icon.png"><img src="/storage/other/file.png">{{signature}}</p></div>']);
+        Letterhead::query()->update(['signature_image' => 'letterheads/first.png']);
+
+        $html = MinutesService::liveHtml($minutes->fresh());
+
+        $this->assertStringContainsString('<!-- pagebreak -->', $html);
+        // In points as written: one size inside another is not multiplied.
+        $this->assertStringContainsString('font-size: 18pt', $html);
+        $this->assertStringContainsString('font-size: 14pt', $html);
+        // Word's font in the letter's, as the PDF.
+        $this->assertStringNotContainsString('Calibri', $html);
+        // The template's own picture; not another file, nor the signature.
+        $this->assertStringContainsString('editor-images/icon.png', $html);
+        $this->assertSame(1, substr_count($html, '<img'));
+    }
+
+    public function test_a_saved_signature_block_keeps_its_place_in_the_live_view_without_its_picture(): void
+    {
+        $minutes = $this->minutes();
+        $config = ['snapshot' => ['width' => 80, 'height' => 40, 'align' => 'left', 'elements' => [
+            ['type' => 'signature', 'x' => 0, 'y' => 0, 'height' => 20],
+            ['type' => 'text', 'x' => 5, 'y' => 12, 'width' => 60, 'font_size' => 14, 'align' => 'center', 'content' => 'الخبير الحسابي'],
+        ]]];
+        Letterhead::query()->update(['signature_image' => 'letterheads/first.png']);
+        $minutes->template->update(['body' => '<p>قبل</p><div data-type="customBlock" data-config="'.e(json_encode($config)).'" data-id="saved_signature"></div><p>بعد</p>']);
+
+        $html = MinutesService::liveHtml($minutes->fresh());
+
+        $this->assertStringContainsString('class="sign-box" style="position: relative; height: 40mm;', $html);
+        $this->assertStringContainsString('left: 5mm; top: 12mm; width: 60mm; font-size: 14pt;', $html);
+        $this->assertStringContainsString('الخبير الحسابي', $html);
+        // Neither the picture nor where it is on the server.
+        $this->assertStringNotContainsString('<img', $html);
+        $this->assertStringNotContainsString('data-sign-layout', $html);
+    }
+
+    public function test_the_feed_sends_the_letterheads_part_again_only_when_it_changed(): void
+    {
+        $minutes = $this->minutes();
+        Letterhead::query()->update(['elements' => json_encode([['type' => 'text', 'page' => Letterhead::AFTER_TEXT, 'x' => 0, 'y' => 0, 'width' => 100, 'content' => '{{minutes.signatures}}', 'font_size' => 10, 'align' => 'center']])]);
+
+        $first = $this->getJson(route('minutes.live.feed', $minutes))->assertOk()->json();
+        $this->assertNotNull($first['layout']);
+        $feed = route('minutes.live.feed', ['minutes' => $minutes, 'layout' => $first['layoutVersion']]);
+        $this->assertNull($this->getJson($feed)->assertOk()->json('layout'));
+
+        // One more attended: their name is at the page's foot at once.
+        $minutes->update(['attendees' => [['present' => true, 'title' => '', 'name' => 'سالم']]]);
+        $after = $this->getJson($feed)->assertOk()->json();
+        $this->assertNotSame($first['layoutVersion'], $after['layoutVersion']);
+        $this->assertStringContainsString('سالم', $after['layout']['after']);
+    }
+
+    public function test_the_preview_is_the_minutes_own_pdf(): void
+    {
+        $minutes = $this->minutes();
+
+        $this->get(route('minutes.pdf', $minutes))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        Livewire::test(MinutesRelationManager::class, ['ownerRecord' => $minutes->matter, 'pageClass' => ViewMatter::class])
+            ->mountTableAction('preview', $minutes)
+            ->assertSee(route('minutes.pdf', $minutes), false);
     }
 
     public function test_a_question_switched_off_is_not_in_the_live_view_but_stays_in_the_minutes(): void

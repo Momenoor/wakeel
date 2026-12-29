@@ -11,7 +11,8 @@
 
     The minutes are shown on their pages, as the PDF has them: the
     letterhead's background and placed elements ($layout — LetterPdf::liveLayout),
-    the page's margins, the text flowing on to the next page where it is full.
+    the page's margins, its watermark, the text flowing on to the next page where it
+    is full or the template breaks it, and what follows the text at each page's foot.
     Everything on a page is in millimetres and points, and A+ / A− zoom the
     whole page.
 --}}
@@ -61,20 +62,28 @@
         .layer { position: absolute; inset: 0; direction: ltr; pointer-events: none; }
         .layer img { display: block; }
         /* The text, as in the PDF: 12 pt, line spacing 1.55, justified. */
-        .text { position: absolute; overflow: hidden; font-size: 12pt; line-height: 1.55; text-align: justify; }
+        .text, .foot { position: absolute; font-size: 12pt; line-height: 1.55; text-align: justify; }
+        .text { overflow: hidden; }
+        .text > .after { margin-top: 4mm; }
+        .watermark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+        .watermark span { white-space: nowrap; transform: rotate(-45deg); color: #000; font-family: 'Boutros MBC Dinkum', Tahoma, sans-serif; }
+        .watermark img { max-width: 100%; max-height: 100%; }
         .text p { margin: 0 0 6pt; }
         {!! $fonts !!}
+        .layer, .foot { font-family: {!! \App\Support\EditorFonts::LETTER_STACK !!}; }
         .text ol, .text ul { margin: 0 0 6pt; padding-inline-start: 18pt; }
         .text li { margin-bottom: 3pt; }
-        .text h1, .text h2, .text h3 { line-height: 1.4; }
+        .text > :is(h1, h2, h3):first-child { margin-top: 0; }
         .text h1 { font-size: 18pt; } .text h2 { font-size: 16pt; } .text h3 { font-size: 14pt; }
-        /* Tables as in the PDF: collapsed, a cell with 4 pt around it, its text at the top — a cell's own border, shading and alignment (inline) win. */
-        .text table { border-collapse: collapse; width: 100%; margin: 0 0 6pt; }
-        .text td, .text th { border: 1px solid #9ca3af; padding: 4pt; vertical-align: top; }
-        .text td p:last-child, .text th p:last-child { margin-bottom: 0; }
+        /* Tables as the PDF engine sets them: collapsed, a cell with 4 pt around it, its text in the middle, its lines at 1.2 and
+           no space between its paragraphs — a cell's own border, shading, alignment and line height (inline) win. */
+        .page table { border-collapse: collapse; width: 100%; margin: 0; line-height: 1.2; }
+        .text td, .text th { border: 1px solid #9ca3af; padding: 4pt; vertical-align: middle; }
+        .text th { text-align: center; }
+        .page :is(td, th) :is(p, ul, ol, li, h1, h2, h3, h4) { margin-top: 0; margin-bottom: 0; }
         .text img { max-width: 100%; height: auto; vertical-align: middle; }
         /* Bold in the PDF is drawn with an outline where the font has one weight. */
-        .page [style*="text-outline-width"] { font-weight: bold; }
+        .page [style*="text-outline-width"], .page.outlined :is(strong, b, h1, h2, h3, th, [style*="font-weight: bold"], [style*="font-weight:bold"], [style*="font-weight: 7"], [style*="font-weight:7"]) { font-weight: normal !important; -webkit-text-stroke: .12mm currentColor; }
         .text .changed { animation: flash 2.5s ease-out; }
         @keyframes flash { from { background: rgba(250, 204, 21, .45); } to { background: transparent; } }
     </style>
@@ -113,7 +122,8 @@
         </div>
 
     <script>
-        const layout = @js($layout);
+        let layout = @js($layout);
+        let layoutVersion = @js($layoutVersion);
         const echoConfig = @js($echo);
         // Milliseconds between the page's own asks: with Pusher connected a safety net, else the only way.
         const pollEvery = { live: @js($poll['live'] * 1000), fallback: @js($poll['fallback'] * 1000) };
@@ -133,101 +143,249 @@
         }
         window.addEventListener('resize', applyZoom);
 
-        // One page: the letterhead's background and elements, and the area its text goes in.
+        // The letterhead's watermark, over the page as the PDF draws it: a text across it (as large as fits,
+        // 96 pt at most), or a picture in its middle.
+        function watermark(page) {
+            const mark = layout.watermark;
+            if (! mark) { return; }
+            const layer = document.createElement('div');
+            layer.className = 'watermark';
+            layer.style.opacity = mark.opacity;
+            const item = document.createElement(mark.image ? 'img' : 'span');
+            layer.appendChild(item);
+            page.appendChild(layer);
+            if (mark.image) { item.src = mark.image; return; }
+            item.textContent = mark.text;
+            const room = Math.min(layout.width, layout.height) * 96 / 25.4;
+            for (let size = 96; size > 8; size -= 2) {
+                item.style.fontSize = size + 'pt';
+                if (item.offsetWidth + size * 0.94 <= room) { break; }
+            }
+        }
+
+        // One page: the letterhead's background and elements, the area its text goes in and, at its foot,
+        // what the letterhead places after the text (each page has it in the PDF; it takes its room from the text).
         function makePage(index) {
             const margins = index === 0 ? layout.margins.first : layout.margins.rest;
             const background = index === 0 ? layout.background.first : layout.background.rest;
             const page = document.createElement('div');
-            page.className = 'page';
+            page.className = 'page' + (layout.outline ? ' outlined' : '');
             page.style.width = layout.width + 'mm';
             page.style.height = layout.height + 'mm';
             if (background) { page.style.backgroundImage = 'url("' + background + '")'; }
-            page.innerHTML = '<div class="layer"></div><div class="text"></div>';
+            page.innerHTML = '<div class="layer"></div><div class="text"></div><div class="foot"></div>';
             page.querySelector('.layer').innerHTML = index === 0 ? layout.first : layout.rest;
             const text = page.querySelector('.text');
-            text.dir = layout.rtl ? 'rtl' : 'ltr';
-            Object.assign(text.style, {
-                left: margins.left + 'mm',
-                top: margins.top + 'mm',
-                width: (layout.width - margins.left - margins.right) + 'mm',
-                height: (layout.height - margins.top - margins.bottom) + 'mm',
-            });
-            return page;
+            const foot = page.querySelector('.foot');
+            const across = { left: margins.left + 'mm', width: (layout.width - margins.left - margins.right) + 'mm' };
+            text.dir = foot.dir = layout.rtl ? 'rtl' : 'ltr';
+            foot.innerHTML = layout.after;
+            Object.assign(foot.style, across, { bottom: margins.bottom + 'mm' });
+            pagesEl.appendChild(page);
+            const full = layout.height - margins.top - margins.bottom;
+            // 2 mm between the text and what is under it, as the PDF.
+            const taken = layout.after ? foot.getBoundingClientRect().height / page.getBoundingClientRect().height * layout.height + 2 : 0;
+            const made = { page, text, foot, full, height: Math.max(20, full - taken), tall: layout.height };
+            Object.assign(text.style, across, { top: margins.top + 'mm', height: made.height + 'mm' });
+            watermark(page);
+            return made;
         }
 
-        // The text laid out on pages: each block goes where it fits, a table goes row by row, and
-        // what does not fit starts the next page.
+        const BLOCKS = 'p, div, table, ul, ol, li, h1, h2, h3, h4, h5, h6, section, article, blockquote, hr';
+        const isBreak = (node) => node.nodeType === 8 && node.data.trim() === 'pagebreak';
+        const hasBreak = (node) => Array.from(node.childNodes).some((child) => isBreak(child) || (child.nodeType === 1 && child.tagName !== 'TABLE' && hasBreak(child)));
+
+        // Where a paragraph goes past the foot of the page: its first letter below it — the start of a line.
+        function pastFoot(node, limit) {
+            const texts = [];
+            let total = 0;
+            const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+            while (walker.nextNode()) {
+                texts.push({ node: walker.currentNode, start: total });
+                total += walker.currentNode.length;
+            }
+            const at = (i) => {
+                const found = texts.findLast((text) => text.start <= i);
+                return { node: found.node, offset: i - found.start };
+            };
+            const range = document.createRange();
+            const below = (i) => {
+                // A space not drawn has no place: the next letter's.
+                for (; i < total; i++) {
+                    const point = at(i);
+                    range.setStart(point.node, point.offset);
+                    range.setEnd(point.node, point.offset + 1);
+                    const rects = range.getClientRects();
+                    if (rects.length) { return rects[rects.length - 1].bottom > limit; }
+                }
+                return true;
+            };
+            let low = 0;
+            let high = total;
+            while (low < high) {
+                const middle = (low + high) >> 1;
+                if (below(middle)) { high = middle; } else { low = middle + 1; }
+            }
+            return low > 0 && low < total ? at(low) : null;
+        }
+
+        // The text laid out on pages as the PDF lays it: a new page where the template breaks it, a paragraph
+        // that does not fit going on from its next line, a table row by row, and a box (the template may be
+        // written in one) opened again on the next page for what is left of it.
         function paginate(source) {
+            const scrolled = window.scrollY;
             pagesEl.textContent = '';
             const holder = document.createElement('div');
             holder.innerHTML = source;
-            const blocks = Array.from(holder.childNodes).filter((node) => node.nodeType === 1 || (node.nodeType === 3 && node.textContent.trim() !== ''));
+            // Numbered lists keep their numbers over a page.
+            holder.querySelectorAll('ol').forEach((list) => {
+                let number = list.start;
+                Array.from(list.children).filter((item) => item.tagName === 'LI').forEach((item) => {
+                    if (item.hasAttribute('value')) { number = item.value; }
+                    item.value = number++;
+                });
+            });
+
             const pages = [];
-            let text = null;
+            const boxes = [];    // the boxes open where the text has got to, outermost first
+            let current = null;
+            let target = null;   // the innermost of them, or the page's text
+            let used = false;    // something is on this page
 
             const open = () => {
-                const page = makePage(pages.length);
-                pagesEl.appendChild(page);
-                pages.push(page);
-                text = page.querySelector('.text');
+                current = makePage(pages.length);
+                pages.push(current);
+                target = current.text;
+                used = false;
+                boxes.forEach((box) => {
+                    const again = box.cloneNode(false);
+                    if (again.tagName === 'LI') { again.style.listStyleType = 'none'; }
+                    target.appendChild(again);
+                    target = again;
+                });
             };
-            const overflows = () => text.scrollHeight > text.clientHeight + 1;
-            const alone = () => text.childNodes.length <= 1;
+            const foot = () => current.text.getBoundingClientRect().bottom;
+            const fits = (node) => node.getBoundingClientRect().bottom <= foot() + 1;
+            // Taller than a whole page and nowhere to cut it: the page grows, nothing is hidden.
+            const grow = (node) => {
+                const area = current.text.getBoundingClientRect();
+                const height = current.height * (node.getBoundingClientRect().bottom - area.top) / area.height;
+                current.tall += height - current.height;
+                current.height = height;
+                current.text.style.height = height + 'mm';
+                current.page.style.height = current.tall + 'mm';
+                used = true;
+            };
 
-            const splitTable = (table) => {
-                text.removeChild(table);
-                const rows = Array.from(table.querySelectorAll('tr'));
-                const shell = () => {
+            const putTable = (table) => {
+                table.remove();
+                // Rows joined by a cell over several of them stay together.
+                const groups = [];
+                let until = 0;
+                Array.from(table.rows).forEach((row, i) => {
+                    if (i >= until) { groups.push([]); }
+                    groups[groups.length - 1].push(row);
+                    until = Math.max(until, i + 1, ...Array.from(row.cells).map((cell) => i + cell.rowSpan));
+                });
+                const head = table.tHead ? table.tHead.cloneNode(true) : null;
+                const columns = Array.from(table.querySelectorAll(':scope > colgroup')).map((group) => group.cloneNode(true));
+                const shell = (withHead) => {
                     const copy = table.cloneNode(false);
-                    const body = document.createElement('tbody');
-                    const columns = table.querySelector('colgroup');
-                    if (columns) { copy.appendChild(columns.cloneNode(true)); }
-                    copy.appendChild(body);
-                    text.appendChild(copy);
+                    columns.forEach((group) => copy.appendChild(group.cloneNode(true)));
+                    if (withHead && head) { copy.appendChild(head.cloneNode(true)); }
+                    const body = copy.appendChild(document.createElement('tbody'));
+                    target.appendChild(copy);
                     return body;
                 };
-                let body = shell();
-                rows.forEach((row) => {
-                    body.appendChild(row);
-                    // A row that does not fit goes to the next page — unless it is the first thing on this one.
-                    const first = body.children.length === 1 && text.childNodes.length === 1;
-                    if (overflows() && ! first) {
-                        body.removeChild(row);
+                let body = shell(false);
+                groups.forEach((rows) => {
+                    body.append(...rows);
+                    const last = rows[rows.length - 1];
+                    if (! fits(last) && used) {
+                        rows.forEach((row) => row.remove());
                         // Nothing of the table left here: no empty table behind.
-                        if (body.children.length === 0) { text.removeChild(body.parentNode); }
+                        const begun = body.children.length > 0;
+                        if (! begun) { body.parentNode.remove(); }
                         open();
-                        body = shell();
-                        body.appendChild(row);
+                        body = shell(begun);
+                        body.append(...rows);
                     }
+                    if (! fits(last)) { grow(last); }
+                    used = true;
                 });
             };
 
-            open();
-            blocks.forEach((block) => {
-                text.appendChild(block);
-                if (! overflows()) { return; }
-                if (block.nodeType === 1 && block.tagName === 'TABLE') { splitTable(block); return; }
-                // The first thing on a page stays on it, however tall.
-                if (! alone()) {
-                    text.removeChild(block);
-                    open();
-                    text.appendChild(block);
+            const put = (node) => {
+                if (isBreak(node)) { open(); return; }
+                if (node.nodeType === 3) {
+                    if (node.textContent.trim() === '') { target.appendChild(node); return; }
+                    const span = document.createElement('span');
+                    span.appendChild(node);
+                    node = span;
                 }
-            });
+                if (node.nodeType !== 1) { return; }
 
-            // The footer that follows the text, on the last page.
+                target.appendChild(node);
+                const breaks = node.tagName !== 'TABLE' && hasBreak(node);
+                if (! breaks && fits(node)) { used = true; return; }
+                if (node.tagName === 'TABLE') { putTable(node); return; }
+
+                const whole = node.classList.contains('sign-box');
+                if (breaks || (! whole && Array.from(node.children).some((child) => child.matches(BLOCKS)))) {
+                    const children = Array.from(node.childNodes);
+                    const box = node.cloneNode(false);
+                    node.replaceWith(box);
+                    boxes.push(box);
+                    target = box;
+                    children.forEach(put);
+                    boxes.pop();
+                    target = target.parentNode;
+                    return;
+                }
+
+                const point = whole ? null : pastFoot(node, foot() + 1);
+                if (point) {
+                    const range = document.createRange();
+                    range.setStart(node, 0);
+                    range.setEnd(point.node, point.offset);
+                    const start = node.cloneNode(false);
+                    start.appendChild(range.extractContents());
+                    // Its last line here is not the paragraph's last: spread like the others.
+                    if (getComputedStyle(node).textAlign === 'justify') { start.style.textAlignLast = 'justify'; }
+                    start.style.marginBottom = '0';
+                    node.replaceWith(start);
+                    node.style.marginTop = '0';
+                    node.style.textIndent = '0';
+                    if (node.tagName === 'LI') { node.style.listStyleType = 'none'; }
+                    open();
+                    put(node);
+                } else if (used) {
+                    node.remove();
+                    open();
+                    put(node);
+                } else {
+                    grow(node);
+                }
+            };
+
+            open();
+            Array.from(holder.childNodes).forEach(put);
+
+            // On the last page it follows the text, not at the page's foot.
             if (layout.after) {
-                const footer = document.createElement('div');
-                footer.style.marginTop = '4mm';
-                footer.innerHTML = layout.after;
-                text.appendChild(footer);
-                if (overflows() && ! alone()) { text.removeChild(footer); open(); text.appendChild(footer); }
+                current.foot.remove();
+                current.text.style.height = Math.max(current.full, current.height) + 'mm';
+                const after = document.createElement('div');
+                after.className = 'after';
+                after.innerHTML = layout.after;
+                current.text.appendChild(after);
             }
 
-            pages.forEach((page, i) => {
+            pages.forEach(({ page }, i) => {
                 page.querySelectorAll('.pageno').forEach((node) => { node.textContent = i + 1; });
                 page.querySelectorAll('.pagecount').forEach((node) => { node.textContent = pages.length; });
             });
+            window.scrollTo(window.scrollX, scrolled);
         }
 
         // Where it is being written: the first block that differs from before. (From the end, a question added
@@ -254,7 +412,7 @@
         async function refresh() {
             if (stopped) { return; }
             try {
-                const response = await fetch(@js($feed), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin', cache: 'no-store' });
+                const response = await fetch(@js($feed) + '?layout=' + layoutVersion, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin', cache: 'no-store' });
                 if (ended[response.status]) {
                     stopped = true;
                     document.getElementById('dot').classList.add('off');
@@ -268,8 +426,10 @@
                 document.getElementById('state').textContent = data.final ? @js(__('Final')) : @js(__('Live'));
                 followFile(data.file ?? null);
 
-                if (data.version === version) { return; }
+                if (data.version === version && ! data.layout) { return; }
                 version = data.version;
+                // The letterhead's own part changed (who signs at the page's foot, its number or date).
+                if (data.layout) { layout = data.layout; layoutVersion = data.layoutVersion; }
 
                 const before = paragraphs();
                 paginate(data.html);
