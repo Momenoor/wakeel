@@ -162,6 +162,21 @@ class IncentiveCalculatorService
 
                 if (! $config) {
                     Log::warning("No incentive config for matter {$matter->reference} — skipping line {$line->id}.");
+                    // Not calculated, whatever an earlier run left on it: named after the run, and kept from being
+                    // finalized (IncentiveCalculation::uncalculatedLines()).
+                    $line->update([
+                        'difficulty' => null,
+                        'completion_days' => null,
+                        'fee_amount_excl_vat' => 0,
+                        'base_percentage' => 0,
+                        'committee_adjustment' => 0,
+                        'effective_percentage' => 0,
+                        'base_amount' => 0,
+                        'review_deduction_pct' => 0,
+                        'final_report_deduction_pct' => 0,
+                        'total_deduction_pct' => 0,
+                        'net_amount' => 0,
+                    ]);
 
                     continue;
                 }
@@ -584,12 +599,17 @@ class IncentiveCalculatorService
     }
 
     /**
-     * Finalize a draft calculation.
+     * Finalize a draft calculation — not while a matter in it has no incentive calculated: its fees would be
+     * locked at nothing, and no later calculation would take them.
      */
     public function finalize(Model $calculation): void
     {
         if ($calculation->isFinalized()) {
             throw new \RuntimeException('Already finalized.');
+        }
+
+        if ($skipped = $calculation->uncalculatedMattersLabel()) {
+            throw new \RuntimeException(__('These matters have no incentive calculated: :matters. Link their types to an incentive rule and run the calculation again, or remove them from it.', ['matters' => $skipped]));
         }
 
         $calculation->update([

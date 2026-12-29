@@ -6576,5 +6576,12 @@
     "For a matter paid in a finalized calculation and changed since, such as its type. Its incentive is calculated again here with its details as they are now, and what was paid before is deducted: only the difference is settled. The finalized calculation stays as it is. This calculation is run now.": "لدعوى صُرف حافزها في احتساب معتمد ثم تغيّرت بياناتها، كنوعها. يُحتسب حافزها هنا من جديد ببياناتها الحالية ويُخصم ما صُرف سابقاً، فيُسوّى الفرق فقط. يبقى الاحتساب المعتمد كما هو. يُشغَّل هذا الاحتساب الآن.",
     "Matter Calculated Again": "أُعيد احتساب الدعوى",
     "New incentive :new, less :old paid before: a difference of :difference.": "الحافز الجديد :new، ناقص :old صُرفت سابقاً: الفرق :difference.",
-    "Paid before, taken back": "مصروف سابقاً ومسترد"
+    "Paid before, taken back": "مصروف سابقاً ومسترد",
+    ":matter (not calculated yet: run the calculation)": ":matter (لم تُحتسب بعد: شغّل الاحتساب)",
+    ":matter (its type «:type» is not linked to an incentive rule)": ":matter (نوعها «:type» غير مرتبط بقاعدة حوافز)",
+    "These matters have no incentive calculated: :matters. Link their types to an incentive rule and run the calculation again, or remove them from it.": "لم يُحتسب حافز لهذه الدعاوى: :matters. اربط أنواعها بقاعدة حوافز ثم شغّل الاحتساب من جديد، أو أزلها منه.",
+    "Matters Skipped": "دعاوى لم تُحتسب",
+    "Remove Skipped Matters": "إزالة الدعاوى غير المحتسبة",
+    "Taken out of this calculation only, so an upcoming one can calculate them: :matters.": "تُزال من هذا الاحتساب فقط، ليتمكن احتساب قادم من احتسابها: :matters.",
+    "Skipped matters removed": "أُزيلت الدعاوى غير المحتسبة"
 }

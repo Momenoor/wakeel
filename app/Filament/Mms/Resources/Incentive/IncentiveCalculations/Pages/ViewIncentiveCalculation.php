@@ -280,9 +280,19 @@ class ViewIncentiveCalculation extends ViewRecord
                         $lineCount = $this->record->lines()->fromFees()->count();
                         Notification::make()
                             ->title(__('Calculation Complete'))
-                            ->body(__('Calculated').' '.$lineCount.' '.__('fee lines.'))
+                            ->body(__('Calculated').' '.($lineCount - $this->record->uncalculatedLines()->count()).' '.__('fee lines.'))
                             ->success()
                             ->send();
+
+                        // Skipped by the run: named, not left to be found after it is finalized.
+                        if ($skipped = $this->record->uncalculatedMattersLabel()) {
+                            Notification::make()
+                                ->title(__('Matters Skipped'))
+                                ->body(__('These matters have no incentive calculated: :matters. Link their types to an incentive rule and run the calculation again, or remove them from it.', ['matters' => $skipped]))
+                                ->warning()
+                                ->persistent()
+                                ->send();
+                        }
                     } catch (\Exception $e) {
                         Notification::make()
                             ->title(__('Calculation Failed'))
@@ -290,6 +300,26 @@ class ViewIncentiveCalculation extends ViewRecord
                             ->danger()
                             ->send();
                     }
+                }),
+
+            // They have no row in the table below (no assistant's share), so they are taken out from here.
+            Action::make('removeSkippedMatters')
+                ->label(__('Remove Skipped Matters'))
+                ->icon('heroicon-o-no-symbol')
+                ->color('warning')
+                ->authorize('runCalculation', $this->record)
+                ->visible(fn () => $this->record->isDraft() && $this->record->uncalculatedLines()->exists())
+                ->requiresConfirmation()
+                ->modalHeading(__('Remove Skipped Matters'))
+                ->modalDescription(fn (): string => __('Taken out of this calculation only, so an upcoming one can calculate them: :matters.', ['matters' => $this->record->uncalculatedMattersLabel()]))
+                ->action(function (): void {
+                    $this->record->uncalculatedLines()->delete();
+                    $this->refreshFormData([]);
+                    $this->dispatch('incentiveCalculationUpdated');
+                    Notification::make()
+                        ->title(__('Skipped matters removed'))
+                        ->success()
+                        ->send();
                 }),
 
             Action::make('deleteAllLines')

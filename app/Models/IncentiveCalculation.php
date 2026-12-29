@@ -65,6 +65,31 @@ class IncentiveCalculation extends Model
         return $this->hasMany(IncentiveLine::class);
     }
 
+    /**
+     * Its matters with no incentive calculated: skipped by the run, their type not linked to an incentive rule, or
+     * imported and not run since. (A line calculated has its difficulty, whatever it came to.)
+     *
+     * @return HasMany<IncentiveLine, $this>
+     */
+    public function uncalculatedLines(): HasMany
+    {
+        return $this->lines()->fromFees()->whereNull('difficulty');
+    }
+
+    /** Those matters by name, each with why: "243/2026 (its type «…» is not linked to an incentive rule)". Null when none. */
+    public function uncalculatedMattersLabel(): ?string
+    {
+        return $this->uncalculatedLines()->with('matter.type')->get()
+            ->unique('matter_id')
+            ->map(fn (IncentiveLine $line): string => $line->matter?->type?->incentive_config_id
+                ? __(':matter (not calculated yet: run the calculation)', ['matter' => $line->matter->reference])
+                : __(':matter (its type «:type» is not linked to an incentive rule)', [
+                    'matter' => $line->matter?->reference ?? '—',
+                    'type' => $line->matter?->type?->name ?? '—',
+                ]))
+            ->implode('، ') ?: null;
+    }
+
     public function assistantExtras(): HasMany
     {
         return $this->hasMany(IncentiveAssistantExtra::class);

@@ -183,7 +183,9 @@ class IncentiveRecalculatePaidMatterTest extends TestCase
     {
         $type = Type::create(['name' => 'Unlinked', 'incentive_trigger_type' => 'final_report_date']);
         [$matter] = $this->matter('905', $type);
-        $june = $this->calculation('June', [$matter], finalize: true);
+        // As one finalized before it was refused.
+        $june = $this->calculation('June', [$matter]);
+        $june->update(['status' => 'finalized', 'finalized_at' => now()]);
         $this->assertSame(0.0, $this->payable($june));
 
         $july = $this->calculation('July');
