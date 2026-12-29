@@ -96,7 +96,7 @@
         <span x-show="savedAt && ! failed" x-cloak style="opacity: .7;">— {{ __('Saved') }} <span x-text="savedAt"></span></span>
         <strong x-show="failed" x-cloak role="alert" style="color: rgb(220, 38, 38);">— {{ __('Not saved — check your connection') }}</strong>
     </span>
-    <a href="{{ $url }}" target="_blank" rel="noopener" style="font-weight: 600; color: rgb(37, 99, 235); white-space: nowrap;">
+    <a href="{{ $url }}" target="_blank" rel="noopener" onclick="{{ $window }}" style="font-weight: 600; color: rgb(37, 99, 235); white-space: nowrap;">
         {{ __('Open the live view') }} ↗
     </a>
 </div>

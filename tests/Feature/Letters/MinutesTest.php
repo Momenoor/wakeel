@@ -203,6 +203,27 @@ class MinutesTest extends TestCase
             ->assertSee('letter-print-', false);
     }
 
+    public function test_the_live_view_opens_in_a_window_of_its_own(): void
+    {
+        $minutes = MatterMinutes::create([
+            'matter_id' => $this->matter->id,
+            'letter_template_id' => LetterTemplate::query()->where('category', 'minutes')->value('id'),
+            'number' => 1,
+            'meeting_at' => '2026-09-30 16:00:00',
+            'items' => [],
+            'status' => MatterMinutes::DRAFT,
+        ]);
+        $opens = "window.open(this.href, 'minutes-live-{$minutes->id}', 'popup=yes";
+
+        // From the matter's minutes: on the live view's link, and only there.
+        $html = html_entity_decode($this->minutesPage()->html(), ENT_QUOTES);
+        $this->assertSame(1, substr_count($html, $opens));
+        $this->assertMatchesRegularExpression('~<a\b[^>]*'.preg_quote(route('minutes.live', $minutes), '~').'"[^>]*'.preg_quote($opens, '~').'~s', $html);
+
+        // From Record the meeting: the same window.
+        $this->recordPage($minutes)->assertSee($opens);
+    }
+
     public function test_what_is_typed_shows_on_the_live_view(): void
     {
         $minutes = MatterMinutes::create([

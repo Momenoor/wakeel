@@ -10,6 +10,7 @@ use App\Filament\Mms\Resources\Matters\Pages\RecordMinutes;
 use App\Filament\Mms\Resources\Matters\Schemas\MinutesRecordForm;
 use App\Filament\Support\EmailSendFields;
 use App\Filament\Support\EntryTable;
+use App\Filament\Support\OwnWindow;
 use App\Filament\Support\RegenerateFromTemplate;
 use App\Models\Attachment;
 use App\Models\CalendarEvent;
@@ -137,7 +138,9 @@ class MinutesRelationManager extends RelationManager
                         ->icon('heroicon-o-presentation-chart-bar')
                         ->color('gray')
                         ->visible(fn (MatterMinutes $record): bool => ! $record->isFinal())
-                        ->url(fn (MatterMinutes $record) => route('minutes.live', $record), shouldOpenInNewTab: true),
+                        ->url(fn (MatterMinutes $record) => route('minutes.live', $record), shouldOpenInNewTab: true)
+                        // In a window of its own, to be put on the screen the attendees watch.
+                        ->extraAttributes(fn (MatterMinutes $record): array => ['onclick' => OwnWindow::onclick('minutes-live-'.$record->getKey())]),
                     $this->previewAction(),
                     $this->sendAction(),
                     Action::make('print')

@@ -6,6 +6,7 @@ use App\Events\MinutesLiveUpdated;
 use App\Filament\Mms\Resources\Matters\MatterResource;
 use App\Filament\Mms\Resources\Matters\Schemas\MinutesRecordForm;
 use App\Filament\Schemas\Components\WizardWithSave;
+use App\Filament\Support\OwnWindow;
 use App\Models\Matter;
 use App\Models\MatterMinutes;
 use App\Services\MMS\Letters\MinutesLiveFiles;
@@ -95,7 +96,7 @@ class RecordMinutes extends Page
             ->statePath('data')
             ->components([
                 // Saved as it's typed, for the live view the attendees watch.
-                View::make('filament.mms.minutes.live-bar')->viewData(['url' => route('minutes.live', $minutes), 'preview' => MinutesLiveUpdated::broadcasting()]),
+                View::make('filament.mms.minutes.live-bar')->viewData(['url' => route('minutes.live', $minutes), 'window' => OwnWindow::onclick('minutes-live-'.$minutes->getKey()), 'preview' => MinutesLiveUpdated::broadcasting()]),
                 // Save beside Next: what's typed kept without going on.
                 WizardWithSave::make(MinutesRecordForm::steps($minutes))
                     ->skippable()
