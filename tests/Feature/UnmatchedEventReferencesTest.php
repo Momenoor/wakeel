@@ -176,6 +176,29 @@ class UnmatchedEventReferencesTest extends TestCase
             ->assertSee('6399/2025');
     }
 
+    /**
+     * In the three-dot menu, on the dashboard and on the calendar's list, they were icons alone: a phone shows no
+     * tooltip to say what they do.
+     */
+    public function test_the_row_menu_buttons_show_their_labels(): void
+    {
+        Gate::before(fn () => true);
+        $this->actingAs($this->user('super-admin'));
+        $this->event('Session 6399/2025');
+
+        foreach (['en' => ['Link matters', 'Ignore numbers'], 'ar' => ['ربط القضايا', 'تجاهل الأرقام']] as $locale => $labels) {
+            app()->setLocale($locale);
+
+            foreach ([UnmatchedEventReferencesWidget::class, ListCalendarEvents::class] as $screen) {
+                $html = Livewire::test($screen)->call('loadTable')->html();
+
+                foreach ($labels as $label) {
+                    $this->assertMatchesRegularExpression('~fi-dropdown-list-item-label[^>]*>\s*'.$label.'\s*<~u', $html, $label.' on '.$screen);
+                }
+            }
+        }
+    }
+
     public function test_the_widget_disappears_once_nothing_is_missing(): void
     {
         Gate::before(fn () => true);

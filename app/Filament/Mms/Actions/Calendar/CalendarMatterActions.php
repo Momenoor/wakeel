@@ -36,8 +36,6 @@ class CalendarMatterActions
             ->label(__('Link matters'))
             ->icon('heroicon-o-link')
             ->color('gray')
-            ->iconButton()
-            ->tooltip(__('Link matters'))
             ->modalHeading(fn (CalendarEvent $record): string => __('Matters for “:title”', ['title' => $record->title]))
             ->fillForm(fn (CalendarEvent $record): array => ['matters' => $record->matters()->pluck('matters.id')->all()])
             ->schema(fn (CalendarEvent $record): array => [
@@ -62,8 +60,6 @@ class CalendarMatterActions
             ->label(__('Ignore numbers'))
             ->icon('heroicon-o-no-symbol')
             ->color('gray')
-            ->iconButton()
-            ->tooltip(__('Ignore numbers'))
             ->visible(fn (CalendarEvent $record): bool => MatterReferenceMatcher::references($record->title) !== []
                 && (auth()->user()?->can('update', $record) ?? false))
             ->modalHeading(fn (CalendarEvent $record): string => __('Numbers in “:title”', ['title' => $record->title]))
