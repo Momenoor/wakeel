@@ -6566,5 +6566,6 @@
     "The test period is open.": "فُتحت الفترة التجريبية.",
     "Clear the test period": "مسح الفترة التجريبية",
     "Deletes the :count entries dated before :date: vouchers, invoices, bills, receipts, payments and bank statements, and closes the test period. The opening balances, the chart, the matters with their fees and collections, and what is dated from :date on stay. Only a backup made in the last hour brings it back: Settings → System updates.": "يحذف :count من القيود المؤرخة قبل :date: السندات والفواتير وسندات القبض والصرف والكشوف البنكية، ويغلق الفترة التجريبية. تبقى الأرصدة الافتتاحية ودليل الحسابات والقضايا بأتعابها وتحصيلاتها وكل ما هو مؤرخ من :date. لا يعيدها إلا نسخة احتياطية من الساعة الأخيرة: الإعدادات ← تحديثات النظام.",
-    "The test period is cleared.": "مُسحت الفترة التجريبية."
+    "The test period is cleared.": "مُسحت الفترة التجريبية.",
+    "If none is chosen: :name.": "إذا لم يُختر أحد: :name."
 }

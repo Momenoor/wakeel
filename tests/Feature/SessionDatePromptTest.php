@@ -32,7 +32,7 @@ class SessionDatePromptTest extends TestCase
         $admin->assignRole('super-admin');
         $this->actingAs($admin);
 
-        $this->matter = Matter::factory()->create(['next_session_date' => '2026-11-01 10:00:00', 'level' => 'congestion']);
+        $this->matter = Matter::factory()->create(['received_at' => '2026-10-01', 'next_session_date' => '2026-11-01 10:00:00', 'level' => 'congestion']);
     }
 
     public function test_a_changed_session_date_offers_a_calendar_event(): void
@@ -64,6 +64,7 @@ class SessionDatePromptTest extends TestCase
             ->call('save')
             ->assertSet('mountedActions', []);
     }
+
     public function test_saving_the_form_keeps_the_session_time_as_it_was(): void
     {
         $this->matter->update(['next_session_date' => '2026-11-01 15:30:00']);

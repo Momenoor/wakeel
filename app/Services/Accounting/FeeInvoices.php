@@ -23,6 +23,9 @@ class FeeInvoices
 {
     public function __construct(private readonly TradeDocuments $documents) {}
 
+    /** Said by whose(): the matter's court. */
+    public const COURT = 'court';
+
     /** Whether the accounting is used at all, and a company's books are open. */
     public static function inUse(): bool
     {
@@ -53,9 +56,21 @@ class FeeInvoices
         }
 
         $parties = $matter->mainPartiesOnly()->with('party')->orderBy('id')->get()->filter(fn ($row): bool => $row->party !== null);
+        $whose = $this->whose($parties, (bool) $matter->court?->is_invoiced);
 
-        return ($parties->unique('party_id')->count() === 1 ? null : $matter->court?->customer())
-            ?? ($parties->firstWhere('type', 'plaintiff') ?? $parties->first())?->party;
+        return $whose === self::COURT ? $matter->court->customer() : $parties->firstWhere('party_id', $whose)?->party;
+    }
+
+    /**
+     * The rule of customerOf() on parties and a court, saved or on the form: COURT, or a party's id; null for nobody.
+     *
+     * @param  Collection<array-key, mixed>  $parties  rows with party_id and type, in their order
+     */
+    public function whose(Collection $parties, bool $courtInvoiced): int|string|null
+    {
+        return $courtInvoiced && $parties->unique('party_id')->count() !== 1
+            ? self::COURT
+            : data_get($parties->firstWhere('type', 'plaintiff') ?? $parties->first(), 'party_id');
     }
 
     /** The one customer several matters have; null when they differ. @param Collection<int, Matter|null> $matters */
@@ -162,7 +177,7 @@ class FeeInvoices
             ->whereHas('lines', fn (Builder $query) => $query->where('fee_id', $fee->getKey()))->first();
     }
 
-    private function lastInvoice(Matter $matter): ?TradeDocument
+    public function lastInvoice(Matter $matter): ?TradeDocument
     {
         return TradeDocument::query()->tap($this->live(...))
             ->where(fn (Builder $query) => $query->where('matter_id', $matter->getKey())->orWhereHas('lines', fn (Builder $lines) => $lines->where('matter_id', $matter->getKey())))
