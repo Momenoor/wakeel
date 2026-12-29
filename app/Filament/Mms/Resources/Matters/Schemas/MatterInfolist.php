@@ -1190,14 +1190,15 @@ class MatterInfolist
                     ->map(function (Collection $assistantLines, int $calculationId) use ($record, $service) {
                         // A matter with several fees has one line per fee in a
                         // calculation; the assistants hang off the first.
-                        $feeLines = $record->incentiveLines()->where('incentive_calculation_id', $calculationId)->with('deductions')->get();
-                        $line = $assistantLines->first()->incentiveLine;
+                        $feeLines = $record->incentiveLines()->where('incentive_calculation_id', $calculationId)->fromFees()->with('deductions')->get();
+                        // The matter's own line: not a paid share taken back beside it (calculated again there).
+                        $line = ($assistantLines->first(fn (IncentiveAssistantLine $al): bool => $al->isMatterShare()) ?? $assistantLines->first())->incentiveLine;
 
                         $rows = $assistantLines->map(function (IncentiveAssistantLine $al) use ($service, $calculationId) {
                             $fixed = (float) ($service->fixedDeductionByLine($calculationId, $al->party_id)[$al->id] ?? 0);
 
                             return [
-                                'name' => $al->party?->name ?? '—',
+                                'name' => ($al->party?->name ?? '—').($al->incentive_reversal_id !== null ? ' — '.__('Paid before, taken back') : ''),
                                 'override' => $al->percentage_override !== null,
                                 'share' => (float) $al->share_amount,
                                 'extra' => (float) $al->extra_amount,
@@ -1205,7 +1206,7 @@ class MatterInfolist
                                 'penalty' => (float) $al->minimum_penalty_amount,
                                 'penalty_pct' => (float) $al->minimum_penalty_pct,
                                 'fixed' => $fixed,
-                                'net' => max(0.0, round((float) $al->total_amount - $fixed, 2)),
+                                'net' => $al->isMatterShare() ? max(0.0, round((float) $al->total_amount - $fixed, 2)) : (float) $al->total_amount,
                             ];
                         })->values()->all();
 

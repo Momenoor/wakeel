@@ -6567,5 +6567,14 @@
     "Clear the test period": "مسح الفترة التجريبية",
     "Deletes the :count entries dated before :date: vouchers, invoices, bills, receipts, payments and bank statements, and closes the test period. The opening balances, the chart, the matters with their fees and collections, and what is dated from :date on stay. Only a backup made in the last hour brings it back: Settings → System updates.": "يحذف :count من القيود المؤرخة قبل :date: السندات والفواتير وسندات القبض والصرف والكشوف البنكية، ويغلق الفترة التجريبية. تبقى الأرصدة الافتتاحية ودليل الحسابات والقضايا بأتعابها وتحصيلاتها وكل ما هو مؤرخ من :date. لا يعيدها إلا نسخة احتياطية من الساعة الأخيرة: الإعدادات ← تحديثات النظام.",
     "The test period is cleared.": "مُسحت الفترة التجريبية.",
-    "If none is chosen: :name.": "إذا لم يُختر أحد: :name."
+    "If none is chosen: :name.": "إذا لم يُختر أحد: :name.",
+    "Paid incentive taken back: matter :matter is calculated again in this calculation, with its details as they are now, after its incentive was paid in «:calculation» (:from – :to). Of the :paid paid for the matter, the :fee fee's part is deducted: :deducted.": "استرداد حافز مصروف: أُعيد احتساب الدعوى :matter في هذا الاحتساب ببياناتها الحالية، بعد صرف حافزها في «:calculation» (:from – :to). من أصل :paid المصروفة عن الدعوى يُخصم ما يخص أتعاب :fee: :deducted.",
+    "The matter's type is not linked to an incentive rule. Link it first, then calculate the matter again.": "نوع الدعوى غير مرتبط بقاعدة حوافز. اربطه أولاً ثم أعد احتساب الدعوى.",
+    "No fee of this matter is in a finalized calculation: add it as a specific matter instead.": "لا توجد أتعاب لهذه الدعوى في احتساب معتمد: أضفها كدعوى محددة بدلاً من ذلك.",
+    "This matter is already in the draft calculation «:name».": "هذه الدعوى موجودة بالفعل في مسودة الاحتساب «:name».",
+    "Calculate a Paid Matter Again": "إعادة احتساب دعوى مصروفة",
+    "For a matter paid in a finalized calculation and changed since, such as its type. Its incentive is calculated again here with its details as they are now, and what was paid before is deducted: only the difference is settled. The finalized calculation stays as it is. This calculation is run now.": "لدعوى صُرف حافزها في احتساب معتمد ثم تغيّرت بياناتها، كنوعها. يُحتسب حافزها هنا من جديد ببياناتها الحالية ويُخصم ما صُرف سابقاً، فيُسوّى الفرق فقط. يبقى الاحتساب المعتمد كما هو. يُشغَّل هذا الاحتساب الآن.",
+    "Matter Calculated Again": "أُعيد احتساب الدعوى",
+    "New incentive :new, less :old paid before: a difference of :difference.": "الحافز الجديد :new، ناقص :old صُرفت سابقاً: الفرق :difference.",
+    "Paid before, taken back": "مصروف سابقاً ومسترد"
 }

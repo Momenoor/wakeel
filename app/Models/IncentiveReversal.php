@@ -23,6 +23,9 @@ class IncentiveReversal extends Model
 
     public const CREDIT_NOTE = 'credit_note';
 
+    /** Its matter calculated again in the calculation it is taken back in (IncentiveReversals::takeBackRecalculated()). */
+    public const RECALCULATED = 'recalculated';
+
     protected $fillable = [
         'matter_id',
         'party_id',
@@ -64,6 +67,11 @@ class IncentiveReversal extends Model
         return $this->belongsTo(IncentiveCalculation::class, 'paid_calculation_id');
     }
 
+    public function appliedCalculation(): BelongsTo
+    {
+        return $this->belongsTo(IncentiveCalculation::class, 'applied_calculation_id');
+    }
+
     public function deletedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'deleted_by');
@@ -96,6 +104,7 @@ class IncentiveReversal extends Model
         ];
 
         return match (true) {
+            $this->reason === self::RECALCULATED => __('Paid incentive taken back: matter :matter is calculated again in this calculation, with its details as they are now, after its incentive was paid in «:calculation» (:from – :to). Of the :paid paid for the matter, the :fee fee\'s part is deducted: :deducted.', $words),
             $this->reason === self::CREDIT_NOTE => __('Paid incentive taken back: a credit note (:number, :credited) took the :fee fee on matter :matter from :amount to :after, entered on :deleted by :user, after its incentive was paid in «:calculation» (:from – :to). Of the :paid paid for the matter, its part is deducted: :deducted.', $words),
             $this->reason === self::CORRECTED && (float) $this->amount < 0 => __('Paid incentive added: the :fee fee on matter :matter was corrected from :amount to :after on :deleted by :user, after its incentive was paid in «:calculation» (:from – :to). Of the :paid paid for the matter, the correction\'s part is added: :deducted.', $words),
             $this->reason === self::CORRECTED => __('Paid incentive taken back: the :fee fee on matter :matter was corrected from :amount to :after on :deleted by :user, after its incentive was paid in «:calculation» (:from – :to). Of the :paid paid for the matter, the correction\'s part is deducted: :deducted.', $words),

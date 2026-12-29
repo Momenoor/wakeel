@@ -37,6 +37,18 @@ class IncentiveCalculation extends Model
         'apply_marketing_commissions' => true,
     ];
 
+    protected static function booted(): void
+    {
+        // A matter calculated again in it is not any more: what was paid for it before is not to be taken back.
+        // (What waited from previous periods is given back to wait: its applied_calculation_id is emptied.)
+        static::deleting(function (IncentiveCalculation $calculation): void {
+            IncentiveReversal::query()
+                ->where('reason', IncentiveReversal::RECALCULATED)
+                ->where('applied_calculation_id', $calculation->getKey())
+                ->delete();
+        });
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()

@@ -5,7 +5,9 @@ namespace App\Filament\Mms\Resources\Incentive\IncentiveCalculations\Pages;
 use App\Filament\Mms\Resources\Incentive\IncentiveCalculations\IncentiveCalculationResource;
 use App\Filament\Mms\Widgets\IncentiveSummaryTableWidget;
 use App\Models\IncentiveAssistantExtra;
+use App\Models\IncentiveAssistantLine;
 use App\Models\IncentiveLine;
+use App\Models\IncentiveReversal;
 use App\Models\Matter;
 use App\Models\Party;
 use App\Services\MMS\IncentiveCalculatorService;
@@ -22,6 +24,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Illuminate\Support\Facades\DB;
 
 class ViewIncentiveCalculation extends ViewRecord
 {
@@ -56,7 +59,7 @@ class ViewIncentiveCalculation extends ViewRecord
                         ->label(__('Experts'))
                         ->multiple()
                         ->options(Party::query()
-                            ->whereJsonContains('role', ['role' => 'expert', 'type' => 'certified'])
+                            ->withRole('expert', 'certified')
                             ->pluck('name', 'id'))
                         ->live(onBlur: true)
                         ->afterStateUpdated(fn (Set $set, Get $get) => $this->updateQualifyingMatters($set, $get)),
@@ -64,7 +67,7 @@ class ViewIncentiveCalculation extends ViewRecord
                         ->label(__('Assistants'))
                         ->multiple()
                         ->options(Party::query()
-                            ->whereJsonContains('role', ['role' => 'expert', 'type' => 'assistant'])
+                            ->withRole('expert', 'assistant')
                             ->pluck('name', 'id'))
                         ->live(onBlur: true)
                         ->afterStateUpdated(fn (Set $set, Get $get) => $this->updateQualifyingMatters($set, $get)),
@@ -133,11 +136,11 @@ class ViewIncentiveCalculation extends ViewRecord
                     $service = app(IncentiveService::class);
 
                     $allExpertIds = Party::query()
-                        ->whereJsonContains('role', ['role' => 'expert', 'type' => 'certified'])
+                        ->withRole('expert', 'certified')
                         ->pluck('id')
                         ->toArray();
                     $allAssistantIds = Party::query()
-                        ->whereJsonContains('role', ['role' => 'expert', 'type' => 'assistant'])
+                        ->withRole('expert', 'assistant')
                         ->pluck('id')
                         ->toArray();
 
@@ -170,23 +173,7 @@ class ViewIncentiveCalculation extends ViewRecord
                     Select::make('matter_id')
                         ->label(__('Matter'))
                         ->searchable()
-                        ->getSearchResultsUsing(fn (string $search) => Matter::query()
-                            ->with(['type', 'court'])
-                            ->where(function ($q) use ($search) {
-                                // Matter reference is "number/year" (e.g. 70/2026), but
-                                // match the reversed "year/number" order too since some
-                                // people naturally type it that way.
-                                $q->whereRaw("CONCAT(number, '/', year) LIKE ?", ["%{$search}%"])
-                                    ->orWhereRaw("CONCAT(year, '/', number) LIKE ?", ["%{$search}%"])
-                                    ->orWhere('number', 'like', "%{$search}%")
-                                    ->orWhere('year', 'like', "%{$search}%")
-                                    ->orWhereHas('type', fn ($tq) => $tq->where('name', 'like', "%{$search}%"))
-                                    ->orWhereHas('court', fn ($cq) => $cq->where('name', 'like', "%{$search}%"));
-                            })
-                            ->limit(50)
-                            ->get()
-                            ->mapWithKeys(fn ($m) => [$m->id => $this->matterOptionLabel($m)])
-                            ->all())
+                        ->getSearchResultsUsing(fn (string $search): array => $this->matterOptions($search))
                         ->getOptionLabelUsing(fn ($value) => $this->matterOptionLabel(Matter::with(['type', 'court'])->find($value)))
                         ->required(),
                 ])
@@ -216,6 +203,62 @@ class ViewIncentiveCalculation extends ViewRecord
                             ->danger()
                             ->send();
                     }
+                }),
+
+            Action::make('recalculatePaidMatter')
+                ->label(__('Calculate a Paid Matter Again'))
+                ->icon('heroicon-o-arrow-path-rounded-square')
+                ->color('gray')
+                ->authorize('runCalculation', $this->record)
+                ->visible(fn () => $this->record->isDraft())
+                ->modalHeading(__('Calculate a Paid Matter Again'))
+                ->modalDescription(__('For a matter paid in a finalized calculation and changed since, such as its type. Its incentive is calculated again here with its details as they are now, and what was paid before is deducted: only the difference is settled. The finalized calculation stays as it is. This calculation is run now.'))
+                ->schema([
+                    Select::make('matter_id')
+                        ->label(__('Matter'))
+                        ->searchable()
+                        ->getSearchResultsUsing(fn (string $search): array => $this->matterOptions($search, paidOnly: true))
+                        ->getOptionLabelUsing(fn ($value) => $this->matterOptionLabel(Matter::with(['type', 'court'])->find($value)))
+                        ->required(),
+                ])
+                ->action(function (array $data): void {
+                    $matterId = (int) $data['matter_id'];
+
+                    try {
+                        DB::transaction(function () use ($matterId): void {
+                            app(IncentiveService::class)->recalculatePaidMatter($this->record, $matterId);
+                            app(IncentiveCalculatorService::class)->calculate($this->record);
+                        });
+                    } catch (\Exception $e) {
+                        Notification::make()
+                            ->title(__('Calculation Failed'))
+                            ->body($e->getMessage())
+                            ->danger()
+                            ->send();
+
+                        return;
+                    }
+
+                    $this->refreshFormData([]);
+                    $this->dispatch('incentiveCalculationUpdated');
+
+                    $shares = IncentiveAssistantLine::query()
+                        ->whereHas('incentiveLine', fn ($q) => $q->where('incentive_calculation_id', $this->record->getKey())->where('matter_id', $matterId))
+                        ->with('reversal')
+                        ->get();
+                    $new = (float) $shares->filter(fn (IncentiveAssistantLine $share): bool => $share->isMatterShare())->sum('total_amount');
+                    $old = -1 * (float) $shares->filter(fn (IncentiveAssistantLine $share): bool => $share->reversal?->reason === IncentiveReversal::RECALCULATED)->sum('total_amount');
+
+                    Notification::make()
+                        ->title(__('Matter Calculated Again'))
+                        ->body(__('New incentive :new, less :old paid before: a difference of :difference.', [
+                            'new' => Currency::text($new),
+                            'old' => Currency::text($old),
+                            'difference' => Currency::text(round($new - $old, 2)),
+                        ]))
+                        ->success()
+                        ->persistent()
+                        ->send();
                 }),
 
             Action::make('calculate')
@@ -327,6 +370,37 @@ class ViewIncentiveCalculation extends ViewRecord
         $data = $service->calculateMattersData($matters, $this->record->period_start, $this->record->period_end);
 
         $set('temp_lines', $data->map(fn ($item) => array_merge($item, ['is_selected' => true]))->toArray());
+    }
+
+    /**
+     * Matters found by number, year, type or court, for a matter select — or only those with a fee in a finalized
+     * calculation.
+     *
+     * @return array<int, string|null>
+     */
+    protected function matterOptions(string $search, bool $paidOnly = false): array
+    {
+        return Matter::query()
+            ->with(['type', 'court'])
+            ->when($paidOnly, fn ($q) => $q->whereHas('incentiveLines', fn ($lines) => $lines
+                ->fromFees()
+                ->whereNotNull('fee_id')
+                ->whereHas('calculation', fn ($calculation) => $calculation->where('status', 'finalized'))))
+            ->where(function ($q) use ($search) {
+                // Matter reference is "number/year" (e.g. 70/2026), but
+                // match the reversed "year/number" order too since some
+                // people naturally type it that way.
+                $q->whereRaw("CONCAT(number, '/', year) LIKE ?", ["%{$search}%"])
+                    ->orWhereRaw("CONCAT(year, '/', number) LIKE ?", ["%{$search}%"])
+                    ->orWhere('number', 'like', "%{$search}%")
+                    ->orWhere('year', 'like', "%{$search}%")
+                    ->orWhereHas('type', fn ($tq) => $tq->where('name', 'like', "%{$search}%"))
+                    ->orWhereHas('court', fn ($cq) => $cq->where('name', 'like', "%{$search}%"));
+            })
+            ->limit(50)
+            ->get()
+            ->mapWithKeys(fn ($m) => [$m->id => $this->matterOptionLabel($m)])
+            ->all();
     }
 
     /**

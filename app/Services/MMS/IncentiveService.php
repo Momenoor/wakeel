@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 
 class IncentiveService
 {
@@ -272,6 +273,58 @@ class IncentiveService
 
             return $this->importMatterFees($calculation, $matter, $feesQuery);
         });
+    }
+
+    /**
+     * A matter whose incentive was already paid (its fees in a finalized calculation), calculated again in this
+     * draft with its details as they are now — its type changed since, say. Its paid fees get a line here too; on
+     * the run, the new incentive is calculated and what was paid before is taken back (IncentiveReversals), so
+     * only the difference is settled. The finalized calculation stays as it was paid.
+     *
+     * @return int Number of fees calculated again
+     */
+    public function recalculatePaidMatter(Model $calculation, int $matterId): int
+    {
+        if (! $calculation->isDraft()) {
+            throw new RuntimeException(__('Only a draft calculation can be changed.'));
+        }
+
+        $matter = Matter::with('type')->findOrFail($matterId);
+
+        // Without a rule nothing new would be calculated.
+        if (! $matter->type?->incentive_config_id) {
+            throw new RuntimeException(__('The matter\'s type is not linked to an incentive rule. Link it first, then calculate the matter again.'));
+        }
+
+        $fees = $matter->fees()->where(fn ($q) => $q->whereNull('type')->orWhereNotIn('type', FeeType::excludedFromIncentiveValues()))->get();
+        $paid = $fees->filter(fn (Fee $fee): bool => IncentiveReversals::isPaid($fee));
+
+        if ($paid->isEmpty()) {
+            throw new RuntimeException(__('No fee of this matter is in a finalized calculation: add it as a specific matter instead.'));
+        }
+
+        $draft = IncentiveLine::query()
+            ->whereIn('fee_id', $fees->modelKeys())
+            ->whereHas('calculation', fn ($q) => $q->where('status', 'draft'))
+            ->with('calculation')
+            ->first();
+
+        // Once at a time: in two drafts, what was paid would be taken back twice.
+        if ($draft) {
+            throw new RuntimeException(__('This matter is already in the draft calculation «:name».', ['name' => $draft->calculation->name]));
+        }
+
+        DB::transaction(function () use ($calculation, $matter, $paid): void {
+            foreach ($paid as $fee) {
+                IncentiveLine::create([
+                    'incentive_calculation_id' => $calculation->getKey(),
+                    'matter_id' => $matter->getKey(),
+                    'fee_id' => $fee->getKey(),
+                ]);
+            }
+        });
+
+        return $paid->count();
     }
 
     /**

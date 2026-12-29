@@ -3,6 +3,7 @@
 namespace App\Filament\Mms\Resources\Incentive\IncentiveCalculations\Schemas;
 
 use App\Models\IncentiveCalculation;
+use App\Models\IncentiveReversal;
 use App\Services\MMS\IncentiveReversals;
 use App\Services\MMS\MarketingCommissions;
 use App\Support\Currency;
@@ -60,7 +61,9 @@ class IncentiveCalculationForm
     private static function previousAdjustmentsHelp(?IncentiveCalculation $record): string
     {
         $waiting = IncentiveReversals::pending()
-            ->when($record, fn ($query) => $query->orWhere('applied_calculation_id', $record->getKey()))
+            ->when($record, fn ($query) => $query->orWhere(fn ($query) => $query
+                ->where('applied_calculation_id', $record->getKey())
+                ->where('reason', '!=', IncentiveReversal::RECALCULATED)))
             ->get(['amount']);
 
         $now = $waiting->isEmpty()

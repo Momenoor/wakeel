@@ -286,6 +286,11 @@ class IncentiveCalculatorService
             $assistantRows = []; // their lines, written at once after the loop — one insert each was a query a line
             $now = now();
             $quotaMatterIds = collect();
+            // Matters paid before and calculated again here (IncentiveReversals): counted in their month then, not
+            // again now — the month's bonus or penalty percentage they had is kept on their new amount.
+            $paidBefore = app(IncentiveReversals::class)->paidSharesBefore($lines);
+            $keptExtras = [];
+            $keptPenalties = [];
 
             foreach ($linesByMatter as $matterId => $matterLines) {
                 $config = $matterLines->last()['config'];
@@ -306,6 +311,10 @@ class IncentiveCalculatorService
                 if ($assistants->isEmpty()) {
                     continue;
                 }
+
+                $sharesBefore = $paidBefore->get($matterId, collect());
+                $keepsMonth = $countsTowardQuota && $sharesBefore->isNotEmpty();
+                $countsTowardQuota = $countsTowardQuota && ! $keepsMonth;
 
                 if ($countsTowardQuota) {
                     $quotaMatterIds->push($matterId);
@@ -361,6 +370,14 @@ class IncentiveCalculatorService
                         $shareAmount = round($shareAmount + $matterLines->sum(fn ($l) => $l['line']->fee_amount_excl_vat * $marketedBonus / 100), 2);
                     }
 
+                    $before = $keepsMonth ? $sharesBefore->get($mp->party_id) : null;
+                    $extraPct = (float) ($before?->extra_percentage ?? 0);
+                    $penaltyPct = (float) ($before?->minimum_penalty_pct ?? 0);
+                    $extraAmount = round($shareAmount * $extraPct / 100, 2);
+                    $penaltyAmount = round((float) $firstLine->fee_amount_excl_vat * $penaltyPct / 100, 2);
+                    $keptExtras[$mp->party_id] = ($keptExtras[$mp->party_id] ?? 0.0) + $extraAmount;
+                    $keptPenalties[$mp->party_id] = ($keptPenalties[$mp->party_id] ?? 0.0) + $penaltyAmount;
+
                     $assistantRows[] = [
                         'incentive_line_id' => $firstLine->id,
                         'party_id' => $mp->party_id,
@@ -368,11 +385,11 @@ class IncentiveCalculatorService
                         'marketed_rate' => $marketedBonus,
                         'marketed_by_self' => $marketedBonus !== null,
                         'share_amount' => $shareAmount,
-                        'extra_percentage' => 0,
-                        'extra_amount' => 0,
-                        'minimum_penalty_pct' => 0,
-                        'minimum_penalty_amount' => 0,
-                        'total_amount' => $shareAmount,
+                        'extra_percentage' => $extraPct,
+                        'extra_amount' => $extraAmount,
+                        'minimum_penalty_pct' => $penaltyPct,
+                        'minimum_penalty_amount' => $penaltyAmount,
+                        'total_amount' => max(0.0, $shareAmount + $extraAmount - $penaltyAmount),
                         'created_at' => $now,
                         'updated_at' => $now,
                     ];
@@ -413,8 +430,8 @@ class IncentiveCalculatorService
             }
 
             foreach ($allAssistantPartyIds as $partyId) {
-                $totalExtraAmount = 0.0;
-                $totalPenaltyAmount = 0.0;
+                $totalExtraAmount = $keptExtras[$partyId] ?? 0.0;
+                $totalPenaltyAmount = $keptPenalties[$partyId] ?? 0.0;
                 $totalCompletedCount = 0;
                 $totalMinimum = 0;
                 $preserved = $existingFixedDeductions->get($partyId);
@@ -438,8 +455,8 @@ class IncentiveCalculatorService
                         'meets_minimum' => true,
                         'minimum_penalty_pct' => 0,
                         'extra_percentage' => 0,
-                        'extra_amount' => 0,
-                        'penalty_amount' => 0,
+                        'extra_amount' => $totalExtraAmount,
+                        'penalty_amount' => $totalPenaltyAmount,
                         'fixed_deduction' => $preserved?->fixed_deduction ?? 0,
                         'fixed_deduction_reason' => $preserved?->fixed_deduction_reason,
                     ]);
