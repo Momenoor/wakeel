@@ -140,8 +140,14 @@
         function resize(step) {
             zoom = Math.min(3, Math.max(0.4, (zoom ?? parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) ?? 1.25) + step * 0.05));
             applyZoom();
+            layAgain();
         }
-        window.addEventListener('resize', applyZoom);
+        let resized = null;
+        window.addEventListener('resize', () => {
+            applyZoom();
+            clearTimeout(resized);
+            resized = setTimeout(layAgain, 200);
+        });
 
         // The letterhead's watermark, over the page as the PDF draws it: a text across it (as large as fits,
         // 96 pt at most), or a picture in its middle.
@@ -209,14 +215,19 @@
                 return { node: found.node, offset: i - found.start };
             };
             const range = document.createRange();
+            // Where a letter is; none for a space not drawn.
+            const place = (i) => {
+                const point = at(i);
+                range.setStart(point.node, point.offset);
+                range.setEnd(point.node, point.offset + 1);
+                const rects = range.getClientRects();
+                return rects.length ? rects[rects.length - 1] : null;
+            };
             const below = (i) => {
-                // A space not drawn has no place: the next letter's.
+                // A space not drawn: the next letter's.
                 for (; i < total; i++) {
-                    const point = at(i);
-                    range.setStart(point.node, point.offset);
-                    range.setEnd(point.node, point.offset + 1);
-                    const rects = range.getClientRects();
-                    if (rects.length) { return rects[rects.length - 1].bottom > limit; }
+                    const rect = place(i);
+                    if (rect) { return rect.bottom > limit; }
                 }
                 return true;
             };
@@ -226,7 +237,20 @@
                 const middle = (low + high) >> 1;
                 if (below(middle)) { high = middle; } else { low = middle + 1; }
             }
-            return low > 0 && low < total ? at(low) : null;
+            if (low >= total) { return null; }
+            // Back to the start of its line: numbers may be in another font than the Arabic round them, and
+            // reach lower than it on the same line — the line is never cut at one.
+            let letter = low;
+            while (letter < total && ! place(letter)) { letter++; }
+            if (letter < total) {
+                const top = place(letter).top;
+                for (let i = low - 1; i >= 0; i--) {
+                    const rect = place(i);
+                    if (rect && (rect.top + rect.bottom) / 2 < top) { break; }
+                    low = i;
+                }
+            }
+            return low > 0 ? at(low) : null;
         }
 
         // A paragraph's part that goes on over the page: its last line here is not the paragraph's last, so it
@@ -245,7 +269,9 @@
         // The text laid out on pages as the PDF lays it: a new page where the template breaks it, a paragraph
         // that does not fit going on from its next line, a table row by row, and a box (the template may be
         // written in one) opened again on the next page for what is left of it.
+        let written = '';
         function paginate(source) {
+            written = source;
             const scrolled = window.scrollY;
             pagesEl.textContent = '';
             const holder = document.createElement('div');
@@ -399,6 +425,20 @@
             });
             window.scrollTo(window.scrollX, scrolled);
         }
+
+        // Laid out again when the lines may break elsewhere than where they were measured: a font that arrives
+        // after the page was laid out (each line was cut for another font: a cut line spread wide, white space
+        // under it), another zoom, a picture whose size was not known yet.
+        const layAgain = () => { if (written !== '') { paginate(written); } };
+        document.fonts.addEventListener('loadingdone', layAgain);
+        const pictures = new Set();
+        pagesEl.addEventListener('load', (event) => {
+            const source = event.target.getAttribute('src') ?? '';
+            // Once each: laid out again, the picture is loaded again (from the browser's cache).
+            if (source.startsWith('data:') || pictures.has(source)) { return; }
+            pictures.add(source);
+            layAgain();
+        }, true);
 
         // Where it is being written: the first block that differs from before. (From the end, a question added
         // in the middle moved everything after it and the view jumped to the end.) Text taken out: the block

@@ -93,6 +93,8 @@ class MinutesLiveLetterheadTest extends TestCase
             // A long answer goes on over the page, line by line, rather than leaving the page half empty.
             ->assertSee('function pastFoot', false)
             ->assertSee('function spreadLast', false)
+            // Laid out again when its font arrives after it was: its lines were cut for another font.
+            ->assertSee("document.fonts.addEventListener('loadingdone', layAgain)", false)
             // The layout, as the page's script reads it (JSON, quotes escaped): the background's picture is in it.
             ->assertSee('let layout = JSON.parse(', false)
             ->assertSee('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', false);
