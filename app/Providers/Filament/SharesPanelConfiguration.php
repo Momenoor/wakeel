@@ -33,6 +33,7 @@ use App\Http\Middleware\TrackUserLastSeen;
 use App\Livewire\TabbedDatabaseNotifications;
 use App\Support\Branding;
 use App\Support\Live;
+use App\Support\NewYearTheme;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use CraftForge\FilamentLanguageSwitcher\FilamentLanguageSwitcherPlugin;
 use Filament\Actions\Action;
@@ -124,6 +125,15 @@ trait SharesPanelConfiguration
             ->renderHook(
                 PanelsRenderHook::CONTENT_START,
                 fn () => view('filament.shared.update-banner'),
+            )
+            // The New Year theme, between its dates only: the greeting, and the snow and lights.
+            ->renderHook(
+                PanelsRenderHook::USER_MENU_BEFORE,
+                fn () => NewYearTheme::isOn() ? view('filament.partials.new-year-greeting') : ''
+            )
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn () => NewYearTheme::isOn() ? view('filament.partials.new-year-script') : ''
             )
             // Every resource's list, read again when a record of it changes (with Pusher).
             ->renderHook(
