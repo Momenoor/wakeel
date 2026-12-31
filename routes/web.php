@@ -9,6 +9,7 @@ use App\Http\Controllers\ChatCallController;
 use App\Http\Controllers\ChatMessageController;
 use App\Http\Controllers\ClientErrorController;
 use App\Http\Controllers\FavoriteController;
+use App\Http\Controllers\JsPluginFileController;
 use App\Http\Controllers\LetterFontFileController;
 use App\Http\Controllers\LicenseController;
 use App\Http\Controllers\PushSubscriptionController;
@@ -112,6 +113,10 @@ Route::middleware('auth')->group(function () {
 // login: sent there, the font's address became the page to return to after
 // signing in, and the browser downloaded the font.
 Route::get('/fonts/letter/{font}/{weight}', LetterFontFileController::class)->name('letter-fonts.file');
+
+// A plugin's file (Settings → Plugins), the same way. Its address does not end in .js: some servers look for such a
+// file in public/ themselves and never ask the application.
+Route::get('/js-plugins/{plugin}/{version}', JsPluginFileController::class)->whereNumber('plugin')->name('js-plugins.file');
 
 // Public, no sign-in: the privacy policy (with the data deletion
 // instructions) and the terms of use — the addresses Meta asks for before

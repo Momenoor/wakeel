@@ -21,6 +21,7 @@ use App\Filament\Shared\Pages\SystemSettings;
 use App\Filament\Shared\Pages\SystemUpdates;
 use App\Filament\Shared\Pages\UserGuide;
 use App\Filament\Shared\Resources\ErrorReports\ErrorReportResource;
+use App\Filament\Shared\Resources\JsPlugins\JsPluginResource;
 use App\Filament\Shared\Resources\Themes\ThemeResource;
 use App\Filament\Shared\Users\TranslateUsersPluginLabels;
 use App\Http\Middleware\ApplyTheme;
@@ -135,6 +136,11 @@ trait SharesPanelConfiguration
                 PanelsRenderHook::BODY_END,
                 fn () => NewYearTheme::isOn() ? view('filament.partials.new-year-script') : ''
             )
+            // The JavaScript plugins that are on (Settings → Plugins).
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn () => view('filament.partials.js-plugins')
+            )
             // Every resource's list, read again when a record of it changes (with Pusher).
             ->renderHook(
                 PanelsRenderHook::RESOURCE_PAGES_LIST_RECORDS_TABLE_BEFORE,
@@ -223,6 +229,8 @@ trait SharesPanelConfiguration
         ])->resources([
             // Settings → Themes.
             ThemeResource::class,
+            // Settings → Plugins.
+            JsPluginResource::class,
             // Settings → Error tracking.
             ErrorReportResource::class,
         ]);

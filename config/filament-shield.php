@@ -37,6 +37,7 @@ use App\Filament\Shared\Pages\MailServerSettings;
 use App\Filament\Shared\Pages\NotificationSettings;
 use App\Filament\Shared\Pages\OfflineSettings;
 use App\Filament\Shared\Resources\ErrorReports\ErrorReportResource;
+use App\Filament\Shared\Resources\JsPlugins\JsPluginResource;
 use App\Models\ErrorReport;
 use App\Support\ScreenPermissions;
 use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
@@ -350,6 +351,8 @@ return [
             SignatureStampResource::class,
             // Read-only records behind one permission (View:ErrorReports, below).
             ErrorReportResource::class,
+            // The super administrator's alone (JsPluginPolicy): no role can be given it.
+            JsPluginResource::class,
             // The permissions of tax invoices and of receipts, above, are theirs.
             SupplierBillResource::class,
             SupplierPaymentResource::class,

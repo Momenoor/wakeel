@@ -85,6 +85,17 @@ return [
             'tips' => ['Each user chooses their theme under "Profile → Theme", unless the administration keeps everyone to the office theme.'],
         ],
         [
+            'id' => 'plugins',
+            'title' => 'Plugins (JavaScript files)',
+            'description' => '"General → Plugins": upload a JavaScript (.js) file that runs on every page for everyone signed in, and turn each one on or off. It does not run on the sign-in page or on the Plugins page itself.',
+            'roles' => [$admin],
+            'steps' => [
+                ['text' => 'Open "Settings → General → Plugins" (general manager only) and click "Upload plugin". Give it a name, choose the .js file, and leave "Turned on" on for it to run at once.'],
+                ['text' => 'The "Turned on" switch in a plugin\'s row stops it or runs it again, from the next page each user opens. "Edit" replaces its file, and "Delete" removes it.'],
+            ],
+            'tips' => ['A plugin can do whatever the user looking at the page can: add only files you trust.', 'If a plugin breaks the pages, open the Plugins page and turn it off there: plugins never run on that page.'],
+        ],
+        [
             'id' => 'maintenance',
             'title' => 'Maintenance and offline mode',
             'description' => '"Maintenance → Maintenance & Offline": when "Enable Offline / Maintenance Mode" is on, users see a notice that the system is stopped for a while. You can let only the super admin sign in during that time to finish updates; administrators see the notice like everyone else.',
