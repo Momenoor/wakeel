@@ -37,7 +37,7 @@ class PayrollRunForm
                             // the period string is matched character-for-character
                             // against loan instalment due periods.
                             ->options(fn () => self::periodOptions())
-                            ->default(now()->subMonth()->format('Y-m'))
+                            ->default(now()->startOfMonth()->subMonth()->format('Y-m'))
                             // One run a month for each company (and one for the employees with none).
                             ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule, Get $get): Unique => filled($get('company_id'))
                                 ? $rule->where('company_id', (int) $get('company_id'))

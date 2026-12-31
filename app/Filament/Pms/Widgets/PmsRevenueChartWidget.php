@@ -43,7 +43,7 @@ class PmsRevenueChartWidget extends ChartWidget
     protected function getData(): array
     {
         $months = collect(range(11, 0))
-            ->map(fn (int $i) => now()->subMonths($i)->startOfMonth());
+            ->map(fn (int $i) => now()->startOfMonth()->subMonths($i));
 
         // The dashboard's owner group / building filters.
         [$ownerGroupId, $propertyId] = PortfolioScope::fromFilters($this->pageFilters);

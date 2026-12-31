@@ -191,7 +191,7 @@ class SalaryAuthorizationFormServiceTest extends TestCase
         $accountingRun = PayrollRun::create(['period' => '2026-08', 'company_id' => $accounting->getKey(), 'status' => PayrollRunStatus::DRAFT]);
         $this->payroll->generate($accountingRun);
         $voucher = app(PayrollJournalVoucherService::class)->forRun($accountingRun->fresh());
-        $this->assertContains(['account' => PayrollJournalVoucherService::GL_BANK_FEES_EXPENSE, 'detail' => null, 'amount' => 21.0], $voucher['debits']);
+        $this->assertContains(['account' => PayrollJournalVoucherService::GL_BANK_FEES_EXPENSE, 'detail' => null, 'party_id' => null, 'amount' => 21.0], $voucher['debits']);
         $this->assertSame([$omar->getKey()], $accountingRun->payslips()->pluck('party_id')->all());
 
         // Moved to another company after being paid this month: not paid again by its run.

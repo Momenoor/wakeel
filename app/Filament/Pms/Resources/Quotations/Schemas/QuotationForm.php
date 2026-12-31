@@ -89,7 +89,7 @@ class QuotationForm
                     ->schema([
                         DatePicker::make('start_date')
                             ->label(__('Start Date'))
-                            ->default(now()->addMonth()->startOfMonth())
+                            ->default(now()->startOfMonth()->addMonth())
                             ->required()
                             ->live()
                             ->afterStateUpdated(function (Get $get, Set $set, ?string $state): void {
@@ -98,7 +98,7 @@ class QuotationForm
                             }),
                         DatePicker::make('end_date')
                             ->label(__('End Date'))
-                            ->default(Lease::fullYearEnd(now()->addMonth()->startOfMonth()))
+                            ->default(Lease::fullYearEnd(now()->startOfMonth()->addMonth()))
                             ->required()
                             ->afterOrEqual('start_date')
                             ->live(onBlur: true)

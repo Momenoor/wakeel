@@ -58,7 +58,7 @@ class MattersMonthlyReport extends Page implements HasTable
             ->columns([
                 TextColumn::make('period')
                     ->label(__('Month'))
-                    ->getStateUsing(fn ($record) => Carbon::createFromFormat('Y-m', $record->period)->format('M Y'))
+                    ->getStateUsing(fn ($record) => Carbon::createFromFormat('!Y-m', $record->period)->format('M Y'))
                     ->sortable(),
                 TextColumn::make('total_matters')
                     ->label(__('New Matters'))

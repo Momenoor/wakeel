@@ -49,7 +49,7 @@ class EmployeeLoanForm
                             ->live(onBlur: true),
                         DatePicker::make('starts_on')
                             ->label(__('First Instalment'))
-                            ->default(now()->addMonth()->startOfMonth())
+                            ->default(now()->startOfMonth()->addMonth())
                             ->required(),
                         Textarea::make('notes')
                             ->label(__('Notes'))

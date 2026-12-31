@@ -161,7 +161,7 @@ class EmployeeRequestForm
             Select::make('starts_on')
                 ->label(__('First deduction from the salary of'))
                 ->options(fn ($state): array => self::months($state))
-                ->default(fn (): string => now()->addMonth()->startOfMonth()->toDateString())
+                ->default(fn (): string => now()->startOfMonth()->addMonth()->toDateString())
                 ->formatStateUsing(fn ($state): ?string => filled($state) ? Carbon::parse($state)->startOfMonth()->toDateString() : null)
                 ->required(),
             TextEntry::make('instalments')

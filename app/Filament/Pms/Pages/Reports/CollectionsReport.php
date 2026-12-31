@@ -64,7 +64,7 @@ class CollectionsReport extends PmsReport
             ->columns([
                 TextColumn::make('period')
                     ->label(__('Month'))
-                    ->formatStateUsing(fn (string $state) => Carbon::createFromFormat('Y-m', $state)->translatedFormat('F Y'))
+                    ->formatStateUsing(fn (string $state) => Carbon::createFromFormat('!Y-m', $state)->translatedFormat('F Y'))
                     ->weight('bold')
                     ->sortable(),
                 TextColumn::make('installments_count')->toggledHiddenOnPhone()

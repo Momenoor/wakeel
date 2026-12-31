@@ -75,7 +75,7 @@ class SalaryAuthorizationFormService
             'trade_license' => $payer['trade_license'],
             'gl_number' => $payer['gl_number'],
             'exchange_house' => $payer['exchange_house'],
-            'period' => Carbon::createFromFormat('Y-m', $run->period)->format('F/Y'),
+            'period' => Carbon::createFromFormat('!Y-m', $run->period)->format('F/Y'),
             'lines' => $lines,
             'employee_count' => count($lines),
             'total_salary' => $totalSalary,

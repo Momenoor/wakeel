@@ -55,7 +55,8 @@ class LoanScheduleService
         // Whatever the rounding left behind rides on month one.
         $first = round($principal - $base * ($months - 1), 2);
 
-        $start = CarbonImmutable::createFromFormat('Y-m', $startPeriod)->startOfMonth();
+        // "!": the first of the month. Without it the day is today's, and on the 31st June becomes 1 July.
+        $start = CarbonImmutable::createFromFormat('!Y-m', $startPeriod)->startOfMonth();
 
         $schedule = [];
 
@@ -135,7 +136,7 @@ class LoanScheduleService
 
             // One by one: each its own month moved on (logged in its history), whatever the months between them.
             foreach ($later as $each) {
-                $each->update(['due_period' => CarbonImmutable::createFromFormat('Y-m', (string) $each->getAttribute('due_period'))->startOfMonth()->addMonth()->format('Y-m')]);
+                $each->update(['due_period' => CarbonImmutable::createFromFormat('!Y-m', (string) $each->getAttribute('due_period'))->startOfMonth()->addMonth()->format('Y-m')]);
             }
 
             return $later->count();
