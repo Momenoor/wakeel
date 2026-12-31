@@ -1,8 +1,8 @@
 @php
     $currentName = $currentSystem === 'pms' ? __('Properties Management System') : __('Matters Management System');
     $systems = [
-        'mms' => ['label' => __('Matters Management System'), 'url' => $mmsUrl],
-        'pms' => ['label' => __('Properties Management System'), 'url' => $pmsUrl],
+        'mms' => ['label' => __('Matters Management System'), 'short' => __('menu.mms'), 'url' => $mmsUrl],
+        'pms' => ['label' => __('Properties Management System'), 'short' => __('menu.pms'), 'url' => $pmsUrl],
     ];
 @endphp
 
@@ -19,7 +19,7 @@
             class="wk-system-switcher flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-gray-700 ring-1 ring-gray-950/10 hover:bg-gray-500/5 dark:text-gray-200 dark:ring-white/10 dark:hover:bg-white/5"
         >
             <x-filament::icon icon="heroicon-o-squares-2x2" class="h-5 w-5 shrink-0" />
-            <span class="wk-system-name flex-1 truncate text-start" x-show="$store.sidebar.isOpen">{{ $currentName }}</span>
+            <span class="wk-system-name flex-1 truncate text-start" x-show="$store.sidebar.isOpen">{{ $systems[$currentSystem]['short'] }}</span>
             <x-filament::icon
                 icon="heroicon-m-chevron-down"
                 class="h-4 w-4 shrink-0 transition-transform"
@@ -42,7 +42,7 @@
                         :icon="$currentSystem === $key ? 'heroicon-m-check' : 'heroicon-m-arrow-right-circle'"
                         class="h-4 w-4 shrink-0"
                     />
-                    <span class="truncate">{{ $system['label'] }}</span>
+                    <span class="truncate" title="{{ $system['label'] }}">{{ $system['short'] }}</span>
                 </a>
             @endforeach
         </div>

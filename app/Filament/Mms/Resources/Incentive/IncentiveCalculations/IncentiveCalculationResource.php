@@ -45,7 +45,7 @@ class IncentiveCalculationResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return __('Incentive Calculations');
+        return __('menu.incentives');
     }
 
     public static function getNavigationGroup(): ?string

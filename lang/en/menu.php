@@ -1,0 +1,32 @@
+<?php
+
+// The side menu's names, short so they fit it. A screen's own heading keeps its full name.
+return [
+    'parties' => 'Parties',
+    'calendar' => 'Calendar',
+    'unfiled_emails' => 'Unfiled',
+    'sign_pdf' => 'Sign PDF',
+    'merge_pdf' => 'Merge PDF',
+    'compress_pdf' => 'Compress PDF',
+    'split_pdf' => 'Split PDF',
+    'signatures' => 'Signatures',
+    'incentives' => 'Incentives',
+    'payroll' => 'Payroll',
+    'loans' => 'Loans',
+    'eosg' => 'EOSG',
+    'bank' => 'Bank',
+    'reports_vat' => 'Reports & VAT',
+    'employee_requests' => 'Staff requests',
+    'leaves' => 'Leaves',
+    'leave_ledger' => 'Leave log',
+    'tickets' => 'Tickets',
+    'designations' => 'Job titles',
+    'leases' => 'Leases',
+    'quotations' => 'Quotes',
+    'conditions' => 'Conditions',
+    'print_forms' => 'Print forms',
+    'owner_groups' => 'Groups',
+    'audit' => 'Audit',
+    'mms' => 'Matters',
+    'pms' => 'Properties',
+];

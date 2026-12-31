@@ -41,7 +41,7 @@ class PayrollRunResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return __('Payroll Runs');
+        return __('menu.payroll');
     }
 
     public static function getNavigationGroup(): ?string

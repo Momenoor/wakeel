@@ -186,7 +186,8 @@ class ThemesTest extends TestCase
 
         $panel = Filament::getCurrentPanel();
         $this->assertTrue($panel->hasTopNavigation());
-        $this->assertSame('20rem', $panel->getSidebarWidth());
+        // "Wide", as App\Support\ThemeOptions::SIDEBAR_WIDTHS draws it.
+        $this->assertSame('17rem', $panel->getSidebarWidth());
         $this->assertSame(Width::Full, $panel->getMaxContentWidth());
         $this->assertSame(ThemeMode::Dark, $panel->getDefaultThemeMode());
         $this->assertTrue($panel->isDarkModeForced());

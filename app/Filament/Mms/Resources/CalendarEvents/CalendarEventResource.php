@@ -75,6 +75,11 @@ class CalendarEventResource extends Resource
         return __('Calendar Events');
     }
 
+    public static function getNavigationLabel(): string
+    {
+        return __('menu.calendar');
+    }
+
     public static function form(Schema $schema): Schema
     {
         return CalendarEventForm::configure($schema);

@@ -12,7 +12,7 @@ return [
             'description' => 'جدول بالعروض وحالتها (مسودة، مرسل، مقبول، مرفوض، منتهٍ)، وأيقونتا «عرض» و«تعديل».',
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:Quotation', 'View:Quotation'],
-            'steps' => [['text' => 'من لوحة العقارات ← «عروض الأسعار».', 'shot' => 'list-1']],
+            'steps' => [['text' => 'من لوحة العقارات ← «العروض».', 'shot' => 'list-1']],
         ],
         [
             'id' => 'create',

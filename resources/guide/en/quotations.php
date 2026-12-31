@@ -12,7 +12,7 @@ return [
             'description' => 'A table of the quotations and their status (Draft, Sent, Accepted, Rejected, Expired), with the "View" and "Edit" icons.',
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:Quotation', 'View:Quotation'],
-            'steps' => [['text' => 'In the property panel, go to "Quotations".', 'shot' => 'list-1']],
+            'steps' => [['text' => 'In the property panel, go to "Quotes".', 'shot' => 'list-1']],
         ],
         [
             'id' => 'create',

@@ -63,7 +63,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:HrListItem', 'Create:HrListItem', 'Update:HrListItem', 'Delete:HrListItem'],
             'steps' => [
-                ['text' => 'من القائمة الجانبية ← «الموارد البشرية» ← «المسميات الوظيفية». اضغط «إضافة مسمى وظيفي» واكتب الاسمين، أو «تعديل» و«حذف» في صف المسمى.', 'shot' => 'designations-1'],
+                ['text' => 'من القائمة الجانبية ← «الموارد البشرية» ← «المسميات». اضغط «إضافة مسمى وظيفي» واكتب الاسمين، أو «تعديل» و«حذف» في صف المسمى.', 'shot' => 'designations-1'],
             ],
         ],
     ],

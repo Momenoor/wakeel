@@ -54,7 +54,7 @@ class EmployeeRequestResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return __('Employee requests');
+        return __('menu.employee_requests');
     }
 
     public static function getNavigationGroup(): ?string

@@ -39,7 +39,7 @@ class CompressPdf extends Page
 
     public static function getNavigationLabel(): string
     {
-        return __('Compress PDF');
+        return __('menu.compress_pdf');
     }
 
     public static function getNavigationGroup(): ?string

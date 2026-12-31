@@ -63,7 +63,7 @@ class UnfiledEmails extends Page implements HasTable
 
     public static function getNavigationLabel(): string
     {
-        return __('Unfiled emails');
+        return __('menu.unfiled_emails');
     }
 
     public function getTitle(): string

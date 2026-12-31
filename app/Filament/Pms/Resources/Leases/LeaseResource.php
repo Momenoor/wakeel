@@ -68,7 +68,7 @@ class LeaseResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return __('Leases');
+        return __('menu.leases');
     }
 
     public static function getNavigationGroup(): ?string

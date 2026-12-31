@@ -24,7 +24,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:OwnerGroup', 'Create:OwnerGroup', 'Update:OwnerGroup', 'Delete:OwnerGroup', 'View:OwnerGroupPropertiesRelation'],
             'steps' => [
-                ['text' => 'من «مجموعات الملاك» اضغط «إضافة مجموعة ملاك» واكتب «اسم المجموعة» وبياناتها.', 'shot' => 'groups-list'],
+                ['text' => 'من «المجموعات» اضغط «إضافة مجموعة ملاك» واكتب «اسم المجموعة» وبياناتها.', 'shot' => 'groups-list'],
                 ['text' => 'افتح «تعديل» المجموعة: أضف «الحسابات البنكية»، ومن جدول «العقارات» اضغط «إضافة عقار» لإسناد عقار للمجموعة.', 'shot' => 'group-edit'],
                 ['text' => 'في نافذة «إضافة عقار» اختر «العقار» و«الحساب البنكي» الذي يستلم إيجاره ثم «إرسال». ولتغيير الحساب لاحقاً استعمل «تغيير الحساب البنكي»، ولفك الارتباط «إزالة من المجموعة».', 'shot' => 'group-add-prop'],
             ],

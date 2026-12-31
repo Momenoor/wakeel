@@ -15,6 +15,17 @@ class AuditDashboard extends BaseAuditDashboard
 {
     use HasPageShield;
 
+    /** Short, for the menu; the page's heading keeps the full name. */
+    public static function getNavigationLabel(): string
+    {
+        return __('menu.audit');
+    }
+
+    public function getHeading(): string
+    {
+        return parent::getNavigationLabel();
+    }
+
     /**
      * Beside the Activity Log, in the Users and Roles group.
      */

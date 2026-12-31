@@ -24,7 +24,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:OwnerGroup', 'Create:OwnerGroup', 'Update:OwnerGroup', 'Delete:OwnerGroup', 'View:OwnerGroupPropertiesRelation'],
             'steps' => [
-                ['text' => 'In "Owner Groups", click "New Owner Group" and enter the "Group Name" and its details.', 'shot' => 'groups-list'],
+                ['text' => 'In "Groups", click "New Owner Group" and enter the "Group Name" and its details.', 'shot' => 'groups-list'],
                 ['text' => 'Open the group with "Edit". Add its "Bank Accounts". Then, in the "Properties" table, click "Add Property" to assign a property to the group.', 'shot' => 'group-edit'],
                 ['text' => 'In the "Add Property" window, choose the "Property" and the "Bank Account" that receives its rent, then click "Submit". To change the account later, use "Change Bank Account". To unlink the property, use "Remove from Group".', 'shot' => 'group-add-prop'],
             ],

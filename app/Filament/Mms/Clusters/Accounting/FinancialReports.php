@@ -4,7 +4,7 @@ namespace App\Filament\Mms\Clusters\Accounting;
 
 use BackedEnum;
 
-/** Accounting → Reports and VAT. */
+/** Accounting → Reports & VAT. */
 class FinancialReports extends AccountingCluster
 {
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-chart-bar';
@@ -15,6 +15,6 @@ class FinancialReports extends AccountingCluster
 
     public static function getNavigationLabel(): string
     {
-        return __('Reports and VAT');
+        return __('menu.reports_vat');
     }
 }

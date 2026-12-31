@@ -4,7 +4,7 @@
 
 return [
     'title' => 'Incentive Calculations',
-    'intro' => 'The system calculates the assistants\' incentive each month from the fees collected on completed matters. Each matter gets a rate based on its difficulty and how many days it took (tiers), set in "Incentive Config". Quality issues (reviews, a late report, a court penalty) are deducted from it, and extra percentages are added for anyone who goes above the month\'s target. The calculation is then finalized and goes into the payroll. Find this section under "Financial → Incentive Calculations".',
+    'intro' => 'The system calculates the assistants\' incentive each month from the fees collected on completed matters. Each matter gets a rate based on its difficulty and how many days it took (tiers), set in "Incentive Config". Quality issues (reviews, a late report, a court penalty) are deducted from it, and extra percentages are added for anyone who goes above the month\'s target. The calculation is then finalized and goes into the payroll. Find this section under "Financial → Incentives".',
     'actions' => [
 
         [
@@ -14,7 +14,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:IncentiveCalculation', 'View:IncentiveCalculation'],
             'steps' => [
-                ['text' => 'In the side menu, go to "Financial" → "Incentive Calculations".', 'shot' => 'list-1'],
+                ['text' => 'In the side menu, go to "Financial" → "Incentives".', 'shot' => 'list-1'],
                 ['text' => 'The "Export" button opens a window that asks for the "Start Date" and "End Date", then makes an Excel file of the matters in that period.', 'shot' => 'list-export'],
             ],
         ],
@@ -93,7 +93,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:MatterTypeIncentiveConfig', 'Create:MatterTypeIncentiveConfig', 'Update:MatterTypeIncentiveConfig'],
             'steps' => [
-                ['text' => 'Go to "Incentive Calculations" → "Incentive Config".', 'shot' => 'cfg-list'],
+                ['text' => 'Go to "Incentives" → "Incentive Config".', 'shot' => 'cfg-list'],
                 ['text' => 'Click "New Incentive Config": enter the "Name", the "Calculation Type" and the "Assistant Rate (%)".', 'shot' => 'cfg-create'],
                 ['text' => 'On the view/edit page, add the "Tiers": difficulty, from day, to day and rate.', 'shot' => 'cfg-view'],
             ],
@@ -106,7 +106,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:IncentiveExtraRule', 'Create:IncentiveExtraRule', 'Update:IncentiveExtraRule', 'Delete:IncentiveExtraRule'],
             'steps' => [
-                ['text' => 'Go to "Incentive Calculations" → "Extra % Rules" to see the current rules.', 'shot' => 'extra-list'],
+                ['text' => 'Go to "Incentives" → "Extra % Rules" to see the current rules.', 'shot' => 'extra-list'],
                 ['text' => 'Click "New Extra % Rule": enter the "Minimum Completed Matters", the "Maximum Completed Matters" (leave it empty for no upper limit) and the "Extra Percentage (%)".', 'shot' => 'extra-create'],
             ],
             'tips' => ['Matters whose type is marked "Exclude from Incentive Count" are not included in the count.'],
@@ -119,7 +119,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:IncentiveMetaAdjustment', 'Create:IncentiveMetaAdjustment', 'Update:IncentiveMetaAdjustment', 'Delete:IncentiveMetaAdjustment'],
             'steps' => [
-                ['text' => 'Go to "Incentive Calculations" → "Incentive Adjustments".', 'shot' => 'meta-list'],
+                ['text' => 'Go to "Incentives" → "Incentive Adjustments".', 'shot' => 'meta-list'],
                 ['text' => 'Click "New Incentive Adjustment": enter the "Field Name", the "Field Value" and the "Percentage Adjustment".', 'shot' => 'meta-create'],
             ],
         ],

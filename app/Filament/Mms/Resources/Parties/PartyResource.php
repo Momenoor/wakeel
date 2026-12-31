@@ -64,6 +64,11 @@ class PartyResource extends Resource
         return __('Parties');
     }
 
+    public static function getNavigationLabel(): string
+    {
+        return __('menu.parties');
+    }
+
     protected static ?string $recordTitleAttribute = 'name';
 
     /** By name — or, given an email or a phone number, by those (ContactSearch). */

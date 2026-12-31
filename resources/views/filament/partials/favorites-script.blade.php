@@ -20,7 +20,7 @@
     /* The page's star on the line of its name, not under it. */
     .fi-header-heading:has(+ .wk-fav-page-star) { display: inline-block; vertical-align: middle; }
     .wk-fav-page-star svg { width: 1.25rem; height: 1.25rem; }
-    .wk-favorites > .fi-sidebar-nav-groups { margin-bottom: 1.5rem; }
+    .wk-favorites > .fi-sidebar-nav-groups { margin-bottom: .75rem; }
     /* The sidebar folded to icons: no stars. */
     .fi-sidebar:not(.fi-sidebar-open) .wk-fav-star { display: none !important; }
     @media (hover: none) { .fi-sidebar-item > .wk-fav-star { display: block; opacity: .55; } }

@@ -92,7 +92,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['View:UnfiledEmails', 'Update:Matter (to file it on the matter)', 'View:SystemSettings (to ignore the sender)'],
             'steps' => [
-                ['text' => 'In the side menu, go to "Communication" → "Unfiled emails". The number next to it is how many are waiting, and the tabs above the table are for the mailboxes you are allowed.', 'shot' => 'unfiled-1'],
+                ['text' => 'In the side menu, go to "Communication" → "Unfiled". The number next to it is how many are waiting, and the tabs above the table are for the mailboxes you are allowed.', 'shot' => 'unfiled-1'],
                 ['text' => 'Click "Attachments (1)" to see the email\'s attachments and open them before you file it.', 'shot' => 'unfiled-attachments'],
                 ['text' => 'Click "Download links (1)" to see the links of documents that were sent as links.', 'shot' => 'unfiled-links'],
                 ['text' => 'Click "File to matter", choose the "Matter", then click "Submit". It is filed in the background, a notification tells you when it is done, and it leaves the list.', 'shot' => 'unfiled-file'],

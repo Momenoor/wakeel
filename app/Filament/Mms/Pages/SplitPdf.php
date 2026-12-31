@@ -37,7 +37,7 @@ class SplitPdf extends Page
 
     public static function getNavigationLabel(): string
     {
-        return __('Split PDF');
+        return __('menu.split_pdf');
     }
 
     public static function getNavigationGroup(): ?string

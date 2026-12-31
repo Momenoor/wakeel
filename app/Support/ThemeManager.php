@@ -133,7 +133,7 @@ class ThemeManager
 
         $panel
             ->topNavigation($theme->option('navigation') === 'top')
-            ->sidebarWidth((string) $theme->option('sidebar_width'))
+            ->sidebarWidth(ThemeOptions::SIDEBAR_WIDTHS[$theme->option('sidebar_width')])
             ->sidebarCollapsibleOnDesktop($theme->option('sidebar_collapse') === 'icons')
             ->sidebarFullyCollapsibleOnDesktop($theme->option('sidebar_collapse') === 'hide')
             ->collapsibleNavigationGroups((bool) $theme->option('collapsible_groups'))

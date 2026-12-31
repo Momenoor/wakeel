@@ -4,7 +4,7 @@
 
 return [
     'title' => 'Leave',
-    'intro' => 'Employees\' leave requests and the ledger of approved leave. When a request is approved, the absence is split across the leave types (annual, sick on full, half or no pay, unpaid…). It is taken off the balance for that type and counted in the salary, and the days are recorded in the leave ledger so the system sees them when it assigns matters. Find it under "Human Resources → Leave Requests" (with the number of requests waiting for a decision, for those who decide them) and "Leave Ledger". A leave request can also be made from "Employee requests" (the "New leave request" button or the "Vacation" option).',
+    'intro' => 'Employees\' leave requests and the ledger of approved leave. When a request is approved, the absence is split across the leave types (annual, sick on full, half or no pay, unpaid…). It is taken off the balance for that type and counted in the salary, and the days are recorded in the leave ledger so the system sees them when it assigns matters. Find it under "Human Resources → Leaves" (with the number of requests waiting for a decision, for those who decide them) and "Leave log". A leave request can also be made from "Employee requests" (the "New leave request" button or the "Vacation" option).',
     'actions' => [
         [
             'id' => 'list',
@@ -13,7 +13,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:LeaveRequest', 'View:LeaveRequest', 'ViewAll:LeaveRequest (to see everyone\'s requests)'],
             'steps' => [
-                ['text' => 'In the side menu, go to "Human Resources" → "Leave Requests".', 'shot' => 'list-1'],
+                ['text' => 'In the side menu, go to "Human Resources" → "Leaves".', 'shot' => 'list-1'],
                 ['text' => 'The buttons on each pending request: approve, reject, edit, delete.', 'shot' => 'list-actions'],
             ],
         ],
@@ -54,7 +54,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:PartyLeave', 'Create:PartyLeave', 'Update:PartyLeave', 'Delete:PartyLeave'],
             'steps' => [
-                ['text' => 'Go to "Human Resources" → "Leave Ledger".', 'shot' => 'pleaves-list'],
+                ['text' => 'Go to "Human Resources" → "Leave log".', 'shot' => 'pleaves-list'],
                 ['text' => 'Click "New Leave / Vacation", enter the employee, the period, the leave type and the reason, then click "Create". The type sets the pay (an unpaid type withholds the days\' pay) and, for annual leave and the types Settings → Payroll takes off the balance, writes an entry on the employee\'s Leave Balance taking those days off it; the form says so under the type. Every vacation, whatever its type, is also listed on the employee\'s Leave Balance (its type shown, no days for a type that does not come off it). Annual and sick types are also counted against the employee\'s entitlement for the service year the vacation starts in (annual days taken, or the full, half or unpaid sick band), as an approved request\'s are. Changing the type, the dates or the employee moves that entry and those counts, and deleting the vacation removes them.', 'shot' => 'pleaves-create'],
             ],
         ],

@@ -42,7 +42,7 @@ class OwnerGroupResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return __('Owner Groups');
+        return __('menu.owner_groups');
     }
 
     public static function getNavigationGroup(): ?string

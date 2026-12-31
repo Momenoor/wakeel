@@ -15,6 +15,9 @@ use Filament\Support\Enums\Width;
  */
 final class ThemeOptions
 {
+    /** The side menu's width for each choice of 'sidebar_width': narrower than the names the themes keep. */
+    public const SIDEBAR_WIDTHS = ['15rem' => '12.5rem', '17rem' => '14rem', '20rem' => '17rem'];
+
     /** The page's surfaces, each with a colour for light mode and one for dark mode. */
     public const SURFACES = ['background', 'topbar', 'sidebar', 'cards', 'text'];
 

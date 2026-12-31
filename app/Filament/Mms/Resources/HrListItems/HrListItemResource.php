@@ -44,6 +44,11 @@ class HrListItemResource extends Resource
         return __('Designations');
     }
 
+    public static function getNavigationLabel(): string
+    {
+        return __('menu.designations');
+    }
+
     public static function getNavigationGroup(): ?string
     {
         return __('Human Resources');

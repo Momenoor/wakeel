@@ -1,0 +1,32 @@
+<?php
+
+// The side menu's names, short so they fit it. A screen's own heading keeps its full name.
+return [
+    'parties' => 'الأطراف',
+    'calendar' => 'الأجندة',
+    'unfiled_emails' => 'بلا قضية',
+    'sign_pdf' => 'توقيع PDF',
+    'merge_pdf' => 'دمج PDF',
+    'compress_pdf' => 'ضغط PDF',
+    'split_pdf' => 'تقسيم PDF',
+    'signatures' => 'التواقيع',
+    'incentives' => 'الحوافز',
+    'payroll' => 'الرواتب',
+    'loans' => 'السلف والعهد',
+    'eosg' => 'مكافأة الخدمة',
+    'bank' => 'البنوك',
+    'reports_vat' => 'تقارير وضريبة',
+    'employee_requests' => 'طلبات الموظفين',
+    'leaves' => 'الإجازات',
+    'leave_ledger' => 'سجل الإجازات',
+    'tickets' => 'التذاكر',
+    'designations' => 'المسميات',
+    'leases' => 'العقود',
+    'quotations' => 'العروض',
+    'conditions' => 'الشروط',
+    'print_forms' => 'نماذج الطباعة',
+    'owner_groups' => 'المجموعات',
+    'audit' => 'لوحة النشاط',
+    'mms' => 'إدارة القضايا',
+    'pms' => 'إدارة العقارات',
+];

@@ -4,7 +4,7 @@
 
 return [
     'title' => 'Payroll Runs',
-    'intro' => 'A payroll run is the monthly payroll for all employees. The system makes a payslip for each employee from their salary components (basic and allowances), with the finalized incentive and flight tickets, and deducts unpaid leave and loan instalments. The run then goes through approval stages: Draft → HR review → Finance approval → Disbursed. It also produces the journal voucher and the salary transfer form (WPS). Find this section under "Financial → Payroll Runs".',
+    'intro' => 'A payroll run is the monthly payroll for all employees. The system makes a payslip for each employee from their salary components (basic and allowances), with the finalized incentive and flight tickets, and deducts unpaid leave and loan instalments. The run then goes through approval stages: Draft → HR review → Finance approval → Disbursed. It also produces the journal voucher and the salary transfer form (WPS). Find this section under "Financial → Payroll".',
     'actions' => [
         [
             'id' => 'list',
@@ -12,7 +12,7 @@ return [
             'description' => 'The table shows each run with its period, status and totals, and the "Journal Voucher", "Print Voucher" and "Print Salary Form" buttons.',
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:PayrollRun', 'View:PayrollRun'],
-            'steps' => [['text' => 'In the side menu, go to "Financial" → "Payroll Runs".', 'shot' => 'list-1']],
+            'steps' => [['text' => 'In the side menu, go to "Financial" → "Payroll".', 'shot' => 'list-1']],
         ],
         [
             'id' => 'create',

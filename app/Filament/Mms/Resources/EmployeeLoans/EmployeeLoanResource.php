@@ -40,7 +40,7 @@ class EmployeeLoanResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return __('Loans & Petty Cash');
+        return __('menu.loans');
     }
 
     public static function getNavigationGroup(): ?string

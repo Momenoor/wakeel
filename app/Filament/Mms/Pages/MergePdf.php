@@ -37,7 +37,7 @@ class MergePdf extends Page
 
     public static function getNavigationLabel(): string
     {
-        return __('Merge PDF');
+        return __('menu.merge_pdf');
     }
 
     public static function getNavigationGroup(): ?string

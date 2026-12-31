@@ -43,7 +43,7 @@ class LeasePrintTemplateResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return __('Print Templates');
+        return __('menu.print_forms');
     }
 
     public static function getNavigationGroup(): ?string

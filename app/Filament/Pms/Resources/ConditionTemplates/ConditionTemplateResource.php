@@ -42,7 +42,7 @@ class ConditionTemplateResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return __('Conditions Templates');
+        return __('menu.conditions');
     }
 
     public static function getNavigationGroup(): ?string

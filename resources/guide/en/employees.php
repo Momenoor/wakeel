@@ -63,7 +63,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:HrListItem', 'Create:HrListItem', 'Update:HrListItem', 'Delete:HrListItem'],
             'steps' => [
-                ['text' => 'In the side menu, go to "Human Resources" → "Designations". Click "New List entry" and enter both names, or use "Edit" and "Delete" on a designation\'s row.', 'shot' => 'designations-1'],
+                ['text' => 'In the side menu, go to "Human Resources" → "Job titles". Click "New List entry" and enter both names, or use "Edit" and "Delete" on a designation\'s row.', 'shot' => 'designations-1'],
             ],
         ],
     ],

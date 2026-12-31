@@ -60,7 +60,7 @@ class SignatureStampResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return __('Signatures & stamps');
+        return __('menu.signatures');
     }
 
     public static function getNavigationGroup(): ?string

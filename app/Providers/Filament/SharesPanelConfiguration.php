@@ -73,7 +73,7 @@ trait SharesPanelConfiguration
             ->login(CustomLogin::class)
             // "Forgot password?" on the sign-in page: a link to choose a new one, by email.
             ->passwordReset(CustomRequestPasswordReset::class)
-            ->sidebarWidth('17rem')
+            ->sidebarWidth('14rem')
             ->colors([
                 'primary' => $primary,
                 // For the office's own use (->color('secondary')); a theme gives it another.

@@ -16,7 +16,7 @@
 @if (! $template || $template->pages->isEmpty() || $template->pages->every(fn ($page) => blank($page->background_image_path)))
     <div class="not-configured">
         <p><strong>{!! $notConfiguredMessage !!}</strong></p>
-        <p>Upload the background page image and place the fields under <em>Leasing → Print Templates</em> in the admin panel.</p>
+        <p>Upload the background page image and place the fields under <em>Leasing → Print forms</em> in the admin panel.</p>
     </div>
 @else
     @foreach ($template->pages as $page)

@@ -42,7 +42,7 @@ class LeaveRequestResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return __('Leave Requests');
+        return __('menu.leaves');
     }
 
     public static function getNavigationGroup(): ?string

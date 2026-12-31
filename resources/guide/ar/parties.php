@@ -14,7 +14,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:Party', 'View:PartiesAllTab', 'View:PartiesPartiesTab', 'View:PartiesRepresentativesTab', 'View:PartiesExpertsTab', 'View:PartiesEmployeesTab'],
             'steps' => [
-                ['text' => 'من القائمة الجانبية اختر «أطراف التداعي».', 'shot' => 'list-1'],
+                ['text' => 'من القائمة الجانبية اختر «الأطراف».', 'shot' => 'list-1'],
                 ['text' => 'التبويبات أعلى الجدول تصنّف الأطراف. كل مستخدم يرى التبويبات المسموحة لدوره فقط.', 'shot' => 'list-tabs'],
                 ['text' => 'اضغط تبويب «الخبراء المنتدبون» لعرض الخبراء ومساعديهم فقط.', 'shot' => 'list-tab-experts'],
             ],

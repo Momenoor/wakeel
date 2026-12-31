@@ -4,7 +4,7 @@
 
 return [
     'title' => 'Employee requests',
-    'intro' => 'Here employees file their requests: a "Loan", "Petty cash" or a "Salary advance" (an amount paid back from their salary over some months), a "Ticket advance" (the year\'s flight ticket paid now), a "Certificate" from a template (salary certificate, no-objection letter and so on), or "Vacation" (this opens the leave request form itself). Requests are decided the same way as leave: by email (with approve and reject links) and the bell for those who receive leave requests, or in the system. The employee is told the decision. An approved money request is paid by the accountant, and only then does it become an advance that the payslip deducts. An approved certificate is issued at once on the office paper with a reference number. It is sent with the decision and can be downloaded from the request. Find this under "Human Resources → Employee requests"; "Leave Requests" is its own item in the same group, with the number waiting for a decision.',
+    'intro' => 'Here employees file their requests: a "Loan", "Petty cash" or a "Salary advance" (an amount paid back from their salary over some months), a "Ticket advance" (the year\'s flight ticket paid now), a "Certificate" from a template (salary certificate, no-objection letter and so on), or "Vacation" (this opens the leave request form itself). Requests are decided the same way as leave: by email (with approve and reject links) and the bell for those who receive leave requests, or in the system. The employee is told the decision. An approved money request is paid by the accountant, and only then does it become an advance that the payslip deducts. An approved certificate is issued at once on the office paper with a reference number. It is sent with the decision and can be downloaded from the request. Find this under "Human Resources → Staff requests"; "Leaves" is its own item in the same group, with the number waiting for a decision.',
     'actions' => [
         [
             'id' => 'list',
@@ -13,7 +13,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:EmployeeRequest', 'View:EmployeeRequest', 'ViewAll:EmployeeRequest (to see everyone\'s requests)'],
             'steps' => [
-                ['text' => 'In the side menu, go to "Human Resources" → "Employee requests". Above the table are "New request" and "New leave request". Each row has "View", "Approve" and "Reject" (for a pending request) and "Mark paid" (for an approved request not yet paid).', 'shot' => 'list-1'],
+                ['text' => 'In the side menu, go to "Human Resources" → "Staff requests". Above the table are "New request" and "New leave request". Each row has "View", "Approve" and "Reject" (for a pending request) and "Mark paid" (for an approved request not yet paid).', 'shot' => 'list-1'],
             ],
             'tips' => ['Find a request with the global search by the employee\'s name, employee number, phone, email, ID or passport, or by the request number (#12).'],
         ],
@@ -65,7 +65,7 @@ return [
         [
             'id' => 'pay',
             'title' => 'Record the payment of a money request',
-            'description' => 'After approval, the accountant hands over the amount, then records "Mark paid" with its date and a note (cash, transfer reference and so on). Only then is the advance created in "Financial → Loans & Petty Cash", and its instalments are deducted from the salary from the approved month. An advance ticket is recorded as paid and is not paid again with the salary. The employee is told of the payment.',
+            'description' => 'After approval, the accountant hands over the amount, then records "Mark paid" with its date and a note (cash, transfer reference and so on). Only then is the advance created in "Financial → Loans", and its instalments are deducted from the salary from the approved month. An advance ticket is recorded as paid and is not paid again with the salary. The employee is told of the payment.',
             'roles' => [$admin, $withPermission],
             'permissions' => ['Pay:EmployeeRequest'],
             'steps' => [

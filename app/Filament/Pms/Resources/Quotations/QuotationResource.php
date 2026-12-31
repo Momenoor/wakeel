@@ -64,7 +64,7 @@ class QuotationResource extends Resource
 
     public static function getNavigationLabel(): string
     {
-        return __('Quotations');
+        return __('menu.quotations');
     }
 
     public static function getNavigationGroup(): ?string

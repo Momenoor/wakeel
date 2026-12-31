@@ -57,7 +57,7 @@ class SignPdf extends Page
 
     public static function getNavigationLabel(): string
     {
-        return __('Sign PDF');
+        return __('menu.sign_pdf');
     }
 
     public static function getNavigationGroup(): ?string

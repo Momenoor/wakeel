@@ -85,7 +85,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['Use:SignPdf', 'ManageShared:SignatureStamp (for the office\'s signatures and stamps)'],
             'steps' => [
-                ['text' => 'Go to "PDF tools" → "Signatures & stamps". "Import from letterhead" copies each letterhead\'s signature and stamp here as the office\'s signatures and stamps.', 'shot' => 'stamps-1'],
+                ['text' => 'Go to "PDF tools" → "Signatures". "Import from letterhead" copies each letterhead\'s signature and stamp here as the office\'s signatures and stamps.', 'shot' => 'stamps-1'],
                 ['text' => 'Click "New Signature or stamp", fill in the fields and upload or draw the image, then click "Create".', 'shot' => 'stamps-2-create'],
             ],
             'tips' => ['A drawing made with "Draw now" on the signing page can be kept with "Save to my library" to use later.'],

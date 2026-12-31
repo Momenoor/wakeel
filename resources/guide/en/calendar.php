@@ -4,7 +4,7 @@
 
 return [
     'title' => 'Calendar Events',
-    'intro' => 'The office calendar: court sessions, site inspections and meetings. You can link each event to one matter or to several. When you save it, it can update the matter\'s "Next Session Date" for you, sync to the Outlook calendar and get a Microsoft Teams meeting. Find it in the side menu → "Calendar Events".',
+    'intro' => 'The office calendar: court sessions, site inspections and meetings. You can link each event to one matter or to several. When you save it, it can update the matter\'s "Next Session Date" for you, sync to the Outlook calendar and get a Microsoft Teams meeting. Find it in the side menu → "Calendar".',
     'actions' => [
 
         [
@@ -14,7 +14,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:CalendarEvent', 'View:CalendarEvent'],
             'steps' => [
-                ['text' => 'In the side menu, choose "Calendar Events". Above the table are the buttons "Create Single Event", "Create Bulk Event" and "Link all events to matters".', 'shot' => 'list-1'],
+                ['text' => 'In the side menu, choose "Calendar". Above the table are the buttons "Create Single Event", "Create Bulk Event" and "Link all events to matters".', 'shot' => 'list-1'],
                 ['text' => 'At the start of each row are icons: delete, edit, view, and a "Sync to Outlook" link for events not synced yet.', 'shot' => 'list-row-actions'],
                 ['text' => 'The eye icon shows the event\'s details in a window.', 'shot' => 'view-1'],
                 ['text' => 'The "Made in" column and its filter separate what was created in the system from what came from Outlook, Teams or a phone.', 'shot' => 'list-made-in'],

@@ -79,7 +79,7 @@ class EndOfServiceGratuityClosingVoucher extends Page
 
     public static function getNavigationLabel(): string
     {
-        return __('EOSG Closing Voucher');
+        return __('menu.eosg');
     }
 
     public function getTitle(): string

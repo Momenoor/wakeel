@@ -34,7 +34,7 @@ class PartyLeaveResource extends Resource
      */
     public static function getNavigationLabel(): string
     {
-        return __('Leave Ledger');
+        return __('menu.leave_ledger');
     }
 
     public static function getNavigationGroup(): ?string

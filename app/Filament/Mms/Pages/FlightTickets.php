@@ -48,7 +48,7 @@ class FlightTickets extends Page implements HasTable
 
     public static function getNavigationLabel(): string
     {
-        return __('Flight Tickets');
+        return __('menu.tickets');
     }
 
     public function getTitle(): string

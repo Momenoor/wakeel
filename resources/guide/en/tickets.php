@@ -13,7 +13,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['View:FlightTickets'],
             'steps' => [
-                ['text' => 'In the side menu, go to "Human Resources" → "Flight Tickets".', 'shot' => 'list-1'],
+                ['text' => 'In the side menu, go to "Human Resources" → "Tickets".', 'shot' => 'list-1'],
                 ['text' => 'To record a ticket paid outside the payroll, click "Mark as paid", enter the "Paid On" date and a "Note", then click "Submit".', 'shot' => 'markpaid-1'],
             ],
             'tips' => ['Unpaid tickets are shown in the payroll run, so you can choose which to pay with the salary.'],
@@ -25,7 +25,7 @@ return [
             'roles' => [$admin, $withPermission],
             'permissions' => ['View:EndOfServiceGratuityClosingVoucher', 'Generate:EosgClosingVoucher'],
             'steps' => [
-                ['text' => 'In the side menu, go to "Financial" → "EOSG Closing Voucher".', 'shot' => 'eosg/page-1'],
+                ['text' => 'In the side menu, go to "Financial" → "EOSG".', 'shot' => 'eosg/page-1'],
                 ['text' => 'Enter the "Closing Year" and click "Generate" to create the voucher and show the journal entry.'],
             ],
             'tips' => ['The calculation rules (days per year, the cap, the minimum service) are in "Financial Settings → Payroll". They are legal figures and change only when the law changes.'],

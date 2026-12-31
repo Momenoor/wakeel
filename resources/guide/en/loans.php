@@ -4,7 +4,7 @@
 
 return [
     'title' => 'Loans & Petty Cash',
-    'intro' => 'Here you record employees\' loans, petty cash and salary advances (the type: "Staff Loan", "Petty Cash" or "Salary advance"). The amount is split into instalments over the payroll months automatically, and each instalment is deducted from the payslip when the run is paid. A loan is also created here automatically from an approved "Employee request" when its payment is recorded (see the "Employee requests" section). Find this section under "Financial → Loans & Petty Cash".',
+    'intro' => 'Here you record employees\' loans, petty cash and salary advances (the type: "Staff Loan", "Petty Cash" or "Salary advance"). The amount is split into instalments over the payroll months automatically, and each instalment is deducted from the payslip when the run is paid. A loan is also created here automatically from an approved "Employee request" when its payment is recorded (see the "Employee requests" section). Find this section under "Financial → Loans".',
     'actions' => [
         [
             'id' => 'list',
@@ -12,7 +12,7 @@ return [
             'description' => 'The table shows the employee, type, amount, instalments and status, with a "View" icon.',
             'roles' => [$admin, $withPermission],
             'permissions' => ['ViewAny:EmployeeLoan', 'View:EmployeeLoan'],
-            'steps' => [['text' => 'In the side menu, go to "Financial" → "Loans & Petty Cash".', 'shot' => 'list-1']],
+            'steps' => [['text' => 'In the side menu, go to "Financial" → "Loans".', 'shot' => 'list-1']],
         ],
         [
             'id' => 'create',

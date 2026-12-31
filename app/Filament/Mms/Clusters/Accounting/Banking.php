@@ -4,7 +4,7 @@ namespace App\Filament\Mms\Clusters\Accounting;
 
 use BackedEnum;
 
-/** Accounting → Bank and cash: statements, transfers and exchange rates. */
+/** Accounting → Bank: statements, transfers and exchange rates. */
 class Banking extends AccountingCluster
 {
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-building-library';
@@ -15,6 +15,6 @@ class Banking extends AccountingCluster
 
     public static function getNavigationLabel(): string
     {
-        return __('Bank and cash');
+        return __('menu.bank');
     }
 }
