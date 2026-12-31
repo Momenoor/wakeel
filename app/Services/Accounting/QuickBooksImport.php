@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Support\Currency;
 use App\Support\Dates;
 use App\Support\PartyNames;
+use DateTimeInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -313,30 +314,50 @@ class QuickBooksImport
     }
 
     /**
-     * The customer or the supplier contact list.
+     * The customer or the supplier list: the Contact List, or the Customer/Supplier List with all its columns, which has
+     * the tax number, the email and each balance's currency too. Any other column is passed over.
      *
-     * @return Collection<int, array{name: string, address: string|null, phone: string|null, balance: float}>
+     * @return Collection<int, array{name: string, address: string|null, phone: string|null, phones: list<string>, email: string|null, fax: string|null, trn: string|null, wrong_trn: string|null, currency: string|null, dirhams: float|null, balance: float}>
      */
     public function contacts(string $path, bool $customers): Collection
     {
         [$who, $where] = $customers ? ['Customer', 'Bill to'] : ['Supplier', 'Bill from'];
 
         return $this->rows($path, [$who, 'Balance Total'])
-            ->map(fn (array $row): array => [
-                'name' => PartyNames::tidy($row[$who]),
-                'address' => ($row[$where] ?? '') !== '' && $row[$where] !== $row[$who] ? $row[$where] : null,
-                'phone' => ($row['Main Phone'] ?? '') ?: null,
-                'balance' => round((float) $row['Balance Total'], 2),
-            ])
+            ->map(function (array $row) use ($who, $where): array {
+                $cell = fn (string $column): string => $row[$column] ?? '';
+                // In one column, or a line in each of five; its own name again is no address.
+                $lines = collect([$cell($where), ...array_map(fn (int $line): string => $cell($where.' '.$line), range(1, 5))])
+                    ->map(fn (string $line): string => trim($line, ' ,'))
+                    ->reject(fn (string $line): bool => $line === '' || in_array(PartyNames::key($line), [PartyNames::key($row[$who]), PartyNames::key($cell('Company'))], true));
+                $phones = array_values(array_unique(array_filter([$cell('Main Phone'), $cell('Alt. Phone')])));
+                $trn = preg_replace('/\D/', '', $cell('VAT Registration Number'));
+                $currency = strtoupper($cell('Currency'));
+
+                return [
+                    'name' => PartyNames::tidy($row[$who]),
+                    'address' => $lines->implode(', ') ?: null,
+                    'phone' => $phones[0] ?? null,
+                    'phones' => $phones,
+                    'email' => filter_var($cell('Main Email'), FILTER_VALIDATE_EMAIL) ?: null,
+                    'fax' => $cell('Fax') ?: null,
+                    'trn' => strlen($trn) === 15 ? $trn : null,
+                    'wrong_trn' => $trn !== '' && strlen($trn) !== 15 ? $cell('VAT Registration Number') : null,
+                    'currency' => $currency !== '' && $currency !== Currency::CODE ? $currency : null,
+                    'dirhams' => is_numeric($cell('Balance Total (AED)')) ? round(abs((float) $cell('Balance Total (AED)')), 2) : null,
+                    'balance' => round((float) $row['Balance Total'], 2),
+                ];
+            })
             ->filter(fn (array $contact): bool => $contact['name'] !== '')
             ->values();
     }
 
     /**
-     * The contacts as parties: one of the same name is used, the others added. Nothing a party has is changed.
+     * The contacts as parties: one of the same name is used, given what it lacks of its tax number, address, phone, email
+     * and fax; the others added. Nothing a party has is changed.
      *
-     * @param  Collection<int, array{name: string, address: string|null, phone: string|null, balance: float}>  $contacts
-     * @return array{ids: array<string, int>, added: int} by name
+     * @param  Collection<int, array<string, mixed>>  $contacts  as contacts() reads them
+     * @return array{ids: array<string, int>, added: int, notes: list<string>} by name; what is to be looked at, in words
      */
     public function importContacts(Collection $contacts, bool $customers): array
     {
@@ -349,13 +370,21 @@ class QuickBooksImport
                 ->forget('')->replace($here()->whereNotNull('name_key')->pluck('id', 'name_key'));
             $ids = [];
             $added = 0;
+            $wrong = $contacts->filter(fn (array $contact): bool => ($contact['wrong_trn'] ?? null) !== null)->map(fn (array $contact): string => $contact['name'].' ('.$contact['wrong_trn'].')');
 
             foreach ($contacts as $contact) {
+                $details = array_filter([
+                    'trn' => $contact['trn'] ?? null,
+                    'address' => $contact['address'] ?? null,
+                    'phone' => $contact['phones'] ?? array_filter([$contact['phone'] ?? null]),
+                    'email' => array_filter([$contact['email'] ?? null]),
+                    'fax' => $contact['fax'] ?? null,
+                ]);
                 $key = PartyNames::key($contact['name']);
                 $id = $known[$key] ?? null;
 
                 if ($id === null) {
-                    $party = new Party(['name' => $contact['name'], 'address' => $contact['address'], 'phone' => array_values(array_filter([$contact['phone']]))]);
+                    $party = new Party(['name' => $contact['name'], 'phone' => [], ...$details]);
                     $party->setRawAttributes([...$party->getAttributes(), 'role' => json_encode([['role' => $role]])]);
                     // Quietly: no name is sent out to be translated for a list brought in whole.
                     $party->saveQuietly();
@@ -363,13 +392,66 @@ class QuickBooksImport
                     $added++;
                 } else {
                     $this->addRole((int) $id, $role);
+
+                    if ($details !== [] && $party = Party::query()->find($id)) {
+                        $party->fill(array_filter($details, fn (string $field): bool => blank(is_array($party->{$field}) ? array_filter($party->{$field}) : $party->{$field}), ARRAY_FILTER_USE_KEY))->saveQuietly();
+                    }
                 }
 
                 $ids[$contact['name']] = (int) $id;
             }
 
-            return ['ids' => $ids, 'added' => $added];
+            return ['ids' => $ids, 'added' => $added, 'notes' => $wrong->isEmpty() ? [] : [__('A tax registration number is 15 digits: left out for :names.', ['names' => $wrong->implode(', ')])]];
         });
+    }
+
+    /**
+     * The balances in another currency, each in dirhams: those the lists say are, and those given. Where the dirhams are
+     * not given: its part of what the trial balance has on that currency's account ("Accounts Receivable - USD"), else
+     * what its list says.
+     *
+     * @param  array<string, mixed>  $trial
+     * @param  Collection<string, array{currency: string, dirhams: string}>  $given  by name
+     * @param  Collection<int, array<string, mixed>>  ...$lists  customers, suppliers
+     * @return array<string, array{currency: string, dirhams: float}> by name
+     */
+    public function inOthers(array $trial, Collection $given, Collection ...$lists): array
+    {
+        $others = [];
+
+        foreach (['Accounts Receivable', 'Accounts Payable'] as $side => $control) {
+            $with = ($lists[$side] ?? collect())->where('balance', '!=', 0)
+                ->map(fn (array $contact): array => [...$contact, 'other' => $given[$contact['name']] ?? (($contact['currency'] ?? null) === null ? null : ['currency' => $contact['currency'], 'dirhams' => ''])])
+                ->filter(fn (array $contact): bool => $contact['other'] !== null);
+
+            foreach ($with->groupBy('other.currency') as $currency => $contacts) {
+                $account = $trial['rows']->first(fn (array $row): bool => preg_match('/^'.$control.'\b.*\b'.$currency.'\b/i', $row['name']) === 1);
+                $sum = round($contacts->sum('balance'), 2);
+                $rate = $account === null || $sum === 0.0 ? null : abs($account['amount'] / $sum);
+                $left = abs($account['amount'] ?? 0) * ($sum < 0 ? -1 : 1);
+
+                // The largest last: it takes the fils left by rounding.
+                foreach ($contacts->sortBy(fn (array $contact): float => abs($contact['balance']))->values() as $number => $contact) {
+                    $dirhams = $contact['other']['dirhams'];
+                    $listed = $contact['dirhams'] ?? null;
+
+                    if ($dirhams === '' && $rate === null && ! $listed) {
+                        throw new RuntimeException(__(':file: give the dirhams of :name.', ['file' => QuickBooksFolder::OTHERS, 'name' => $contact['name']]));
+                    }
+
+                    $value = match (true) {
+                        $dirhams !== '' => abs((float) $dirhams),
+                        $rate === null => (float) $listed,
+                        $number === $contacts->count() - 1 => round(abs($left), 2),
+                        default => round(abs($contact['balance']) * $rate, 2),
+                    };
+                    $left -= $value * ($contact['balance'] < 0 ? -1 : 1);
+                    $others[$contact['name']] = ['currency' => $currency, 'dirhams' => $value];
+                }
+            }
+        }
+
+        return $others;
     }
 
     private function addRole(int $partyId, string $role): void
@@ -397,7 +479,7 @@ class QuickBooksImport
         $columns = null;
         $company = '';
 
-        foreach ($this->sheet($path, fn (array $cells): bool => in_array('Debit', $cells, true) && in_array('Credit', $cells, true)) as $cells) {
+        foreach ($this->sheet($path, fn (array $cells): bool => in_array('Debit', $cells, true) && in_array('Credit', $cells, true) && ! in_array('Type', $cells, true)) as $cells) {
             foreach ($cells as $cell) {
                 $company = $company ?: trim($cell);
 
@@ -503,7 +585,8 @@ class QuickBooksImport
             foreach ([['receivables', $customers, 1, true], ['payables', $suppliers, -1, false]] as [$key, $contacts, $sign, $sale]) {
                 $account = LedgerAccount::system($key);
                 $with = $contacts->filter(fn (array $contact): bool => JournalVoucher::fils($contact['balance']) !== 0)->values();
-                $ids = $this->importContacts($contacts, $sale)['ids'];
+                ['ids' => $ids, 'notes' => $wrong] = $this->importContacts($contacts, $sale);
+                array_push($notes, ...$wrong);
                 $left = $control[$key] ?? 0.0;
 
                 foreach ($with as $number => $contact) {
@@ -619,12 +702,12 @@ class QuickBooksImport
     }
 
     /**
-     * The rows under a heading, by its columns.
+     * The rows under a heading, by its columns; those with nothing in the first of the needed are left out.
      *
      * @param  list<string>  $needed
      * @return Collection<int, array<string, string>>
      */
-    private function rows(string $path, array $needed): Collection
+    public function rows(string $path, array $needed): Collection
     {
         $header = null;
         $rows = collect();
@@ -669,7 +752,11 @@ class QuickBooksImport
                     $cells = array_map(function (Cell $cell): string {
                         $value = $cell->getValue();
 
-                        return is_scalar($value) ? trim((string) $value) : '';
+                        return match (true) {
+                            $value instanceof DateTimeInterface => $value->format('Y-m-d'),
+                            is_scalar($value) => trim((string) $value),
+                            default => '',
+                        };
                     }, $row->getCells());
                     $found = $found || $isHeader($cells);
                     $rows[] = $cells;

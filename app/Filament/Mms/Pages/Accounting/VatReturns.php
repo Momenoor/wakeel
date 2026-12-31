@@ -14,6 +14,7 @@ use App\Models\Company;
 use App\Models\LedgerAccount;
 use App\Models\VatEntry;
 use App\Models\VatReturn;
+use App\Services\Accounting\QuickBooksVat;
 use App\Services\Accounting\SupplyEmirate;
 use App\Services\Accounting\VatReturns as Returns;
 use App\Support\Dates;
@@ -22,9 +23,11 @@ use App\Support\ScreenPermissions;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Section;
@@ -222,6 +225,25 @@ class VatReturns extends Page implements HasTable
                     ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::FILE_VAT_RETURN))
                     ->visible(fn (): bool => ($company = $this->company()) !== null && $this->filed() === null && app(Returns::class)->periodOf($company, $this->periodEnd())[0]->lt($company->books_start_on))
                     ->action(fn (array $data) => BookFields::attempt(fn () => app(Returns::class)->addFromBefore($this->company(), $data['side'], BookFields::code($data['code']), (float) $data['net'], (float) ($data['vat'] ?? 0), Carbon::parse($data['date']), $data['description'], $data['emirate'] ?? null), __('Added.'))),
+                Action::make('from_quickbooks')
+                    ->label(__('Bring in from QuickBooks'))
+                    ->icon('heroicon-o-arrow-up-on-square-stack')
+                    ->color('gray')
+                    ->modalDescription(__('QuickBooks\' VAT Detail Report of the days before the books start, exported to Excel. It takes the place of all that was added from before the books. A payment to the tax authority is left out; VAT put on its account without a VAT code is taken as received with a fee of 5%. Check each line\'s emirate after.'))
+                    ->schema([FileUpload::make('file')->label(__('VAT Detail Report'))->storeFiles(false)->rules(['extensions:xlsx,xlsm'])->required()])
+                    ->authorize(fn (): bool => ScreenPermissions::can(ScreenPermissions::FILE_VAT_RETURN))
+                    ->visible(fn (): bool => ($company = $this->company()) !== null && $this->filed() === null && app(Returns::class)->periodOf($company, $this->periodEnd())[0]->lt($company->books_start_on))
+                    ->action(fn (array $data) => BookFields::attempt(function () use ($data): void {
+                        $vat = app(QuickBooksVat::class);
+                        $read = $vat->read($data['file']->getRealPath());
+                        $done = $vat->bringIn($this->company(), $read['entries']);
+
+                        Notification::make()->success()->title(__(':count lines added to the return.', ['count' => $done['added']]))
+                            ->body(implode(' ', array_filter([
+                                $read['payments'] > 0 ? __('Left out: :amount paid to the tax authority.', ['amount' => number_format($read['payments'], 2)]) : null,
+                                $done['outside'] > 0 ? __('Left out: :count of other days.', ['count' => $done['outside']]) : null,
+                            ])) ?: null)->persistent()->send();
+                    })),
                 Action::make('periods')
                     ->label(__('Change the periods'))
                     ->icon('heroicon-o-calendar-days')

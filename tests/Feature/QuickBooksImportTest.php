@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Enums\JournalVoucherKind;
 use App\Enums\LedgerAccountType;
+use App\Enums\VatCode;
 use App\Filament\Mms\Pages\Accounting\QuickBooksImport as ImportPage;
+use App\Filament\Mms\Pages\Accounting\VatReturns as VatReturnsPage;
 use App\Models\Company;
 use App\Models\JournalLine;
 use App\Models\JournalVoucher;
@@ -12,12 +14,17 @@ use App\Models\LedgerAccount;
 use App\Models\Party;
 use App\Models\TradeDocument;
 use App\Models\User;
+use App\Models\VatEntry;
 use App\Services\Accounting\Books;
 use App\Services\Accounting\BooksReset;
 use App\Services\Accounting\JournalVouchers;
 use App\Services\Accounting\QuickBooksFolder;
 use App\Services\Accounting\QuickBooksImport;
+use App\Services\Accounting\QuickBooksVat;
+use App\Services\Accounting\VatReturns;
+use App\Support\ScreenPermissions;
 use Database\Seeders\AccountingBooksSeeder;
+use DateTimeImmutable;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -207,6 +214,82 @@ class QuickBooksImportTest extends TestCase
         $this->assertSame(['Client Four' => $arabic->id], $this->import->importContacts(collect([['name' => 'Client Four', 'address' => null, 'phone' => null, 'balance' => 0.0]]), true)['ids']);
         // Again: nobody twice.
         $this->assertSame(0, $this->import->importContacts($this->import->contacts($this->customersFile(), true), true)['added']);
+    }
+
+    public function test_the_list_with_all_columns_gives_the_tax_number_address_email_and_currency(): void
+    {
+        $path = $this->sheet([
+            ['Active Status', 'Customer', 'Currency', 'Balance', 'Balance Total', 'Balance (AED)', 'Balance Total (AED)', 'Company', 'Main Phone', 'Fax', 'Alt. Phone', 'Main Email', 'Bill to 1', 'Bill to 2', 'Bill to 3', 'VAT Registration Number', 'Terms'],
+            ['Active', 'Client One', 'AED', 5, 5, 5, 5, 'Client One LLC', '04 000 0000', '04 111 1111', '050 000 0000', 'one@example.com', 'Client One LLC', 'Office 1,', 'Dubai', '100000000000003', 'Net 30'],
+            ['Active', 'Client Two', 'USD', -10, -10, -36.72, -36.72, '', '', '', '', 'not an email', '', '', '', 'TRN 1002', ''],
+            ['Active', 'Client Three', 'AED', 0, 0, 0, 0, '', '05', '', '', 'three@example.com', 'Ajman', '', '', '100000000000011', ''],
+        ]);
+        $here = Party::create(['name' => 'Client Three', 'address' => 'Sharjah', 'phone' => ['06']]);
+        $contacts = $this->import->contacts($path, true);
+        $done = $this->import->importContacts($contacts, true);
+
+        $one = Party::query()->where('name', 'Client One')->sole();
+        $this->assertSame(['100000000000003', 'Office 1, Dubai', ['04 000 0000', '050 000 0000'], ['one@example.com'], '04 111 1111'], [$one->trn, $one->address, $one->phone, $one->email, $one->fax]);
+        // What a party has stays; what it lacks is taken.
+        $here->refresh();
+        $this->assertSame(['100000000000011', 'Sharjah', ['06'], ['three@example.com']], [$here->trn, $here->address, $here->phone, $here->email]);
+        // A number that is none is left out, and said.
+        $this->assertNull(Party::query()->where('name', 'Client Two')->sole()->trn);
+        $this->assertCount(1, $done['notes']);
+        $this->assertStringContainsString('Client Two (TRN 1002)', $done['notes'][0]);
+
+        // Its currency from the list: the dirhams of the trial balance, else the list's, and what is given before both.
+        $trial = fn (array ...$rows): array => ['rows' => collect($rows)];
+        $usd = ['code' => '1210', 'name' => 'Accounts Receivable - USD', 'amount' => -37.0];
+        $this->assertSame(['Client Two' => ['currency' => 'USD', 'dirhams' => 37.0]], $this->import->inOthers($trial($usd), collect(), $contacts));
+        $this->assertSame(36.72, $this->import->inOthers($trial(), collect(), $contacts)['Client Two']['dirhams']);
+        $this->assertSame(40.0, $this->import->inOthers($trial($usd), collect(['Client Two' => ['currency' => 'USD', 'dirhams' => '40']]), $contacts)['Client Two']['dirhams']);
+    }
+
+    /** @param  list<list<string|float|null>>  $rows */
+    private function vatFile(array ...$rows): string
+    {
+        return $this->sheet([
+            ['Office One'], ['VAT Detail Report'], ['As of December 31, 2026'],
+            [null, 'Trans no', 'Type', 'Date', 'Num', 'Name', 'Source Name', 'Memo', 'Amount Difference', 'VAT Return Line', 'Net Amount', 'Debit', 'Credit'],
+            ['Unassigned VAT amounts'],
+            ...$rows,
+        ]);
+    }
+
+    public function test_the_vat_report_fills_the_days_before_the_books_of_the_first_return(): void
+    {
+        $this->company->update(['vat_first_month' => 3]);
+        $this->company->refresh();
+        $day = fn (string $date): DateTimeImmutable => new DateTimeImmutable($date);
+        $path = $this->vatFile(
+            [null, '1', 'Deposit', $day('2026-12-01'), null, 'Tax Authority', null, 'AD Court Case#1/2026', 142.86, 'Unassigned VAT Amt.', null, null, 142.86],
+            [null, '2', 'Cheque', $day('2026-12-21'), 'T1', 'Tax Authority', 'Tax Authority', 'Payment', -500, 'Unassigned VAT Amt.', null, 500, null],
+            [null, '3', 'Bill', $day('2026-12-28'), null, 'Supplier One', 'Supplier One', null, 200, 'Purchases', null, 200, null],
+            [null, '4', 'Invoice', $day('2026-12-14'), 'A-1', 'Tax Authority', 'Client One', 'VAT collected', 50, 'VAT On Sales', 1000, null, 50],
+            [null, '5', 'Credit Note', $day('2026-12-15'), 'C-1', 'Tax Authority', 'Client One', 'VAT collected', -5, 'VAT On Sales', 100, 5, null],
+            [null, '3', 'Bill', $day('2026-12-28'), null, 'Tax Authority', 'Supplier One', 'VAT paid', 10, 'VAT On Purchases', 200, 10, null],
+            [null, '6', 'Invoice', $day('2026-11-30'), 'A-0', 'Tax Authority', 'Client One', 'VAT collected', 7, 'VAT On Sales', 140, null, 7],
+        );
+        $vat = app(QuickBooksVat::class);
+        $read = $vat->read($path);
+        $this->assertSame(500.0, $read['payments']);
+        // It has debits and credits, and is no trial balance.
+        $this->assertRefused(fn () => $this->import->trialBalance($path), __('This is not the report expected here: its columns were not found.'));
+
+        $returns = app(VatReturns::class);
+        $returns->addFromBefore($this->company, VatEntry::OUTPUT, VatCode::STANDARD, 1, 1, Carbon::parse('2026-12-31'), 'By hand');
+        $this->assertSame(['added' => 5 - 1, 'outside' => 1], $vat->bringIn($this->company, $read['entries']));
+        // Again: in its place, not twice.
+        $vat->bringIn($this->company, $read['entries']);
+        $boxes = $returns->boxes($this->company, Carbon::parse('2027-02-28'));
+        // 142.86 of 3,000 received; 1,000 less 100 to clients.
+        $this->assertSame([['net' => 2857.14, 'vat' => 142.86], ['net' => 900.0, 'vat' => 45.0], ['net' => 200.0, 'vat' => 10.0]], [$boxes['1a'], $boxes['1b'], $boxes['9']]);
+
+        // Other periods: none of its days are of the first return.
+        $this->company->update(['vat_first_month' => 1]);
+        $this->assertRefused(fn () => $vat->bringIn($this->company->refresh(), $read['entries']), 'Change the periods');
+        $this->assertSame(4, VatEntry::query()->count());
     }
 
     public function test_the_opening_balances_are_a_draft_with_what_each_party_owes(): void
@@ -426,6 +509,20 @@ class QuickBooksImportTest extends TestCase
         $this->assertSame([JournalVoucherKind::OPENING, true], [$opening->kind, $opening->isDraft()]);
         $this->assertSame(1, $opening->lines()->where('currency', 'USD')->count());
         $this->assertSame('1200', LedgerAccount::system('receivables')->code);
+    }
+
+    public function test_the_vat_page_takes_the_report(): void
+    {
+        Carbon::setTestNow();
+        $this->company->update(['books_start_on' => now()->startOfMonth(), 'vat_period_months' => 3, 'vat_first_month' => now()->subMonthNoOverflow()->month % 3 ?: 3]);
+        $this->keeper->givePermissionTo(array_map(fn (string $name) => Permission::findOrCreate($name, 'web'), ['View:VatReturns', ScreenPermissions::FILE_VAT_RETURN]));
+        $before = new DateTimeImmutable(now()->startOfMonth()->subDay()->toDateString());
+        $file = $this->vatFile([null, '4', 'Invoice', $before, 'A-1', 'Tax Authority', 'Client One', 'VAT collected', 50, 'VAT On Sales', 1000, null, 50]);
+
+        Livewire::test(VatReturnsPage::class)
+            ->callAction('from_quickbooks', ['file' => UploadedFile::fake()->createWithContent('VAT.xlsx', (string) file_get_contents($file))])
+            ->assertHasNoFormErrors()->assertNotified()->assertSee('A-1');
+        $this->assertSame([1000.0, 50.0], [(float) VatEntry::query()->sole()->net, (float) VatEntry::query()->sole()->vat]);
     }
 
     public function test_the_page_brings_in_each_file(): void

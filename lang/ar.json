@@ -6585,5 +6585,17 @@
     "Taken out of this calculation only, so an upcoming one can calculate them: :matters.": "تُزال من هذا الاحتساب فقط، ليتمكن احتساب قادم من احتسابها: :matters.",
     "Skipped matters removed": "أُزيلت الدعاوى غير المحتسبة",
     "Happy New Year :year": "سنة جديدة سعيدة :year",
-    "Snow and lights: on or off": "الثلج والأضواء: تشغيل أو إيقاف"
+    "Snow and lights: on or off": "الثلج والأضواء: تشغيل أو إيقاف",
+    "A tax registration number is 15 digits: left out for :names.": "رقم التسجيل الضريبي من 15 رقمًا: لم يُؤخذ لكل من :names.",
+    "Only where the lists have no \"Currency\" column. Give each name as in the list, and what the trial balance has for it in dirhams.": "فقط إذا خلت القائمتان من عمود العملة (Currency). اكتب كل اسم كما في القائمة، وما يقابله بالدرهم في ميزان المراجعة.",
+    "The Customer and the Supplier List, with all their columns: the name, address, phone, email, tax registration number and balance are read, any other column is passed over. A party of the same name is used and given what it lacks; the others are added.": "قائمتا العملاء والموردين بكل أعمدتهما: يُقرأ الاسم والعنوان والهاتف والبريد ورقم التسجيل الضريبي والرصيد، ويُتجاهل ما عداها. يُستخدم الطرف الموجود بالاسم نفسه ويُستكمل ما ينقصه، ويُضاف الباقون.",
+    "No VAT was found in this file.": "لم يُعثر على ضريبة في هذا الملف.",
+    "Nothing in this file is of the first return's days before the books start. Check the periods under \"Change the periods\".": "لا شيء في هذا الملف من أيام الإقرار الأول السابقة لبدء الدفاتر. راجع الفترات من «تغيير الفترات».",
+    "Bring in from QuickBooks": "استيراد من QuickBooks",
+    "QuickBooks' VAT Detail Report of the days before the books start, exported to Excel. It takes the place of all that was added from before the books. A payment to the tax authority is left out; VAT put on its account without a VAT code is taken as received with a fee of 5%. Check each line's emirate after.": "تقرير VAT Detail من QuickBooks للأيام السابقة لبدء الدفاتر، مصدَّرًا إلى Excel. يحل محل كل ما أُضيف من قبل الدفاتر. تُستبعد المدفوعات للهيئة الاتحادية للضرائب، وما قُيِّد على حسابها بلا رمز ضريبة يُعد ضريبة 5% مقبوضة مع أتعاب. راجع إمارة كل سطر بعد ذلك.",
+    "VAT Detail Report": "تقرير تفاصيل الضريبة (VAT Detail)",
+    ":count lines added to the return.": "أُضيف :count من السطور إلى الإقرار.",
+    "Left out: :amount paid to the tax authority.": "استُبعد مبلغ :amount المدفوع للهيئة الاتحادية للضرائب.",
+    "Left out: :count of other days.": "استُبعد :count من أيام أخرى.",
+    "A line of this file has no date.": "سطر في هذا الملف بلا تاريخ."
 }

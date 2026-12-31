@@ -77,54 +77,21 @@ class QuickBooksFolder
     }
 
     /**
-     * The balances in another currency, each in dirhams. Where that is not given: its part of what the trial balance
-     * has on that currency's account ("Accounts Receivable - USD").
+     * The balances in another currency, each in dirhams (QuickBooksImport::inOthers()): what the file of other currencies
+     * says goes before what the lists do.
      *
      * @param  array<string, mixed>  $trial
-     * @param  Collection<int, array{name: string, balance: float}>  ...$lists  customers, suppliers
+     * @param  Collection<int, array<string, mixed>>  ...$lists  customers, suppliers
      * @return array<string, array{currency: string, dirhams: float}> by name
      */
     public function inOthers(array $trial, Collection ...$lists): array
     {
-        if (! is_file(self::path(self::OTHERS))) {
-            return [];
-        }
-
-        $given = collect(File::lines(self::path(self::OTHERS)))
+        $given = collect(is_file(self::path(self::OTHERS)) ? File::lines(self::path(self::OTHERS)) : [])
             ->map(fn (string $line): array => array_map(fn (?string $cell): string => trim((string) $cell), str_getcsv(preg_replace('/^\xEF\xBB\xBF/', '', $line), escape: '')))
             ->filter(fn (array $row): bool => count($row) > 1 && preg_match('/^[A-Z]{3}$/', $row[1]) === 1)
             ->mapWithKeys(fn (array $row): array => [PartyNames::tidy($row[0]) => ['currency' => $row[1], 'dirhams' => $row[2] ?? '']]);
-        $others = [];
 
-        foreach (['Accounts Receivable', 'Accounts Payable'] as $side => $control) {
-            $with = ($lists[$side] ?? collect())->where('balance', '!=', 0)->filter(fn (array $contact): bool => $given->has($contact['name']));
-
-            foreach ($with->groupBy(fn (array $contact): string => $given[$contact['name']]['currency']) as $currency => $contacts) {
-                $account = $trial['rows']->first(fn (array $row): bool => preg_match('/^'.$control.'\b.*\b'.$currency.'\b/i', $row['name']) === 1);
-                $sum = round($contacts->sum('balance'), 2);
-                $rate = $account === null || $sum === 0.0 ? null : abs($account['amount'] / $sum);
-                $left = abs($account['amount'] ?? 0) * ($sum < 0 ? -1 : 1);
-
-                // The largest last: it takes the fils left by rounding.
-                foreach ($contacts->sortBy(fn (array $contact): float => abs($contact['balance']))->values() as $number => $contact) {
-                    $dirhams = $given[$contact['name']]['dirhams'];
-
-                    if ($dirhams === '' && $rate === null) {
-                        throw new RuntimeException(__(':file: give the dirhams of :name.', ['file' => self::OTHERS, 'name' => $contact['name']]));
-                    }
-
-                    $value = match (true) {
-                        $dirhams !== '' => abs((float) $dirhams),
-                        $number === $contacts->count() - 1 => round(abs($left), 2),
-                        default => round(abs($contact['balance']) * $rate, 2),
-                    };
-                    $left -= $value * ($contact['balance'] < 0 ? -1 : 1);
-                    $others[$contact['name']] = ['currency' => $currency, 'dirhams' => $value];
-                }
-            }
-        }
-
-        return $others;
+        return $this->import->inOthers($trial, $given, ...$lists);
     }
 
     /** @return list<SplFileInfo> the Excel files there, the one saved last first */

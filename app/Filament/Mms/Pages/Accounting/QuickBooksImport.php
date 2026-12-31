@@ -79,7 +79,7 @@ class QuickBooksImport extends Page
                 ->description(__('QuickBooks: Lists → Chart of Accounts → Account Listing, exported to Excel. The chart takes its numbers and names. Only before anything is entered in the books.'))
                 ->schema([Actions::make([$this->importChartAction])]),
             Section::make('2. '.__('Customers and suppliers'))
-                ->description(__('The Customer and the Supplier Contact List. A party of the same name is used; the others are added.'))
+                ->description(__('The Customer and the Supplier List, with all their columns: the name, address, phone, email, tax registration number and balance are read, any other column is passed over. A party of the same name is used and given what it lacks; the others are added.'))
                 ->schema([Actions::make([$this->importContactsAction])]),
             Section::make('3. '.__('Opening balances'))
                 ->description(__('The Trial Balance as of the day before the books start, with both contact lists of the same day. A draft voucher is made, to be checked, approved and posted; brought in again, it replaces that draft.'))
@@ -174,16 +174,19 @@ class QuickBooksImport extends Page
             ->action(fn (array $data) => BookFields::attempt(function () use ($data): void {
                 $import = app(Import::class);
                 $added = $used = 0;
+                $notes = [];
 
                 foreach (['customers' => true, 'suppliers' => false] as $list => $customers) {
                     if ($path = self::path($data[$list] ?? null)) {
                         $done = $import->importContacts($import->contacts($path, $customers), $customers);
                         $added += $done['added'];
                         $used += count($done['ids']) - $done['added'];
+                        $notes = [...$notes, ...$done['notes']];
                     }
                 }
 
                 Notification::make()->success()->title(__(':added added, :used already here.', ['added' => $added, 'used' => $used]))->send();
+                self::say($notes);
             }));
     }
 
@@ -199,7 +202,7 @@ class QuickBooksImport extends Page
                 self::file('suppliers', __('Supplier Contact List')),
                 Repeater::make('others')
                     ->label(__('Balances in another currency'))
-                    ->helperText(__('QuickBooks lists these in their own currency. Give each name as in the list, and what the trial balance has for it in dirhams.'))
+                    ->helperText(__('Only where the lists have no "Currency" column. Give each name as in the list, and what the trial balance has for it in dirhams.'))
                     ->table([
                         TableColumn::make(__('Name')),
                         TableColumn::make(__('Currency'))->width('30%'),
@@ -218,23 +221,25 @@ class QuickBooksImport extends Page
 
                 if (! BookFields::attempt(function () use ($data, &$done): void {
                     $import = app(Import::class);
-                    $done = $import->importOpening(
-                        Company::query()->findOrFail($data['company_id']),
-                        $import->trialBalance(self::path($data['trial'])),
-                        $import->contacts(self::path($data['customers']), true),
-                        $import->contacts(self::path($data['suppliers']), false),
-                        auth()->user(),
-                        collect($data['others'] ?? [])->mapWithKeys(fn (array $other): array => [PartyNames::tidy($other['name']) => ['currency' => $other['currency'], 'dirhams' => (float) $other['dirhams']]])->all(),
-                    );
+                    $trial = $import->trialBalance(self::path($data['trial']));
+                    $lists = [$import->contacts(self::path($data['customers']), true), $import->contacts(self::path($data['suppliers']), false)];
+                    $given = collect($data['others'] ?? [])->mapWithKeys(fn (array $other): array => [PartyNames::tidy($other['name']) => ['currency' => $other['currency'], 'dirhams' => (string) $other['dirhams']]]);
+                    $done = $import->importOpening(Company::query()->findOrFail($data['company_id']), $trial, ...$lists, by: auth()->user(), inOthers: $import->inOthers($trial, $given, ...$lists));
                 })) {
                     return;
                 }
 
-                foreach ($done['notes'] as $note) {
-                    Notification::make()->warning()->title($note)->persistent()->send();
-                }
+                self::say($done['notes']);
                 $this->redirect(JournalVoucherResource::getUrl('view', ['record' => $done['voucher']]));
             });
+    }
+
+    /** @param  list<string>  $notes */
+    private static function say(array $notes): void
+    {
+        foreach ($notes as $note) {
+            Notification::make()->warning()->title($note)->persistent()->send();
+        }
     }
 
     private static function file(string $name, string $label, string $extensions = 'xlsx,xlsm'): FileUpload
