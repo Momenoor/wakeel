@@ -699,3 +699,46 @@ html {
         font-size: 1.05rem;
     }
 }
+
+/*
+ * A rubber stamp across the top of a document's page: where it stands (App\Filament\Support\StatusStamp).
+ * It lies over the corner and lets through what is under it, to the eye and to the mouse.
+ */
+.wk-stamp {
+    position: relative;
+    --stamp: var(--gray-500);
+}
+
+.wk-stamp::after {
+    content: attr(data-stamp);
+    position: absolute;
+    z-index: 1;
+    inset-block-start: 1.1rem;
+    inset-inline-end: 2rem;
+    padding: 0.2rem 1.1rem;
+    border: 0.2rem double var(--stamp);
+    border-radius: 0.5rem;
+    color: var(--stamp);
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.5;
+    text-transform: uppercase;
+    white-space: nowrap;
+    opacity: 0.55;
+    transform: rotate(-12deg);
+    pointer-events: none;
+}
+
+.wk-stamp-success { --stamp: var(--success-600); }
+.wk-stamp-warning { --stamp: var(--warning-600); }
+.wk-stamp-info { --stamp: var(--info-600); }
+.wk-stamp-danger { --stamp: var(--danger-600); }
+
+@media (max-width: 40rem) {
+    .wk-stamp::after {
+        inset-block-start: 0.8rem;
+        inset-inline-end: 0.75rem;
+        padding: 0.1rem 0.6rem;
+        font-size: 1.1rem;
+    }
+}

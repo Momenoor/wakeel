@@ -6670,5 +6670,6 @@
     "Each is numbered by its date and enters the books. After that it cannot be changed: an invoice is only reduced by a credit note, the others are cancelled or reversed.": "يُرقَّم كل منها حسب تاريخه ويدخل الدفاتر. بعد ذلك لا يمكن تغييره: الفاتورة تُخفَّض بإشعار دائن فقط، والباقي يُلغى أو يُعكس.",
     "Post the selected": "ترحيل المحدد",
     "Nothing is waiting to be posted": "لا شيء بانتظار الترحيل",
-    "Drafts of invoices, bills and receipts come here, and payments and journal vouchers once they are approved.": "تظهر هنا مسودات الفواتير وفواتير الموردين وسندات القبض، وسندات الصرف والقيد بعد اعتمادها."
+    "Drafts of invoices, bills and receipts come here, and payments and journal vouchers once they are approved.": "تظهر هنا مسودات الفواتير وفواتير الموردين وسندات القبض، وسندات الصرف والقيد بعد اعتمادها.",
+    "Partially paid": "مسدد جزئيًا"
 }

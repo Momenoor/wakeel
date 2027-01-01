@@ -8,6 +8,7 @@ use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Filament\Mms\Resources\MoneyEntries\MoneyEntryResource;
 use App\Filament\Mms\Resources\TradeDocuments\TradeDocumentResource;
 use App\Filament\Support\EntryTable;
+use App\Filament\Support\StatusStamp;
 use App\Models\MoneyLine;
 use App\Models\TradeDocument;
 use App\Models\TradeDocumentLine;
@@ -26,7 +27,7 @@ class TradeDocumentInfolist
     {
         return $schema
             ->components([
-                Section::make(fn (TradeDocument $record): string => $record->kind->getLabel().' '.$record->displayNumber())
+                StatusStamp::on(Section::make(fn (TradeDocument $record): string => $record->kind->getLabel().' '.$record->displayNumber())
                     ->schema([
                         TextEntry::make('party.name')
                             ->label(fn (TradeDocument $record): string => $record->kind->isSale() ? __('Customer') : __('Supplier'))
@@ -70,7 +71,7 @@ class TradeDocumentInfolist
                         TextEntry::make('description')->label(__('Description'))->placeholder('—')->columnSpanFull(),
                     ])
                     ->columns(['default' => 1, 'sm' => 2, 'xl' => 4])
-                    ->columnSpanFull(),
+                    ->columnSpanFull()),
 
                 Section::make(__('Lines'))
                     ->schema([

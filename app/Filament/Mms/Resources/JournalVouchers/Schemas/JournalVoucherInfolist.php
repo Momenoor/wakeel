@@ -4,6 +4,7 @@ namespace App\Filament\Mms\Resources\JournalVouchers\Schemas;
 
 use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Filament\Support\EntryTable;
+use App\Filament\Support\StatusStamp;
 use App\Models\JournalLine;
 use App\Models\JournalVoucher;
 use App\Support\Currency;
@@ -18,7 +19,7 @@ class JournalVoucherInfolist
     {
         return $schema
             ->components([
-                Section::make(fn (JournalVoucher $record): string => $record->kind->getLabel().' '.$record->number())
+                StatusStamp::on(Section::make(fn (JournalVoucher $record): string => $record->kind->getLabel().' '.$record->number())
                     ->schema([
                         TextEntry::make('company')
                             ->label(__('Company'))
@@ -42,7 +43,7 @@ class JournalVoucherInfolist
                         self::other('reversal', __('Reversed by')),
                     ])
                     ->columns(['default' => 1, 'sm' => 2, 'xl' => 4])
-                    ->columnSpanFull(),
+                    ->columnSpanFull()),
 
                 Section::make(__('Lines'))
                     ->schema([

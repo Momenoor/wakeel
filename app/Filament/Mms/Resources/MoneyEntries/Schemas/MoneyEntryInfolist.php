@@ -5,6 +5,7 @@ namespace App\Filament\Mms\Resources\MoneyEntries\Schemas;
 use App\Filament\Mms\Resources\JournalVouchers\JournalVoucherResource;
 use App\Filament\Mms\Resources\TradeDocuments\TradeDocumentResource;
 use App\Filament\Support\EntryTable;
+use App\Filament\Support\StatusStamp;
 use App\Models\MoneyEntry;
 use App\Models\MoneyLine;
 use App\Support\Currency;
@@ -20,7 +21,7 @@ class MoneyEntryInfolist
     {
         return $schema
             ->components([
-                Section::make(fn (MoneyEntry $record): string => $record->kind->getLabel().' '.$record->displayNumber())
+                StatusStamp::on(Section::make(fn (MoneyEntry $record): string => $record->kind->getLabel().' '.$record->displayNumber())
                     ->schema([
                         TextEntry::make('amount')->label(__('Amount'))->weight(FontWeight::Bold)
                             ->formatStateUsing(fn (MoneyEntry $record, $state) => Currency::of($state, $record->currency))
@@ -47,7 +48,7 @@ class MoneyEntryInfolist
                         TextEntry::make('description')->label(__('Description'))->placeholder('—')->columnSpanFull(),
                     ])
                     ->columns(['default' => 1, 'sm' => 2, 'xl' => 4])
-                    ->columnSpanFull(),
+                    ->columnSpanFull()),
 
                 Section::make(__('Lines'))
                     ->schema([
