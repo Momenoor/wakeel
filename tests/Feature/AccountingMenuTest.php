@@ -38,6 +38,7 @@ use App\Services\Accounting\TradeDocuments;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Navigation\NavigationItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -186,7 +187,7 @@ class AccountingMenuTest extends TestCase
 
         // Every column of an amount has a width, no column of a text has: none is squeezed by what is in another.
         foreach ([CreateReceipt::class => 3, CreateSupplierPayment::class => 3, CreateTaxInvoice::class => 3, CreateSupplierBill::class => 3, CreateJournalVoucher::class => 4] as $page => $texts) {
-            $lines = Livewire::test($page)->assertSeeHtml('wk-line-columns')->instance()->getSchema('form')->getComponent('lines');
+            $lines = Livewire::test($page)->assertSeeHtml('wk-line-columns')->instance()->getSchema('form')->getComponent(fn (mixed $component): bool => $component instanceof Repeater && $component->getName() === 'lines');
             $this->assertCount($texts, array_filter($lines->getTableColumns(), fn (TableColumn $column): bool => $column->getWidth() === null), $page);
         }
     }

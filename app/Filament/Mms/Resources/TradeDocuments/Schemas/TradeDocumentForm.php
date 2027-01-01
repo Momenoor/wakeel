@@ -9,6 +9,7 @@ use App\Filament\Support\BookFields;
 use App\Filament\Support\CollectFields;
 use App\Filament\Support\InvoiceTemplateField;
 use App\Filament\Support\TradeItemFields;
+use App\Filament\Support\TradeLinesImport;
 use App\Models\LedgerAccount;
 use App\Models\Matter;
 use App\Models\Party;
@@ -103,6 +104,8 @@ class TradeDocumentForm
 
                 Section::make(__('Lines'))
                     ->description($sale ? __('An advance is invoiced too: its VAT is due when it is received.') : null)
+                    ->key('lines-section')
+                    ->headerActions([TradeLinesImport::action($sale)])
                     ->schema([
                         Repeater::make('lines')
                             ->relationship()

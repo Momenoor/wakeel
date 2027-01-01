@@ -3,15 +3,10 @@
 namespace App\Services\Accounting;
 
 use App\Models\JournalVoucher;
+use App\Support\SheetCells;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use OpenSpout\Common\Entity\Cell;
-use OpenSpout\Common\Entity\Cell\FormulaCell;
-use OpenSpout\Common\Entity\Row;
-use OpenSpout\Reader\CSV\Options as CsvOptions;
-use OpenSpout\Reader\CSV\Reader as CsvReader;
-use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 use RuntimeException;
 use Throwable;
 
@@ -43,7 +38,7 @@ class BankStatementFile
      */
     public function read(string $path, bool $csv): array
     {
-        return $this->movements($this->cells($path, $csv));
+        return $this->movements(SheetCells::rows($path, $csv, __('This file could not be read. Save the statement as Excel (.xlsx) or CSV.')));
     }
 
     /**
@@ -87,11 +82,11 @@ class BankStatementFile
             $of = fn (string $column): mixed => isset($columns[$column]) ? ($cells[$columns[$column]] ?? '') : '';
             $date = self::date($of('date'));
             $amount = self::movement($of, isset($columns['amount']));
-            $about = self::text($of('description'));
+            $about = SheetCells::text($of('description'));
             $summary = preg_match(self::SUMMARY, $about) === 1;
 
             // A day's movements, where only the first of them has its date.
-            if ($date === null && $amount !== null && $about !== '' && ! $summary && self::text($of('date')) === '') {
+            if ($date === null && $amount !== null && $about !== '' && ! $summary && SheetCells::text($of('date')) === '') {
                 $date = $rows->last()['date'] ?? null;
             }
 
@@ -102,11 +97,11 @@ class BankStatementFile
                 $rows[] = [
                     'date' => $date,
                     'description' => $about,
-                    'reference' => mb_substr(self::text($of('reference')), 0, 255) ?: null,
+                    'reference' => mb_substr(SheetCells::text($of('reference')), 0, 255) ?: null,
                     'amount' => $amount,
-                    'balance' => self::number($of('balance')),
+                    'balance' => SheetCells::number($of('balance')),
                 ];
-            } elseif ($date === null && $amount === null && $rows->isNotEmpty() && self::text($of('date')) === '' && $about !== '' && ! $summed) {
+            } elseif ($date === null && $amount === null && $rows->isNotEmpty() && SheetCells::text($of('date')) === '' && $about !== '' && ! $summed) {
                 // The rest of a long description, on a row of its own.
                 $last = $rows->pop();
                 $rows[] = [...$last, 'description' => trim($last['description'].' '.$about)];
@@ -138,7 +133,7 @@ class BankStatementFile
         $found = [];
 
         foreach ($cells as $place => $cell) {
-            $heading = self::text($cell);
+            $heading = SheetCells::text($cell);
 
             if (($column = self::columnOf($heading)) !== null) {
                 $found[$column] ??= $place;
@@ -156,34 +151,17 @@ class BankStatementFile
     /** In above zero, out below; null when the row is no movement. */
     private static function movement(callable $of, bool $oneColumn): ?float
     {
-        if ($oneColumn && ($amount = self::number($of('amount'))) !== null) {
+        if ($oneColumn && ($amount = SheetCells::number($of('amount'))) !== null) {
             return match (true) {
-                preg_match('/^\s*(d|مدين)/iu', self::text($of('kind'))) === 1 => -abs($amount),
-                preg_match('/^\s*(c|دائن)/iu', self::text($of('kind'))) === 1 => abs($amount),
+                preg_match('/^\s*(d|مدين)/iu', SheetCells::text($of('kind'))) === 1 => -abs($amount),
+                preg_match('/^\s*(c|دائن)/iu', SheetCells::text($of('kind'))) === 1 => abs($amount),
                 default => $amount,
             };
         }
 
-        [$in, $out] = [self::number($of('in')), self::number($of('out'))];
+        [$in, $out] = [SheetCells::number($of('in')), SheetCells::number($of('out'))];
 
         return $in === null && $out === null ? null : round(abs($in ?? 0) - abs($out ?? 0), 2);
-    }
-
-    /** "1,250.00", "(1,250.00)", "1,250.00 DR", "AED 1,250.00"; null when it is no number. */
-    private static function number(mixed $cell): ?float
-    {
-        if (is_int($cell) || is_float($cell)) {
-            return round((float) $cell, 2);
-        }
-
-        $text = self::text($cell);
-        $bare = preg_replace('/[^\d.]/', '', $text);
-
-        if (! is_numeric($bare) || preg_match('/^[\s(+-]*([a-z]{3})?[\s(+-]*[\d.,\s]+[)\s-]*(dr|cr|d|c|[a-z]{3})?\.?$/iu', $text) !== 1) {
-            return null;
-        }
-
-        return round((float) $bare * (preg_match('/-|\(|\bdr?\.?$|\ddr?\.?$/i', $text) === 1 ? -1 : 1), 2);
     }
 
     /** The day before the month, as banks here write it. */
@@ -198,7 +176,7 @@ class BankStatementFile
             return $cell > 36000 && $cell < 73000 ? Carbon::create(1899, 12, 30)->startOfDay()->addDays((int) $cell) : null;
         }
 
-        $text = self::text($cell);
+        $text = SheetCells::text($cell);
 
         if (preg_match('/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})\b/', $text, $found) === 1) {
             $year = (int) $found[3] + (strlen($found[3]) === 2 ? 2000 : 0);
@@ -216,15 +194,6 @@ class BankStatementFile
         }
     }
 
-    private static function text(mixed $cell): string
-    {
-        return match (true) {
-            $cell instanceof DateTimeInterface => $cell->format('Y-m-d'),
-            is_scalar($cell) => trim((string) preg_replace('/\s+/u', ' ', (string) $cell)),
-            default => '',
-        };
-    }
-
     /** Some banks list the newest first: told by the balances, or without them by the dates. */
     private static function oldestFirst(Collection $rows): Collection
     {
@@ -240,38 +209,5 @@ class BankStatementFile
             -1 => $turned,
             default => $rows->first()['date']->gt($rows->last()['date']) ? $turned : $rows->values(),
         };
-    }
-
-    /** @return iterable<list<mixed>> */
-    private function cells(string $path, bool $csv): iterable
-    {
-        $options = new CsvOptions;
-        $options->FIELD_DELIMITER = $csv ? self::delimiter($path) : ',';
-        $reader = $csv ? new CsvReader($options) : new XlsxReader;
-
-        try {
-            $reader->open($path);
-
-            foreach ($reader->getSheetIterator() as $sheet) {
-                foreach ($sheet->getRowIterator() as $row) {
-                    /** @var Row $row */
-                    yield array_map(fn (Cell $cell): mixed => $cell instanceof FormulaCell ? $cell->getComputedValue() : $cell->getValue(), $row->getCells());
-                }
-
-                // The statement is on the first sheet.
-                break;
-            }
-        } catch (Throwable $unreadable) {
-            throw new RuntimeException(__('This file could not be read. Save the statement as Excel (.xlsx) or CSV.'), previous: $unreadable);
-        } finally {
-            $reader->close();
-        }
-    }
-
-    private static function delimiter(string $path): string
-    {
-        $start = (string) file_get_contents($path, length: 4096);
-
-        return collect([',', ';', "\t"])->sortByDesc(fn (string $with): int => substr_count($start, $with))->first();
     }
 }
