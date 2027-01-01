@@ -6,6 +6,7 @@ use App\Enums\MoneyEntryKind;
 use App\Enums\MoneyMethod;
 use App\Enums\TradeDocumentKind;
 use App\Enums\VatCode;
+use App\Filament\Mms\Clusters\Accounting\Approvals;
 use App\Filament\Mms\Clusters\Accounting\Banking;
 use App\Filament\Mms\Clusters\Accounting\FinancialReports;
 use App\Filament\Mms\Clusters\Accounting\Ledger;
@@ -48,7 +49,7 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
-/** The accounting menu: five items, their screens tabs within; and the buttons that lead from one screen to the next step. */
+/** The accounting menu: six items, their screens tabs within; and the buttons that lead from one screen to the next step. */
 class AccountingMenuTest extends TestCase
 {
     use RefreshDatabase;
@@ -93,13 +94,13 @@ class AccountingMenuTest extends TestCase
             ->sortBy(fn (string $screen): int => $screen::getNavigationSort())->values()->all();
     }
 
-    public function test_the_menu_has_five_items_and_every_screen_is_in_one_of_them(): void
+    public function test_the_menu_has_six_items_and_every_screen_is_in_one_of_them(): void
     {
-        $this->assertSame([Sales::class, Purchases::class, Banking::class, Ledger::class, FinancialReports::class], $this->menu());
+        $this->assertSame([Approvals::class, Sales::class, Purchases::class, Banking::class, Ledger::class, FinancialReports::class], $this->menu());
 
         $tabs = fn (string $cluster): array => collect(app($cluster)->getCachedSubNavigation())->flatMap(fn ($group) => $group->getItems())->map(fn (NavigationItem $item) => $item->getLabel())->values()->all();
         $this->assertSame([TaxInvoiceResource::getNavigationLabel(), ReceiptResource::getNavigationLabel(), __('Customers'), __('Matter fees and collections'), __('What customers owe'), SalesItemResource::getNavigationLabel()], $tabs(Sales::class));
-        $this->assertSame([6, 5, 2, 6, 4], array_map(fn (string $cluster): int => count($tabs($cluster)), $this->menu()));
+        $this->assertSame([2, 6, 5, 2, 6, 4], array_map(fn (string $cluster): int => count($tabs($cluster)), $this->menu()));
 
         // Each address is the one it had.
         $this->assertStringEndsWith('/mms/tax-invoices', TaxInvoiceResource::getUrl());

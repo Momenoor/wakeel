@@ -14,6 +14,7 @@ return [
     'payroll' => 'Payroll',
     'loans' => 'Loans',
     'eosg' => 'EOSG',
+    'approvals' => 'Approve & post',
     'bank' => 'Bank',
     'reports_vat' => 'Reports & VAT',
     'employee_requests' => 'Staff requests',

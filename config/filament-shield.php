@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Filament\Mms\Clusters\Accounting\Banking;
 use App\Filament\Mms\Clusters\Templates;
+use App\Filament\Mms\Pages\Accounting\EntriesToApprove;
+use App\Filament\Mms\Pages\Accounting\EntriesToPost;
 use App\Filament\Mms\Pages\CompressPdf;
 use App\Filament\Mms\Pages\MergePdf;
 use App\Filament\Mms\Pages\SignPdf;
@@ -402,6 +404,9 @@ return [
             // Answer to their custom permissions (ScreenPermissions::MERGE_PDF, COMPRESS_PDF), as the OneDrive route does.
             MergePdf::class,
             CompressPdf::class,
+            // Answer to the approving and posting permissions of what they list.
+            EntriesToApprove::class,
+            EntriesToPost::class,
         ],
     ],
 

@@ -14,6 +14,7 @@ return [
     'payroll' => 'الرواتب',
     'loans' => 'السلف والعهد',
     'eosg' => 'مكافأة الخدمة',
+    'approvals' => 'اعتماد وترحيل',
     'bank' => 'البنوك',
     'reports_vat' => 'تقارير وضريبة',
     'employee_requests' => 'طلبات الموظفين',
