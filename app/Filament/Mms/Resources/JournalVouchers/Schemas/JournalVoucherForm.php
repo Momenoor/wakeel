@@ -72,14 +72,16 @@ class JournalVoucherForm
                             ->hiddenLabel()
                             ->orderColumn('position')
                             ->table([
-                                TableColumn::make(__('Account'))->width('26%'),
+                                TableColumn::make(__('Account')),
                                 TableColumn::make(__('Description')),
-                                TableColumn::make(__('Matter'))->width('16%'),
-                                TableColumn::make(__('Party'))->width('16%'),
-                                TableColumn::make(__('Debit'))->width('11%'),
-                                TableColumn::make(__('Credit'))->width('11%'),
-                                ...($foreign ? [TableColumn::make(__('In its currency'))->width('11%')] : []),
+                                TableColumn::make(__('Matter')),
+                                TableColumn::make(__('Party')),
+                                TableColumn::make(__('Debit'))->width('115px'),
+                                TableColumn::make(__('Credit'))->width('115px'),
+                                ...($foreign ? [TableColumn::make(__('In its currency'))->wrapHeader()->width('100px')] : []),
                             ])
+                            // The amounts as wide as an amount; the texts share what is left.
+                            ->extraAttributes(['class' => 'wk-line-columns'])
                             ->compact()
                             ->defaultItems(2)
                             ->minItems(1)
@@ -93,8 +95,10 @@ class JournalVoucherForm
                                     ->searchable()
                                     ->live(condition: $foreign)
                                     ->required(),
-                                TextInput::make('description')
+                                Textarea::make('description')
                                     ->label(__('Description'))
+                                    ->rows(1)
+                                    ->autosize()
                                     ->maxLength(255),
                                 Select::make('matter_id')
                                     ->label(__('Matter'))

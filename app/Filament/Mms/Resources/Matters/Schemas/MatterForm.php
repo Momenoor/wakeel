@@ -219,10 +219,10 @@ class MatterForm
                                             ->label(__('Experts'))
                                             ->columns(3)
                                             ->table([
-                                                Repeater\TableColumn::make(__('Type'))->width(250),
-                                                Repeater\TableColumn::make(__('Name')),
-                                                Repeater\TableColumn::make(__('Commission %')),
-                                                Repeater\TableColumn::make(__('Assists')),
+                                                Repeater\TableColumn::make(__('Type'))->width('28%'),
+                                                Repeater\TableColumn::make(__('Name'))->width('40%'),
+                                                Repeater\TableColumn::make(__('Commission %'))->wrapHeader()->width('14%'),
+                                                Repeater\TableColumn::make(__('Assists'))->width('18%'),
                                             ])
                                             ->defaultItems(1)
                                             ->default([['type' => 'certified', 'party_id' => 7358]])
@@ -348,9 +348,9 @@ class MatterForm
                                                     ->relationship('representatives')
                                                     ->label(__('Representatives / Lawyers'))
                                                     ->table([
-                                                        Repeater\TableColumn::make(__('Name'))->width('60%'),
-                                                        Repeater\TableColumn::make(__('Email'))->width('25%'),
-                                                        Repeater\TableColumn::make(__('Phone'))->width('15%'),
+                                                        Repeater\TableColumn::make(__('Name'))->width('42%'),
+                                                        Repeater\TableColumn::make(__('Email'))->width('33%'),
+                                                        Repeater\TableColumn::make(__('Phone'))->width('25%'),
                                                     ])
                                                     ->columns(2)
                                                     // ->compact()
@@ -480,8 +480,8 @@ class MatterForm
                                             // Fixed shares of the width, whatever is typed (wk-fixed-columns, the theme); long
                                             // headings and the split wrap. The rest of the width for the move and delete buttons.
                                             ->table([
-                                                Repeater\TableColumn::make(__('Type'))->width('22%')->wrapHeader(),
-                                                Repeater\TableColumn::make(__('Amount'))->width('16%')->wrapHeader(),
+                                                Repeater\TableColumn::make(__('Type'))->width('20%')->wrapHeader(),
+                                                Repeater\TableColumn::make(__('Amount'))->width('21%')->wrapHeader(),
                                                 Repeater\TableColumn::make(__('VAT not applicable'))
                                                     ->width('11%')
                                                     ->wrapHeader()

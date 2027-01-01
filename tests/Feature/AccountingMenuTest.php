@@ -14,10 +14,13 @@ use App\Filament\Mms\Clusters\Accounting\Sales;
 use App\Filament\Mms\Pages\Accounting\Customers;
 use App\Filament\Mms\Pages\Accounting\Receivables;
 use App\Filament\Mms\Resources\BankStatements\Pages\ListBankStatements;
+use App\Filament\Mms\Resources\JournalVouchers\Pages\CreateJournalVoucher;
 use App\Filament\Mms\Resources\MoneyEntries\Pages\CreateReceipt;
+use App\Filament\Mms\Resources\MoneyEntries\Pages\CreateSupplierPayment;
 use App\Filament\Mms\Resources\MoneyEntries\Pages\ListSupplierPayments;
 use App\Filament\Mms\Resources\MoneyEntries\ReceiptResource;
 use App\Filament\Mms\Resources\MoneyEntries\SupplierPaymentResource;
+use App\Filament\Mms\Resources\TradeDocuments\Pages\CreateSupplierBill;
 use App\Filament\Mms\Resources\TradeDocuments\Pages\CreateTaxInvoice;
 use App\Filament\Mms\Resources\TradeDocuments\Pages\ListTaxInvoices;
 use App\Filament\Mms\Resources\TradeDocuments\Pages\ViewTaxInvoice;
@@ -35,6 +38,7 @@ use App\Services\Accounting\TradeDocuments;
 use BezhanSalleh\FilamentShield\Support\Utils;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Navigation\NavigationItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -174,5 +178,16 @@ class AccountingMenuTest extends TestCase
             ->assertHasNoFormErrors()
             ->assertRedirect();
         $this->assertDatabaseHas('journal_lines', ['ledger_account_id' => $bank->id, 'debit' => 300]);
+    }
+
+    public function test_the_lines_of_every_form_share_the_width_evenly(): void
+    {
+        LedgerAccount::query()->where('code', 1120)->sole()->update(['currency' => 'USD']);
+
+        // Every column of an amount has a width, no column of a text has: none is squeezed by what is in another.
+        foreach ([CreateReceipt::class => 3, CreateSupplierPayment::class => 3, CreateTaxInvoice::class => 3, CreateSupplierBill::class => 3, CreateJournalVoucher::class => 4] as $page => $texts) {
+            $lines = Livewire::test($page)->assertSeeHtml('wk-line-columns')->instance()->getSchema('form')->getComponent('lines');
+            $this->assertCount($texts, array_filter($lines->getTableColumns(), fn (TableColumn $column): bool => $column->getWidth() === null), $page);
+        }
     }
 }

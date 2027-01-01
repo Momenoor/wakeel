@@ -233,11 +233,11 @@ class LeaseWizardForm
                             ->label(__('Installments'))
                             ->schema(self::paymentFields(withAmount: true))
                             ->table([
-                                TableColumn::make(__('Payment Method')),
-                                TableColumn::make(__('Payment Date')),
-                                TableColumn::make(__('Amount')),
-                                TableColumn::make(__('Reference')),
-                                TableColumn::make(__('Bank Name')),
+                                TableColumn::make(__('Payment Method'))->width('20%'),
+                                TableColumn::make(__('Payment Date'))->width('18%'),
+                                TableColumn::make(__('Amount'))->width('18%'),
+                                TableColumn::make(__('Reference'))->width('16%'),
+                                TableColumn::make(__('Bank Name'))->width('28%'),
                             ])
                             ->minItems(1)
                             ->addActionLabel(__('Add Installment'))

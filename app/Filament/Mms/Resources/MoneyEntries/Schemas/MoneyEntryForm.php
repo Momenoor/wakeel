@@ -14,6 +14,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
@@ -67,15 +68,17 @@ class MoneyEntryForm
                             ->hiddenLabel()
                             ->orderColumn('position')
                             ->table([
-                                TableColumn::make($settles)->width('22%'),
-                                TableColumn::make(__('Account'))->width('20%'),
+                                TableColumn::make($settles),
+                                TableColumn::make(__('Account')),
                                 TableColumn::make(__('Description')),
-                                TableColumn::make(__('Amount'))->width('12%'),
-                                ...($foreign ? [TableColumn::make(__('In the other currency'))->width('11%')] : []),
-                                TableColumn::make(__('VAT'))->width('14%'),
-                                TableColumn::make(__('VAT amount'))->width('10%'),
-                                ...($receipt ? [] : [TableColumn::make(__('Recoverable'))->width('7%')]),
+                                TableColumn::make(__('Amount'))->width('115px'),
+                                ...($foreign ? [TableColumn::make(__('In the other currency'))->wrapHeader()->width('100px')] : []),
+                                TableColumn::make(__('VAT'))->wrapHeader()->width('120px'),
+                                TableColumn::make(__('VAT amount'))->wrapHeader()->width('100px'),
+                                ...($receipt ? [] : [TableColumn::make(__('Recoverable'))->wrapHeader()->width('85px')]),
                             ])
+                            // The amounts as wide as an amount; the texts share what is left.
+                            ->extraAttributes(['class' => 'wk-line-columns'])
                             ->compact()
                             ->defaultItems(1)
                             ->minItems(1)
@@ -102,8 +105,10 @@ class MoneyEntryForm
                                 BookFields::account(__('Account'))
                                     ->required($direct)
                                     ->disabled(fn (Get $get): bool => ! $direct($get)),
-                                TextInput::make('description')
+                                Textarea::make('description')
                                     ->label(__('Description'))
+                                    ->rows(1)
+                                    ->autosize()
                                     ->maxLength(255),
                                 TextInput::make('net')
                                     ->label(__('Amount'))

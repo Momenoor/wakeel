@@ -165,8 +165,8 @@ class LeaseFormFields
                     ->required(),
             ])
             ->table([
-                TableColumn::make(__('Party')),
-                TableColumn::make(__('Role')),
+                TableColumn::make(__('Party'))->width('65%'),
+                TableColumn::make(__('Role'))->width('35%'),
             ])
             ->minItems(1)
             ->defaultItems(1)

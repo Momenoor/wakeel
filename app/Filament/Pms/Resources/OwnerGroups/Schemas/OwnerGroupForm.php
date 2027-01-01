@@ -56,10 +56,10 @@ class OwnerGroupForm
                                     ->label(__('Default')),
                             ])
                             ->table([
-                                TableColumn::make(__('Bank Name')),
-                                TableColumn::make(__('Account No')),
-                                TableColumn::make(__('IBAN')),
-                                TableColumn::make(__('Default')),
+                                TableColumn::make(__('Bank Name'))->width('27%'),
+                                TableColumn::make(__('Account No'))->width('25%'),
+                                TableColumn::make(__('IBAN'))->width('38%'),
+                                TableColumn::make(__('Default'))->width('10%'),
                             ])
                             ->addActionLabel(__('Add Bank Account'))
                             ->columnSpanFull(),

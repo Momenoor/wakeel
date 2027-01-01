@@ -109,15 +109,17 @@ class TradeDocumentForm
                             ->hiddenLabel()
                             ->orderColumn('position')
                             ->table([
-                                TableColumn::make(__('Item'))->width($sale ? '19%' : '21%'),
-                                TableColumn::make(__('Description'))->width($sale ? '27%' : '21%'),
-                                TableColumn::make(__('Account'))->width($sale ? '19%' : '18%'),
-                                TableColumn::make(__('Quantity'))->wrapHeader()->width('6%'),
-                                TableColumn::make(__('Unit price'))->wrapHeader()->width('9%'),
-                                TableColumn::make(__('VAT'))->wrapHeader()->width('12%'),
-                                TableColumn::make(__('VAT amount'))->wrapHeader()->width('8%'),
-                                ...($sale ? [] : [TableColumn::make(__('Recoverable'))->wrapHeader()->width('5%')]),
+                                TableColumn::make(__('Item')),
+                                TableColumn::make(__('Description')),
+                                TableColumn::make(__('Account')),
+                                TableColumn::make(__('Quantity'))->wrapHeader()->width('70px'),
+                                TableColumn::make(__('Unit price'))->wrapHeader()->width('115px'),
+                                TableColumn::make(__('VAT'))->wrapHeader()->width('120px'),
+                                TableColumn::make(__('VAT amount'))->wrapHeader()->width('100px'),
+                                ...($sale ? [] : [TableColumn::make(__('Recoverable'))->wrapHeader()->width('85px')]),
                             ])
+                            // The amounts as wide as an amount; the texts share what is left.
+                            ->extraAttributes(['class' => 'wk-line-columns'])
                             ->compact()
                             ->defaultItems(1)
                             ->minItems(1)
