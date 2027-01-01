@@ -83,7 +83,7 @@ class TradeDocumentInfolist
                             TextEntry::make('vat_code')->label(__('VAT'))->placeholder(''),
                             EntryTable::amount('vat', __('VAT amount')),
                             EntryTable::amount('sum', __('Total')),
-                        ])->state(fn (TradeDocument $record): array => self::rows($record)),
+                        ], ['quantity' => '80px', 'net' => '125px', 'vat_code' => '150px', 'vat' => '125px', 'sum' => '125px'])->state(fn (TradeDocument $record): array => self::rows($record)),
                     ])
                     ->visible(fn (TradeDocument $record): bool => ! $record->is_opening)
                     ->columnSpanFull(),
@@ -96,7 +96,7 @@ class TradeDocumentInfolist
                             TextEntry::make('status')->label(__('Status'))->badge(),
                             TextEntry::make('description')->label(__('Description'))->placeholder('—'),
                             EntryTable::amount('net', __('Amount')),
-                        ])->state(fn (TradeDocument $record): array => self::settlements($record)),
+                        ], ['date' => '115px', 'number' => '150px', 'status' => '140px', 'net' => '125px'])->state(fn (TradeDocument $record): array => self::settlements($record)),
                     ])
                     ->visible(fn (TradeDocument $record): bool => self::settlements($record) !== [])
                     ->columnSpanFull(),

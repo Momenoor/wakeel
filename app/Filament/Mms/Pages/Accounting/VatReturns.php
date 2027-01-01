@@ -136,7 +136,7 @@ class VatReturns extends Page implements HasTable
                         TextEntry::make('name')->label(__('Description'))->weight(EntryTable::totalWeight(...)),
                         EntryTable::amount('net', __('Amount')),
                         EntryTable::amount('vat', __('VAT amount')),
-                    ])->state(fn (): array => $this->boxes()),
+                    ], ['box' => '90px', 'net' => '150px', 'vat' => '150px'])->state(fn (): array => $this->boxes()),
                 ]),
         ];
     }

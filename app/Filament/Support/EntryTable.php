@@ -24,22 +24,28 @@ class EntryTable
     /**
      * @param  array<int|string, Component>  $entries  one per column, in order; a column of
      *                                                 several (a group) is keyed by its heading
+     * @param  array<string, string>  $widths  by the entry's name, for a table whose columns keep their width
+     *                                         whatever is in them: amounts, dates and the like; the
+     *                                         columns left out, its texts, share what is left evenly
      */
-    public static function make(string $name, array $entries): RepeatableEntry
+    public static function make(string $name, array $entries, array $widths = []): RepeatableEntry
     {
         $columns = [];
 
         foreach ($entries as $heading => $entry) {
-            $columns[] = $entry instanceof Entry
+            $column = $entry instanceof Entry
                 ? TableColumn::make(fn (): string|Htmlable => $entry->getLabel() ?? '')
                     ->alignment(fn () => $entry->getAlignment())
                     ->hiddenHeaderLabel(fn (): bool => $entry->isLabelHidden())
                 : TableColumn::make((string) $heading);
+
+            $columns[] = $widths === [] ? $column : $column->wrapHeader()->width($entry instanceof Entry ? $widths[$entry->getName()] ?? null : null);
         }
 
         return RepeatableEntry::make($name)
             ->hiddenLabel()
             ->table($columns)
+            ->extraAttributes($widths === [] ? [] : ['class' => 'wk-line-columns'])
             ->schema(array_values($entries));
     }
 

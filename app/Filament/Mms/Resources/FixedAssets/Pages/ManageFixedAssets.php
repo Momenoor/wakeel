@@ -87,7 +87,7 @@ class ManageFixedAssets extends ManageRecords
                         EntryTable::amount('register', __('Fixed assets')),
                         EntryTable::amount('ledger', __('In the books')),
                         EntryTable::amount('difference', __('Difference'))->color(fn ($state): ?string => (float) $state === 0.0 ? null : 'danger'),
-                    ])->state(app(FixedAssets::class)->comparison($company, now()->toDateString())->all())
+                    ], ['register' => '150px', 'ledger' => '150px', 'difference' => '150px'])->state(app(FixedAssets::class)->comparison($company, now()->toDateString())->all())
                         ->placeholder(__('Nothing on either side')),
                     Text::make(__(':count purchases on these accounts are on no asset here.', ['count' => $missing]))->color('warning')->visible($missing > 0),
                 ]);

@@ -60,7 +60,7 @@ class MoneyEntryInfolist
                             TextEntry::make('vat_code')->label(__('VAT'))->placeholder(''),
                             EntryTable::amount('vat', __('VAT amount')),
                             EntryTable::amount('sum', __('Total')),
-                        ])->state(fn (MoneyEntry $record): array => self::rows($record)),
+                        ], ['net' => '125px', 'vat_code' => '150px', 'vat' => '125px', 'sum' => '125px'])->state(fn (MoneyEntry $record): array => self::rows($record)),
                     ])
                     ->columnSpanFull(),
             ]);

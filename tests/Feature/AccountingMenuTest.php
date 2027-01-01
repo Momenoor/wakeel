@@ -41,6 +41,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
+use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Navigation\NavigationItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -191,5 +192,13 @@ class AccountingMenuTest extends TestCase
             $lines = Livewire::test($page)->assertSeeHtml('wk-line-columns')->instance()->getSchema('form')->getComponent(fn (mixed $component): bool => $component instanceof Repeater && $component->getName() === 'lines');
             $this->assertCount($texts, array_filter($lines->getTableColumns(), fn (TableColumn $column): bool => $column->getWidth() === null), $page);
         }
+    }
+
+    public function test_the_tables_of_a_document_keep_the_widths_of_their_columns(): void
+    {
+        $page = Livewire::test(ViewTaxInvoice::class, ['record' => $this->invoice()->id])->assertSeeHtml('wk-line-columns');
+
+        $rows = $page->instance()->getSchema('infolist')->getComponent(fn (mixed $component): bool => $component instanceof RepeatableEntry && $component->getName() === 'rows');
+        $this->assertSame([null, null, '80px', '125px', '150px', '125px', '125px'], array_map(fn (RepeatableEntry\TableColumn $column): ?string => $column->getWidth(), $rows->getTableColumns()));
     }
 }

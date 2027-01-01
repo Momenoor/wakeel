@@ -55,7 +55,7 @@ class JournalVoucherInfolist
                             EntryTable::amount('debit', __('Debit')),
                             EntryTable::amount('credit', __('Credit')),
                             TextEntry::make('foreign')->label(__('In its currency'))->placeholder('')->alignEnd()->extraAttributes(['class' => 'tabular-nums']),
-                        ])->state(fn (JournalVoucher $record): array => self::rows($record)),
+                        ], ['debit' => '125px', 'credit' => '125px', 'foreign' => '130px'])->state(fn (JournalVoucher $record): array => self::rows($record)),
                     ])
                     ->columnSpanFull(),
             ]);
