@@ -7,6 +7,8 @@ use App\Enums\TradeDocumentKind;
 use App\Enums\VatCode;
 use App\Filament\Support\BookFields;
 use App\Filament\Support\CollectFields;
+use App\Filament\Support\InvoiceTemplateField;
+use App\Filament\Support\TradeItemFields;
 use App\Models\LedgerAccount;
 use App\Models\Matter;
 use App\Models\Party;
@@ -37,7 +39,9 @@ class TradeDocumentForm
                 Section::make(fn (?TradeDocument $record): string => (string) ($record?->kind->getLabel() ?? ($sale ? __('Tax invoice') : __('Supplier bill'))))
                     ->description(fn (?TradeDocument $record): ?string => $record?->credits ? __('On :number. Leave on it only what is credited.', ['number' => $record->credits->displayNumber()]) : null)
                     ->schema([
-                        BookFields::company(),
+                        BookFields::company()
+                            // A template is of a company.
+                            ->afterStateUpdated(fn (Set $set) => $sale ? $set('letter_template_id', null) : null),
                         BookFields::party($sale ? __('Customer') : __('Supplier'), $sale ? 'customer' : 'supplier')
                             // From a customer's or supplier's row (BookActions::new()).
                             ->default(fn (): ?int => Party::query()->whereKey(request()->integer('party'))->value('id'))
@@ -76,6 +80,7 @@ class TradeDocumentForm
                                 ->placeholder(fn (Get $get): string => __('By the customer and the court: :emirate', ['emirate' => SupplyEmirate::label(SupplyEmirate::of(Party::remembered($get('party_id')), filled($get('matter_id')) ? Matter::query()->withTrashed()->find($get('matter_id')) : null))]))
                                 ->disabled($isNote),
                         ] : []),
+                        ...($sale ? [InvoiceTemplateField::make()] : []),
                         // A note is in what it reduces is in, at its rate.
                         BookFields::currency()->disabled($isNote),
                         BookFields::rate()->disabled($isNote),
@@ -104,19 +109,21 @@ class TradeDocumentForm
                             ->hiddenLabel()
                             ->orderColumn('position')
                             ->table([
-                                TableColumn::make(__('Description')),
-                                TableColumn::make(__('Account'))->width('22%'),
-                                TableColumn::make(__('Quantity'))->width('8%'),
-                                TableColumn::make(__('Unit price'))->width('13%'),
-                                TableColumn::make(__('VAT'))->width('15%'),
-                                TableColumn::make(__('VAT amount'))->width('12%'),
-                                ...($sale ? [] : [TableColumn::make(__('Recoverable'))->width('7%')]),
+                                TableColumn::make(__('Item'))->width($sale ? '19%' : '21%'),
+                                TableColumn::make(__('Description'))->width($sale ? '27%' : '21%'),
+                                TableColumn::make(__('Account'))->width($sale ? '19%' : '18%'),
+                                TableColumn::make(__('Quantity'))->wrapHeader()->width('6%'),
+                                TableColumn::make(__('Unit price'))->wrapHeader()->width('9%'),
+                                TableColumn::make(__('VAT'))->wrapHeader()->width('12%'),
+                                TableColumn::make(__('VAT amount'))->wrapHeader()->width('8%'),
+                                ...($sale ? [] : [TableColumn::make(__('Recoverable'))->wrapHeader()->width('5%')]),
                             ])
                             ->compact()
                             ->defaultItems(1)
                             ->minItems(1)
                             ->addActionLabel(__('Add line'))
                             ->schema([
+                                TradeItemFields::select($sale, self::net(...)),
                                 Textarea::make('description')
                                     ->label(__('Description'))
                                     ->rows(1)

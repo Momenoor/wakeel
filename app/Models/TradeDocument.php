@@ -38,6 +38,7 @@ class TradeDocument extends Model implements AttachmentOwner
         'credits_id',
         'credit_reason',
         'emirate',
+        'letter_template_id',
     ];
 
     protected $attributes = [
@@ -79,6 +80,12 @@ class TradeDocument extends Model implements AttachmentOwner
     public function lines(): HasMany
     {
         return $this->hasMany(TradeDocumentLine::class)->orderBy('position')->orderBy('id');
+    }
+
+    /** What it is printed in; none: the usual one (App\Services\Accounting\BookPrint). @return BelongsTo<LetterTemplate, $this> */
+    public function template(): BelongsTo
+    {
+        return $this->belongsTo(LetterTemplate::class, 'letter_template_id');
     }
 
     /** The invoice or bill it reduces. @return BelongsTo<TradeDocument, $this> */

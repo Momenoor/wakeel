@@ -27,6 +27,7 @@ use App\Filament\Mms\Resources\PayrollRuns\PayrollRunResource;
 use App\Filament\Mms\Resources\SignatureStamps\SignatureStampResource;
 use App\Filament\Mms\Resources\TradeDocuments\SupplierBillResource;
 use App\Filament\Mms\Resources\TradeDocuments\TaxInvoiceResource;
+use App\Filament\Mms\Resources\TradeItems\PurchaseItemResource;
 use App\Filament\Shared\Clusters\Settings;
 use App\Filament\Shared\Pages\AnnouncementSettings;
 use App\Filament\Shared\Pages\GeneralSettings;
@@ -356,6 +357,8 @@ return [
             // The permissions of tax invoices and of receipts, above, are theirs.
             SupplierBillResource::class,
             SupplierPaymentResource::class,
+            // As the sales items'.
+            PurchaseItemResource::class,
         ],
     ],
 

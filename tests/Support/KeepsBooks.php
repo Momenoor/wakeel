@@ -47,7 +47,7 @@ trait KeepsBooks
         app(Books::class)->start($this->company, Carbon::parse('2027-01-01'));
         $this->company->refresh();
 
-        $this->keeper = $this->userWith(...array_merge(...array_map(fn (string $of): array => array_map(fn (string $verb): string => $verb.':'.$of, ['ViewAny', 'View', 'Create', 'Update', 'Delete', 'Post']), ['JournalVoucher', 'TradeDocument', 'MoneyEntry', 'LedgerAccount', 'ExchangeRate', 'BankStatement', 'FixedAsset'])));
+        $this->keeper = $this->userWith(...array_merge(...array_map(fn (string $of): array => array_map(fn (string $verb): string => $verb.':'.$of, ['ViewAny', 'View', 'Create', 'Update', 'Delete', 'Post']), ['JournalVoucher', 'TradeDocument', 'TradeItem', 'MoneyEntry', 'LedgerAccount', 'ExchangeRate', 'BankStatement', 'FixedAsset'])));
         $this->manager = $this->userWith('ViewAny:JournalVoucher', 'View:JournalVoucher', 'Approve:JournalVoucher', 'Reverse:JournalVoucher', 'Approve:MoneyEntry', 'Cancel:MoneyEntry', 'ViewAny:BankStatement', 'View:BankStatement');
         $this->actingAs($this->keeper);
     }

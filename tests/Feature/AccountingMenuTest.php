@@ -22,6 +22,7 @@ use App\Filament\Mms\Resources\TradeDocuments\Pages\CreateTaxInvoice;
 use App\Filament\Mms\Resources\TradeDocuments\Pages\ListTaxInvoices;
 use App\Filament\Mms\Resources\TradeDocuments\Pages\ViewTaxInvoice;
 use App\Filament\Mms\Resources\TradeDocuments\TaxInvoiceResource;
+use App\Filament\Mms\Resources\TradeItems\SalesItemResource;
 use App\Models\Company;
 use App\Models\LedgerAccount;
 use App\Models\MoneyEntry;
@@ -92,8 +93,8 @@ class AccountingMenuTest extends TestCase
         $this->assertSame([Sales::class, Purchases::class, Banking::class, Ledger::class, FinancialReports::class], $this->menu());
 
         $tabs = fn (string $cluster): array => collect(app($cluster)->getCachedSubNavigation())->flatMap(fn ($group) => $group->getItems())->map(fn (NavigationItem $item) => $item->getLabel())->values()->all();
-        $this->assertSame([TaxInvoiceResource::getNavigationLabel(), ReceiptResource::getNavigationLabel(), __('Customers'), __('Matter fees and collections'), __('What customers owe')], $tabs(Sales::class));
-        $this->assertSame([5, 4, 2, 6, 4], array_map(fn (string $cluster): int => count($tabs($cluster)), $this->menu()));
+        $this->assertSame([TaxInvoiceResource::getNavigationLabel(), ReceiptResource::getNavigationLabel(), __('Customers'), __('Matter fees and collections'), __('What customers owe'), SalesItemResource::getNavigationLabel()], $tabs(Sales::class));
+        $this->assertSame([6, 5, 2, 6, 4], array_map(fn (string $cluster): int => count($tabs($cluster)), $this->menu()));
 
         // Each address is the one it had.
         $this->assertStringEndsWith('/mms/tax-invoices', TaxInvoiceResource::getUrl());

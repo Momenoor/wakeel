@@ -12,6 +12,7 @@ use App\Models\TradeDocument;
 use App\Services\MMS\Letters\LetterComposer;
 use App\Services\MMS\Letters\LetterPdf;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Response;
 
 /**
@@ -31,14 +32,39 @@ class BookPrint
 
     public static function template(LetterTemplateCategories $category, ?int $companyId): LetterTemplate
     {
+        return self::usual($category, $companyId) ?? new LetterTemplate(self::starter($category));
+    }
+
+    /** The one printed when none is chosen: the one marked so, the company's own before every company's; else the company's first, or the first there is. */
+    public static function usual(LetterTemplateCategories $category, ?int $companyId): ?LetterTemplate
+    {
+        return self::designs($category, $companyId)->first();
+    }
+
+    /** Those to choose from, and the one chosen already, in use or not: id => name. @return array<int, string> */
+    public static function options(LetterTemplateCategories $category, ?int $companyId, mixed $chosen = null): array
+    {
+        $options = self::designs($category, $companyId)->pluck('name', 'id')->all();
+
+        return filled($chosen) && ! isset($options[$chosen]) ? $options + LetterTemplate::query()->whereKey($chosen)->where('category', $category->value)->pluck('name', 'id')->all() : $options;
+    }
+
+    /** @return Builder<LetterTemplate> */
+    private static function designs(LetterTemplateCategories $category, ?int $companyId): Builder
+    {
         return LetterTemplate::query()
             ->where('is_active', true)
             ->where('category', $category->value)
-            ->where(fn ($query) => $query->whereNull('company_id')->orWhere('company_id', $companyId))
-            ->orderByRaw('CASE WHEN company_id IS NULL THEN 1 ELSE 0 END')
+            ->where(fn (Builder $query) => $query->whereNull('company_id')->orWhere('company_id', $companyId))
             ->orderByDesc('is_default')
-            ->latest('id')
-            ->first() ?? new LetterTemplate(self::starter($category));
+            ->orderByRaw('CASE WHEN company_id IS NULL THEN 1 ELSE 0 END')
+            ->oldest('id');
+    }
+
+    /** The design a document is printed in: the one chosen on it, or the usual one. */
+    public static function templateOf(TradeDocument|MoneyEntry $record): LetterTemplate
+    {
+        return ($record instanceof TradeDocument ? $record->template : null) ?? self::template(self::categoryOf($record), (int) $record->company_id);
     }
 
     /** The design it starts from. @return array<string, mixed> for LetterTemplate */
@@ -62,11 +88,16 @@ class BookPrint
         ];
     }
 
+    /** @param  LetterTemplate|null  $template  to see it in another design than its own */
     public static function composer(TradeDocument|MoneyEntry $record, ?LetterTemplate $template = null): LetterComposer
     {
+        $design = $template ?? self::templateOf($record);
+        // An issued invoice keeps the bank details it was issued with.
+        $bank = $template === null && $record instanceof TradeDocument && $record->isPosted() ? null : $design->bankDetailsFor($record->company);
+
         return self::compose(
-            $template ?? self::template(self::categoryOf($record), (int) $record->company_id),
-            $record instanceof MoneyEntry ? BookPlaceholders::ofReceipt($record) : BookPlaceholders::ofInvoice($record),
+            $design,
+            $record instanceof MoneyEntry ? BookPlaceholders::ofReceipt($record, $bank) : BookPlaceholders::ofInvoice($record, $bank),
             $record->displayNumber(),
             $record->date,
         );
@@ -77,7 +108,7 @@ class BookPrint
     {
         $company = $template->company ?? Company::query()->whereNotNull('books_start_on')->oldest('id')->first();
 
-        return self::compose($template, BookPlaceholders::sample($template->category, $company), 'INV27-001', now());
+        return self::compose($template, BookPlaceholders::sample($template->category, $company, $template->bank_details), 'INV27-001', now());
     }
 
     public static function response(TradeDocument|MoneyEntry $record): Response

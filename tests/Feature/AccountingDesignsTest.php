@@ -58,9 +58,11 @@ class AccountingDesignsTest extends TestCase
         $this->printed($invoice)->assertSee('Our invoice '.$invoice->displayNumber().' of 1,050.00, TRN '.$this->company->trn)->assertSee('1. Report')->assertDontSee('Due')->assertDontSee('TAX INVOICE');
         $this->actingAs($this->keeper)->get(route('accounting.tax-invoice.print', $invoice))->assertOk()->assertHeader('Content-Type', 'application/pdf');
 
-        // Without a design of its own, as it came with the system.
+        // Without a design in use, as it came with the system; one issued stays in the design it was issued in.
         $design->update(['is_active' => false]);
-        $this->printed($invoice)->assertSee('TAX INVOICE');
+        $this->actingAs($this->keeper);
+        $this->printed($this->document(TradeDocumentKind::INVOICE, 1000))->assertSee('TAX INVOICE');
+        $this->printed($invoice)->assertSee('Our invoice');
     }
 
     public function test_a_companys_own_design_and_details_come_first(): void

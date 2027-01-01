@@ -15,6 +15,7 @@ class TradeDocumentLine extends Model
     protected $fillable = [
         'trade_document_id',
         'ledger_account_id',
+        'trade_item_id',
         'matter_id',
         'fee_id',
         'description',
@@ -58,6 +59,12 @@ class TradeDocumentLine extends Model
     public function document(): BelongsTo
     {
         return $this->belongsTo(TradeDocument::class, 'trade_document_id');
+    }
+
+    /** What was chosen to fill it with. @return BelongsTo<TradeItem, $this> */
+    public function item(): BelongsTo
+    {
+        return $this->belongsTo(TradeItem::class, 'trade_item_id');
     }
 
     /** @return BelongsTo<Fee, $this> */

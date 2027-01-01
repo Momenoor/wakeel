@@ -68,6 +68,18 @@ class LetterTemplateForm
                             ->placeholder(__('Every company'))
                             ->helperText(__('A company\'s own design comes before the one of every company. Its name, TRN, address, logo, stamp and bank details come from Human Resources → Companies.'))
                             ->visible(self::isBookDesign(...)),
+                        Textarea::make('bank_details')
+                            ->label(__('Bank details'))
+                            ->placeholder(__('Bank, account name, IBAN …'))
+                            ->helperText(__('Printed in place of the company\'s own bank details. Empty: the company\'s.'))
+                            ->rows(3)
+                            ->maxLength(1000)
+                            ->visible(self::isBookDesign(...)),
+                        Toggle::make('is_default')
+                            ->label(__('The usual one'))
+                            ->helperText(__('Printed in this one unless another is chosen on the invoice.'))
+                            ->inline(false)
+                            ->visible(self::isBookDesign(...)),
                         Select::make('locale')
                             ->label(__('Language'))
                             ->options(['ar' => __('Arabic'), 'en' => __('English')])

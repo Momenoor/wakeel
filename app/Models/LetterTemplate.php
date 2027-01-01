@@ -18,7 +18,7 @@ use Illuminate\Support\Str;
  * heading}] — type is text | textarea | date | time | url | number |
  * select | items (a numbered list ticked from the item library's group).
  */
-#[Fillable('name', 'slug', 'subject', 'body', 'placeholders', 'locale', 'is_active', 'is_default', 'category', 'commissioning', 'letterhead_id', 'inputs', 'minutes_opening', 'minutes_closing', 'email_template_id', 'sms_template', 'minutes_attendees', 'recipients_layout', 'recipients_format', 'letter_font_id', 'arabic_font_id', 'company_id')]
+#[Fillable('name', 'slug', 'subject', 'body', 'placeholders', 'locale', 'is_active', 'is_default', 'category', 'commissioning', 'letterhead_id', 'inputs', 'minutes_opening', 'minutes_closing', 'email_template_id', 'sms_template', 'minutes_attendees', 'recipients_layout', 'recipients_format', 'letter_font_id', 'arabic_font_id', 'company_id', 'bank_details')]
 class LetterTemplate extends Model
 {
     public const INPUT_TYPES = ['text', 'textarea', 'date', 'time', 'url', 'number', 'select', 'items'];
@@ -36,6 +36,24 @@ class LetterTemplate extends Model
             // None: for committee and individual matters both.
             'commissioning' => MatterCommissiong::class,
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Of a company's designs of its invoices (or of every company's) one is the usual.
+        static::saved(function (LetterTemplate $template): void {
+            if ($template->is_default && LetterTemplateCategories::bookDesign($template->category) !== null) {
+                static::query()->whereKeyNot($template->getKey())
+                    ->where('category', $template->category->value)->where('company_id', $template->company_id)->where('is_default', true)
+                    ->update(['is_default' => false]);
+            }
+        });
+    }
+
+    /** The bank details on what is printed in it: its own, or the company's. */
+    public function bankDetailsFor(Company $company): ?string
+    {
+        return filled($this->bank_details) ? $this->bank_details : $company->invoice_payment_details;
     }
 
     /**

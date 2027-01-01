@@ -11,6 +11,7 @@ use App\Models\Fee;
 use App\Models\FeeCreditNote;
 use App\Models\JournalVoucher;
 use App\Models\LedgerAccount;
+use App\Models\LetterTemplate;
 use App\Models\Party;
 use App\Models\TradeDocument;
 use App\Models\TradeDocumentLine;
@@ -78,9 +79,11 @@ class TradeDocuments
 
             if ($sale) {
                 $fresh->emirate ??= SupplyEmirate::of($fresh->party, $fresh->matter);
+                // Printed in the same design when another becomes the usual one.
+                $fresh->letter_template_id ??= BookPrint::usual(BookPrint::categoryOf($fresh), (int) $company->getKey())?->getKey();
             }
 
-            $fresh->snapshot = $this->snapshot($company, $fresh->party);
+            $fresh->snapshot = $this->snapshot($company, $fresh->party, $fresh->template);
             $direction = $fresh->kind->reduces() ? -1 : 1;
             $postings = $fresh->lines()->get()->map(fn (TradeDocumentLine $line): array => LinePosting::of($line, $sale, $direction, (int) $fresh->party_id, $fresh->currency, (float) $fresh->rate, $fresh->emirate));
             // A note that takes the last of an invoice takes the last of its dirhams: what rounding left goes with it.
@@ -129,6 +132,35 @@ class TradeDocuments
         return $document->refresh();
     }
 
+    /**
+     * Another template to print it in, with its bank details — of an issued invoice too: neither is a figure of it.
+     * None: the usual one.
+     */
+    public function useTemplate(TradeDocument $document, ?LetterTemplate $template): TradeDocument
+    {
+        $category = $document->kind->isSale() ? BookPrint::categoryOf($document) : null;
+
+        if ($category === null || ($template !== null && ($template->category !== $category || ($template->company_id !== null && (int) $template->company_id !== (int) $document->company_id)))) {
+            throw new RuntimeException(__('This template is not for this document.'));
+        }
+
+        $before = $document->template?->name;
+        $document->letter_template_id = $template?->getKey();
+        $document->setRelation('template', $template);
+
+        if ($document->isPosted() && $document->snapshot !== null) {
+            $details = BookPrint::templateOf($document)->bankDetailsFor($document->company);
+            $document->snapshot = [...$document->snapshot, 'company' => [...$document->snapshot['company'] ?? [], 'invoice_payment_details' => $details]];
+        }
+
+        // Past the guard of an issued one, which is for its figures; told to the log here instead.
+        $document->saveQuietly();
+        activity()->performedOn($document)->event('updated')
+            ->withProperties(['attributes' => ['template' => $template?->name], 'old' => ['template' => $before]])->log('updated');
+
+        return $document;
+    }
+
     /** A bill, or a supplier's note, entered by mistake: its voucher taken back. */
     public function cancel(TradeDocument $document, User $by, CarbonInterface $date, string $reason): TradeDocument
     {
@@ -172,7 +204,7 @@ class TradeDocuments
             ]);
 
             foreach ($document->lines as $line) {
-                $note->lines()->create($line->only(['ledger_account_id', 'matter_id', 'fee_id', 'description', 'quantity', 'unit_price', 'vat_code', 'vat', 'vat_recoverable', 'position']));
+                $note->lines()->create($line->only(['ledger_account_id', 'trade_item_id', 'matter_id', 'fee_id', 'description', 'quantity', 'unit_price', 'vat_code', 'vat', 'vat_recoverable', 'position']));
             }
 
             return $this->total($note);
@@ -275,7 +307,7 @@ class TradeDocuments
             $document->fee_credit_note_id = $note->getKey();
             $document->save();
             $document->lines()->create([
-                ...$line->only(['ledger_account_id', 'matter_id', 'fee_id', 'description', 'vat_code']),
+                ...$line->only(['ledger_account_id', 'trade_item_id', 'matter_id', 'fee_id', 'description', 'vat_code']),
                 'unit_price' => $note->basic,
                 'vat' => $note->vat,
             ]);
@@ -411,10 +443,10 @@ class TradeDocuments
     }
 
     /** Both sides as they are today: an issued invoice reads the same after either moves or is renamed. */
-    private function snapshot(Company $company, Party $party): array
+    private function snapshot(Company $company, Party $party, ?LetterTemplate $template): array
     {
         return [
-            'company' => [...$company->invoiceDetails(), 'e_invoice' => EInvoiceParty::ofCompany($company)],
+            'company' => [...$company->invoiceDetails(), 'invoice_payment_details' => $template?->bankDetailsFor($company) ?? $company->invoice_payment_details, 'e_invoice' => EInvoiceParty::ofCompany($company)],
             'party' => ['name' => $party->legal_name ?: $party->name, 'name_en' => $party->name_en, 'trn' => $party->trn, 'address' => $party->address, 'e_invoice' => EInvoiceParty::ofParty($party)],
         ];
     }

@@ -11,6 +11,7 @@ use App\Filament\Support\EntryTable;
 use App\Models\MoneyLine;
 use App\Models\TradeDocument;
 use App\Models\TradeDocumentLine;
+use App\Services\Accounting\BookPrint;
 use App\Services\Accounting\SupplyEmirate;
 use App\Support\Currency;
 use App\Support\MatterSearch;
@@ -53,6 +54,9 @@ class TradeDocumentInfolist
                         TextEntry::make('emirate')->label(__('Emirate on the VAT return'))
                             ->state(fn (TradeDocument $record): string => SupplyEmirate::label($record->emirate ?? SupplyEmirate::of($record->party, $record->matter)))
                             ->visible(fn (TradeDocument $record): bool => $record->kind->isSale()),
+                        TextEntry::make('template')->label(__('Template'))
+                            ->state(fn (TradeDocument $record): string => (string) BookPrint::templateOf($record)->name)
+                            ->visible(fn (TradeDocument $record): bool => $record->kind->isSale() && ! $record->is_opening),
                         TextEntry::make('credits')->label(__('Reduces'))->color('primary')
                             ->state(fn (TradeDocument $record): ?string => $record->credits?->displayNumber())
                             ->url(fn (TradeDocument $record): ?string => $record->credits ? TradeDocumentResource::urlOf($record->credits) : null)

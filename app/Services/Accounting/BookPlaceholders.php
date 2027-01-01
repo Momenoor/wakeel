@@ -30,8 +30,8 @@ class BookPlaceholders
     /** A line break within a value (LetterComposer writes it as one). */
     public const BREAK = "\u{2028}";
 
-    /** @return array<string, string> */
-    public static function ofInvoice(TradeDocument $document): array
+    /** @param  string|null  $bank  the bank details of its design; none: as issued @return array<string, string> */
+    public static function ofInvoice(TradeDocument $document, ?string $bank = null): array
     {
         $document->loadMissing(['lines', 'credits', 'party', 'company', 'matter']);
         $company = $document->company;
@@ -39,6 +39,7 @@ class BookPlaceholders
         $note = $document->kind->reduces();
         // As issued; a draft, and what was not known then, as things are now.
         $said = array_filter($document->snapshot['company'] ?? [], filled(...)) + $company->invoiceDetails();
+        $said['invoice_payment_details'] = $bank ?? $said['invoice_payment_details'];
         $customer = $document->snapshot['party'] ?? ['name' => $party->legal_name ?: $party->name, 'name_en' => $party->name_en, 'trn' => $party->trn, 'address' => $party->address];
 
         $total = (float) $document->total;
@@ -102,8 +103,8 @@ class BookPlaceholders
         ];
     }
 
-    /** @return array<string, string> */
-    public static function ofReceipt(MoneyEntry $entry): array
+    /** @param  string|null  $bank  the bank details of its design; none: the company's @return array<string, string> */
+    public static function ofReceipt(MoneyEntry $entry, ?string $bank = null): array
     {
         $entry->loadMissing(['lines.document.lines', 'party', 'company', 'matter']);
         $company = $entry->company;
@@ -117,7 +118,7 @@ class BookPlaceholders
         $words = self::words((float) $entry->amount, $foreign ? '/100' : ' fils');
 
         return [
-            ...self::company($company, $company->invoiceDetails(), $entry->isPosted()),
+            ...self::company($company, [...$company->invoiceDetails(), ...array_filter(['invoice_payment_details' => $bank])], $entry->isPosted()),
             ...self::scalars([
                 'customer.name' => $entry->party?->legal_name ?: $entry->party?->name,
                 'customer.name_en' => $entry->party?->name_en,
@@ -165,10 +166,10 @@ class BookPlaceholders
     }
 
     /** Made up, to look at a design before there is an invoice. @return array<string, string> */
-    public static function sample(LetterTemplateCategories $category, ?Company $company = null): array
+    public static function sample(LetterTemplateCategories $category, ?Company $company = null, ?string $bank = null): array
     {
         $company ??= new Company(['name' => 'Example Consultancy LLC', 'trn' => '100000000000003', 'invoice_address' => "Office 1, Example Tower\nDubai, UAE", 'invoice_phone' => 'T +971 4 000 0000', 'invoice_email' => 'accounts@example.com', 'invoice_payment_details' => "Example Bank\nIBAN AE00 0000 0000 0000 0000 000"]);
-        $said = $company->invoiceDetails();
+        $said = [...$company->invoiceDetails(), ...array_filter(['invoice_payment_details' => $bank])];
         $amounts = ['mark' => 'SAMPLE', 'number' => 'INV27-001', 'date' => '15/01/2027', 'date.long' => 'January 15, 2027', 'currency' => 'AED', 'reference' => '000123', 'description' => 'Sample description', 'matter' => '100/2027'];
 
         $of = $category === LetterTemplateCategories::RECEIPT ? 'receipt' : 'invoice';

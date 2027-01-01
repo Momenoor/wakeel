@@ -9,7 +9,9 @@ use App\Filament\Concerns\RendersFreshContent;
 use App\Filament\Mms\Resources\MoneyEntries\MoneyEntryResource;
 use App\Filament\Support\BookActions;
 use App\Filament\Support\BookFields;
+use App\Filament\Support\InvoiceTemplateField;
 use App\Models\LedgerAccount;
+use App\Models\LetterTemplate;
 use App\Models\MoneyEntry;
 use App\Models\TradeDocument;
 use App\Services\Accounting\EInvoice;
@@ -120,6 +122,15 @@ abstract class ViewTradeDocument extends ViewRecord
             EditAction::make()
                 ->visible(fn (): bool => $record()->isDraft()),
             BookActions::more([
+                Action::make('template')
+                    ->label(__('Choose the template'))
+                    ->icon('heroicon-o-paint-brush')
+                    ->modalDescription(__('The design and the bank details it is printed with. Its number and figures stay as they are.'))
+                    ->schema([InvoiceTemplateField::make($record)])
+                    ->fillForm(fn (): array => ['letter_template_id' => $record()->letter_template_id])
+                    ->authorize(fn (): bool => auth()->user()->can('Update:TradeDocument'))
+                    ->visible(fn (): bool => $sale && ! $record()->is_opening)
+                    ->action(fn (array $data) => $this->attempt(fn () => app(TradeDocuments::class)->useTemplate($record(), LetterTemplate::query()->find($data['letter_template_id'] ?? null)), __('Saved.'))),
                 $this->eInvoiceAction()->visible(fn (): bool => $sale && $record()->isPosted() && ! $record()->is_opening),
                 Action::make('credit')
                     ->label($sale ? __('Credit note') : __('Supplier credit note'))

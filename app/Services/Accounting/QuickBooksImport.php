@@ -305,6 +305,7 @@ class QuickBooksImport
             $gone = DB::table('ledger_accounts')
                 ->whereNull('system_key')
                 ->whereNotIn('id', $keep)
+                ->whereNotIn('id', DB::table('trade_items')->whereNotNull('ledger_account_id')->select('ledger_account_id'))
                 ->whereNotIn('id', DB::table('ledger_accounts')->whereNotNull('parent_id')->select('parent_id')->distinct()->pluck('parent_id'))
                 ->get(['id', 'code', 'name'])
                 ->filter(fn (object $account): bool => ($starting[$account->code] ?? null) === $account->name)

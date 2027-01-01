@@ -31,7 +31,7 @@ class ListTaxInvoices extends ListTradeDocuments
             ...parent::getHeaderActions(),
             BookActions::new('new_receipt', __('Record a receipt'), 'heroicon-o-banknotes', ReceiptResource::class),
             BookActions::more([
-                BookDesignAction::make(LetterTemplateCategories::TAX_INVOICE, LetterTemplateCategories::CREDIT_NOTE),
+                BookDesignAction::make(LetterTemplateCategories::TAX_INVOICE, LetterTemplateCategories::CREDIT_NOTE)->label(__('Invoice templates')),
                 $this->eInvoiceAction(),
             ]),
         ];
